@@ -6,6 +6,7 @@
 import 'package:flutter/material.dart';
 import '../core/forge_request.dart';
 import '../core/sentinel_scanner.dart';
+import '../core/storage_client.dart';
 import '../services/sentinel_store.dart';
 import 'main_shell.dart';
 
@@ -25,6 +26,7 @@ class _SentinelScreenState extends State<SentinelScreen> {
   SentinelProgress? _progress;
   bool _scanning = false;
   bool _rescanOneRunning = false;
+  bool _exporting = false;
   bool _resumeAvailable = false;
   String _status = '';
   String _filterStatus = 'all';
@@ -432,6 +434,55 @@ class _SentinelScreenState extends State<SentinelScreen> {
     return ['all', ...sorted];
   }
 
+  bool get _filterActive =>
+      _filterMigration ||
+      _filterStatus != 'all' ||
+      _filterSeverity != 'all' ||
+      _filterIssue != 'all' ||
+      _search.trim().isNotEmpty;
+
+  String _two(int value) => value.toString().padLeft(2, '0');
+
+  Future<void> _exportHits() async {
+    if (_scanning || _exporting) return;
+    final selected = _selectedHits();
+    final targets = selected.isNotEmpty ? selected : _visibleHits;
+    if (targets.isEmpty) {
+      setState(() => _status = 'ERR: NOTHING TO EXPORT — NO HITS MATCH THE FILTERS');
+      return;
+    }
+    final scope = selected.isNotEmpty ? 'SELECTED' : (_filterActive ? 'FILTERED' : 'ALL');
+    setState(() {
+      _exporting = true;
+      _status = 'EXPORTING ${targets.length} $scope HIT${targets.length == 1 ? '' : 'S'}...';
+    });
+    try {
+      final now = DateTime.now();
+      final stamp = '${now.year}${_two(now.month)}${_two(now.day)}_${_two(now.hour)}${_two(now.minute)}${_two(now.second)}';
+      final jsonLoc = await StorageClient.exportTextToDownloads(
+        fileName: 'sentinel_hits_$stamp.json',
+        content: _store.exportHitsJson(targets),
+        mimeType: 'application/json',
+      );
+      final csvLoc = await StorageClient.exportTextToDownloads(
+        fileName: 'sentinel_hits_$stamp.csv',
+        content: _store.exportHitsCsv(targets),
+        mimeType: 'text/csv',
+      );
+      if (!mounted) return;
+      if (jsonLoc != null && csvLoc != null) {
+        setState(() => _status = 'EXPORTED ${targets.length} $scope HIT${targets.length == 1 ? '' : 'S'} -> $jsonLoc + $csvLoc');
+      } else {
+        setState(() => _status = 'ERR: EXPORT FAILED — DOWNLOADS NOT WRITABLE');
+      }
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _status = 'ERR: EXPORT FAILED: $e');
+    } finally {
+      if (mounted) setState(() => _exporting = false);
+    }
+  }
+
   List<SentinelHit> _selectedHits() => _hits.where((h) => _selected.contains(h.id)).toList();
 
   Widget _chipRow(Color themeColor) {
@@ -777,6 +828,12 @@ class _SentinelScreenState extends State<SentinelScreen> {
                       style: OutlinedButton.styleFrom(side: BorderSide(color: themeColor)),
                       onPressed: _scanning ? null : () => _runScan(fullRescan: true),
                       child: Text('FULL RESCAN', style: TextStyle(fontFamily: 'ShareTechMono', color: themeColor)),
+                    ),
+                    const SizedBox(width: 8),
+                    OutlinedButton(
+                      style: OutlinedButton.styleFrom(side: BorderSide(color: themeColor)),
+                      onPressed: (_scanning || _exporting || _hits.isEmpty) ? null : _exportHits,
+                      child: Text(_exporting ? 'EXPORTING...' : 'EXPORT', style: TextStyle(fontFamily: 'ShareTechMono', color: themeColor)),
                     ),
                     if (_resumeAvailable && !_scanning) ...[
                       const SizedBox(width: 8),
