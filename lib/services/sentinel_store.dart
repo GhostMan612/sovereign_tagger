@@ -11,6 +11,7 @@ import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../core/sentinel_policy.dart';
+import '../core/storage_client.dart';
 
 class SentinelIssue {
   static const String nameMismatch = 'NAME_MISMATCH';
@@ -228,6 +229,8 @@ class SentinelSummary {
   final int totalHits;
   final Map<String, int> byStatus;
   final Map<String, int> byIssue;
+  final Map<String, int> bySeverity;
+  final bool libraryChangedSinceScan;
   final String? lastScanId;
   final String? generatedAt;
 
@@ -235,6 +238,8 @@ class SentinelSummary {
     required this.totalHits,
     required this.byStatus,
     required this.byIssue,
+    this.bySeverity = const {},
+    this.libraryChangedSinceScan = false,
     this.lastScanId,
     this.generatedAt,
   });
@@ -351,6 +356,7 @@ class SentinelStore extends ChangeNotifier {
   final List<SentinelHit> _hits = <SentinelHit>[];
   String? _lastScanId;
   String? _generatedAt;
+  int _lastScanLibraryRevision = -1;
   SentinelScanProgress? _scanProgress;
   Future<void>? _loadFuture;
   Future<void> _pendingSave = Future<void>.value();
@@ -360,6 +366,9 @@ class SentinelStore extends ChangeNotifier {
   bool get isScanning => _scanning;
   List<SentinelHit> get allHits => List.unmodifiable(_hits);
   SentinelScanProgress? get scanProgress => _scanProgress;
+
+  bool get libraryChangedSinceScan =>
+      _lastScanLibraryRevision >= 0 && _lastScanLibraryRevision != StorageClient.libraryRevision.value;
 
   Future<File> _resolveStoreFile() async {
     final directory = await getApplicationDocumentsDirectory();
@@ -479,9 +488,11 @@ class SentinelStore extends ChangeNotifier {
     await ensureLoaded();
     final byStatus = <String, int>{};
     final byIssue = <String, int>{};
+    final bySeverity = <String, int>{};
     for (final h in _hits) {
       byStatus[h.status] = (byStatus[h.status] ?? 0) + 1;
       if (h.status == SentinelStatus.open) {
+        bySeverity[h.severity] = (bySeverity[h.severity] ?? 0) + 1;
         for (final issue in h.issues) {
           byIssue[issue] = (byIssue[issue] ?? 0) + 1;
         }
@@ -491,6 +502,8 @@ class SentinelStore extends ChangeNotifier {
       totalHits: _hits.length,
       byStatus: byStatus,
       byIssue: byIssue,
+      bySeverity: bySeverity,
+      libraryChangedSinceScan: libraryChangedSinceScan,
       lastScanId: _lastScanId,
       generatedAt: _generatedAt,
     );
@@ -586,7 +599,9 @@ class SentinelStore extends ChangeNotifier {
   Future<void> setScanMetadata(String scanId, String generatedAt) async {
     _lastScanId = scanId;
     _generatedAt = generatedAt;
+    _lastScanLibraryRevision = StorageClient.libraryRevision.value;
     await saveAtomically();
+    notifyListeners();
   }
 
   Future<void> saveScanProgress(SentinelScanProgress value) async {
@@ -594,10 +609,13 @@ class SentinelStore extends ChangeNotifier {
     await saveAtomically();
   }
 
+  void notifyScanStateChanged() => notifyListeners();
+
   Future<void> clearScanProgress() async {
     if (_scanProgress == null) return;
     _scanProgress = null;
     await saveAtomically();
+    notifyListeners();
   }
 
   Future<SentinelSummary> sentinelScan({Future<List<Map<String, dynamic>>> Function()? trackProvider}) async {
@@ -740,6 +758,30 @@ class SentinelStore extends ChangeNotifier {
 
   Future<bool> sentinelIgnore(String hitId, String reason) =>
       _transitionStatus(hitId, status: SentinelStatus.ignored, reason: reason.trim().isEmpty ? 'OPERATOR_IGNORED' : reason.trim());
+
+  Future<bool> recordGhostAction(String hitId, {required String action, required String source, required String reason}) async {
+    await ensureLoaded();
+    final idx = _hits.indexWhere((h) => h.id == hitId);
+    if (idx < 0) return false;
+    final hit = _hits[idx];
+    final trail = <Map<String, dynamic>>[];
+    final existing = hit.evidence['ghost'];
+    if (existing is List) {
+      for (final entry in existing) {
+        if (entry is Map) trail.add(Map<String, dynamic>.from(entry));
+      }
+    }
+    trail.add(<String, dynamic>{
+      'action': action,
+      'source': source,
+      'at': DateTime.now().toUtc().toIso8601String(),
+      'reason': reason,
+    });
+    _hits[idx] = hit.copyWith(evidence: <String, dynamic>{...hit.evidence, 'ghost': trail});
+    await saveAtomically();
+    notifyListeners();
+    return true;
+  }
 
   Future<bool> _transitionStatus(String hitId, {required String status, required String reason}) async {
     await ensureLoaded();

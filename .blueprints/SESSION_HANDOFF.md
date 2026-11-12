@@ -354,6 +354,14 @@ Session-end law: update rows 2–4 every session (+ row 5 when a new gotcha is l
    - Checked in Sentinel Slice 5 auto-apply spec and remote audit report.
    - Updated `AGENTS.md` toolchain and test status.
 
+## In flight — Ghost ↔ Sentinel (plan/ghost-sentinel.md T1–T9, draft PR pending)
+
+- Ghost reads the real Sentinel hit-list through the `GhostWorld` contract (`sentinelSummary` / `sentinelHits` / `sentinelHit` / `sentinelCurrentHit` / `sentinelScanStart` / `sentinelScanStatus` / `sentinelOpenInForge` / `sentinelSendToPipeline` / `sentinelMarkUncompletable` / `sentinelIgnore` / `sentinelOpenScreen`), backed by `SentinelStore` — no second bridge, no new store.
+- Commands: library-health summary from real counts (never invented; "No scan yet" when none ran; staleness flagged when the library changed since the last scan), per-issue lists (first 5, "next 5" / "next one" paging), fix-this with the Sentinel expected name prefilled, send-to-Pipeline with the 80% gate intact, mark-uncompletable with the locked reason inferred from the hit's issues. 7 new KB entries (sentinel, library health, missing art, missing lyrics, bad names, uncompletable, scan).
+- Safety (T5): "fix my library" / "fix everything" paraphrases are refused; every Ghost-initiated status change is recorded in the hit record (`ghost`, voice/text, date, reason); the overlay labels voice-originated input via `_voiceFilledInput` (transcripts still land in the field and never auto-send — D2/D3 untouched).
+- Scan: Ghost starts the same `SentinelScanner` run the screen runs (shared instance = single-flight; progress visible in the Sentinel screen via a store listener; CANCEL works on a Ghost-started scan). `SentinelStore.onOpenInForge` is now wired by the Sentinel screen (was never assigned); `AppGhostWorld` falls back to a direct `ForgeRequest` with the expected name when the screen was never opened.
+- NOT done here: Sentinel slice 4 (S8 embeddings/Ghost fuzzy-match proposals) — consumes this plan's T2, comes next. No `flutter analyze` / Moto G smoke yet (T8/T9 outstanding).
+
 ## What shipped — PR #7 Grabber Choices: Sorted Format Picker, Audio Quality, Embed Toggles, Playlist Range, Player Client (2026-11-11)
 
 1. **Format & Quality Selection (`lib/tabs/tab_grabber.dart`, `android/app/src/main/python/sovereign_yt/bridge.py`)**:

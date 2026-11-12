@@ -18,6 +18,7 @@ import '../core/metadata_sources.dart';
 import '../core/media_forensics.dart';
 import '../core/model_lifecycle.dart';
 import '../core/playlists.dart';
+import '../core/sentinel_scanner.dart';
 import '../core/storage_client.dart';
 import '../core/tag_io.dart';
 import '../core/voice_input.dart';
@@ -25,12 +26,14 @@ import '../screens/eq_presets_screen.dart';
 import '../screens/main_shell.dart';
 import '../screens/media_inspector_screen.dart';
 import '../screens/playback_engine_screen.dart';
+import '../screens/sentinel_screen.dart';
 import '../screens/settings_screen.dart';
 import '../screens/tagger_web_screen.dart';
 import '../tabs/tab_library.dart';
 import '../tabs/tab_player.dart';
 import 'ghost_brain.dart';
 import 'ghost_vector_index.dart';
+import 'sentinel_store.dart';
 
 class AppGhostWorld implements GhostWorld {
   static const Duration _cacheLife = Duration(minutes: 2);
@@ -45,6 +48,9 @@ class AppGhostWorld implements GhostWorld {
   final BuildContext Function() _context;
   List<GhostTrack>? _cache;
   DateTime _cachedAt = DateTime.fromMillisecondsSinceEpoch(0);
+  SentinelScanSummary? _lastSentinelScanSummary;
+  SentinelProgress? _lastSentinelProgress;
+  String? _lastSentinelScanError;
 
   AppGhostWorld(this._context) {
     _ensureHook();
@@ -640,5 +646,167 @@ class AppGhostWorld implements GhostWorld {
         summary: "FORGE extraction fault: $e",
       );
     }
+  }
+
+  @override
+  Future<SentinelSummary?> sentinelSummary() async {
+    try {
+      return await SentinelStore.instance.sentinelSummary();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  Future<List<SentinelHit>> sentinelHits({String? issue, String? severity, String? status, int limit = 5}) async {
+    try {
+      return await SentinelStore.instance.sentinelHits(issue: issue, severity: severity, status: status, limit: limit);
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  @override
+  Future<SentinelHit?> sentinelHit(String id) async {
+    try {
+      return await SentinelStore.instance.sentinelHit(id);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  Future<SentinelHit?> sentinelCurrentHit() async {
+    try {
+      final path = _currentPath;
+      if (path == null || path.isEmpty) return null;
+      final store = SentinelStore.instance;
+      await store.ensureLoaded();
+      final uri = AudioService.infoFor(path)?.uri;
+      if (uri != null && uri.isNotEmpty) {
+        final byUri = store.byUri(uri);
+        if (byUri != null) return byUri;
+      }
+      for (final hit in store.allHits) {
+        if (hit.path == path) return hit;
+      }
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  Future<String?> sentinelScanStart() async {
+    if (SentinelScanner.shared.isScanning) {
+      return 'A scan is already running — check the Sentinel screen for progress.';
+    }
+    if (SentinelStore.isHeavyOperationActive?.call() == true) {
+      return 'Forge, Pipeline, or FFmpeg is busy right now — I won\'t start a scan over one. Try again when it\'s done.';
+    }
+    _lastSentinelScanSummary = null;
+    _lastSentinelProgress = null;
+    _lastSentinelScanError = null;
+    unawaited(_runGhostScan());
+    return null;
+  }
+
+  Future<void> _runGhostScan() async {
+    try {
+      _lastSentinelScanSummary = await SentinelScanner.shared.run(
+        onProgress: (p) {
+          _lastSentinelProgress = p;
+        },
+      );
+    } catch (e) {
+      _lastSentinelScanError = e.toString();
+    }
+  }
+
+  @override
+  Future<String> sentinelScanStatus() async {
+    if (SentinelScanner.shared.isScanning) {
+      final progress = _lastSentinelProgress;
+      if (progress != null && progress.total > 0) {
+        return 'Scan running: ${progress.scanned}/${progress.total} scanned, ${progress.hits} hits so far.';
+      }
+      final stored = SentinelStore.instance.scanProgress;
+      if (stored != null && stored.total > 0) {
+        return 'Scan running: ${stored.scanned}/${stored.total} scanned, ${stored.hits} hits so far.';
+      }
+      return 'Scan running — still counting.';
+    }
+    if (_lastSentinelScanError != null) {
+      return 'Last scan failed: $_lastSentinelScanError';
+    }
+    final summary = _lastSentinelScanSummary;
+    if (summary != null) {
+      return 'Last scan ${summary.status}: ${summary.scanned} scanned, ${summary.hits} hits, ${summary.sampleSize} sampled (${summary.sampleHits} sample hits).';
+    }
+    final store = SentinelStore.instance;
+    await store.ensureLoaded();
+    final progress = store.scanProgress;
+    if (progress != null && progress.pendingUris.isNotEmpty) {
+      return 'A scan was cancelled with ${progress.pendingUris.length} files left — open the Sentinel screen and tap RESUME.';
+    }
+    return 'No scan has run yet.';
+  }
+
+  @override
+  Future<bool> sentinelOpenInForge(String hitId, {String source = 'ghost/text'}) async {
+    final store = SentinelStore.instance;
+    final opened = await store.sentinelOpenInForge(hitId);
+    if (opened) {
+      await store.recordGhostAction(hitId, action: 'open_in_forge', source: source, reason: 'Operator asked Ghost to open in Forge');
+      return true;
+    }
+    final hit = await store.sentinelHit(hitId);
+    if (hit == null || hit.path.isEmpty) return false;
+    SovereignState.sendToForge(ForgeRequest(
+      path: hit.path,
+      origin: ForgeOrigin.library,
+      originUri: hit.uri.isEmpty ? null : hit.uri,
+      suggestedFileName: hit.expectedName,
+    ));
+    await store.setStatus(hitId, SentinelStatus.inForge, 'Opened in Forge by Ghost');
+    await store.recordGhostAction(hitId, action: 'open_in_forge', source: source, reason: 'Operator asked Ghost to open in Forge');
+    return true;
+  }
+
+  @override
+  Future<int> sentinelSendToPipeline(List<String> hitIds, {String source = 'ghost/text'}) async {
+    final store = SentinelStore.instance;
+    final sent = await store.sentinelSendToPipeline(hitIds);
+    if (sent > 0) {
+      for (final id in hitIds) {
+        await store.recordGhostAction(id, action: 'send_to_pipeline', source: source, reason: 'Operator asked Ghost to send to Pipeline');
+      }
+    }
+    return sent;
+  }
+
+  @override
+  Future<bool> sentinelMarkUncompletable(String hitId, String reason, {String source = 'ghost/text'}) async {
+    final store = SentinelStore.instance;
+    final ok = await store.sentinelMarkUncompletable(hitId, reason);
+    if (ok) {
+      await store.recordGhostAction(hitId, action: 'mark_uncompletable', source: source, reason: reason);
+    }
+    return ok;
+  }
+
+  @override
+  Future<bool> sentinelIgnore(String hitId, String reason, {String source = 'ghost/text'}) async {
+    final store = SentinelStore.instance;
+    final ok = await store.sentinelIgnore(hitId, reason);
+    if (ok) {
+      await store.recordGhostAction(hitId, action: 'ignore', source: source, reason: reason);
+    }
+    return ok;
+  }
+
+  @override
+  void sentinelOpenScreen() {
+    _push(const SentinelScreen());
   }
 }

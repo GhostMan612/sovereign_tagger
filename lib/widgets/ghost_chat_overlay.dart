@@ -55,6 +55,7 @@ class _GhostChatOverlayState extends State<GhostChatOverlay> with TickerProvider
   Offset _dragOffset = Offset.zero;
   bool _userInteracted = false;
   bool _inFlight = false;
+  bool _voiceFilledInput = false;
 
   final List<_LaunchStep> _launchSequence = [
     _LaunchStep(text: "Welcome to...", pauseAfter: 800),
@@ -119,6 +120,7 @@ class _GhostChatOverlayState extends State<GhostChatOverlay> with TickerProvider
       final existing = _inputController.text.trim();
       _inputController.text = existing.isEmpty ? trimmed : '$existing $trimmed';
       _inputController.selection = TextSelection.collapsed(offset: _inputController.text.length);
+      _voiceFilledInput = true;
       widget.ghostController.setMood(GhostMood.listening);
       Sfx.play(SfxId.select);
       _inputFocus.requestFocus();
@@ -324,10 +326,12 @@ class _GhostChatOverlayState extends State<GhostChatOverlay> with TickerProvider
     });
   }
 
-  Future<void> _handleUserInput(String text) async {
+  Future<void> _handleUserInput(String text, {bool viaVoice = false}) async {
     if (text.trim().isEmpty) return;
     if (_inFlight) return;
     _inFlight = true;
+    final wasVoice = viaVoice || _voiceFilledInput;
+    _voiceFilledInput = false;
     try {
       _userInteracted = true;
       _inputController.clear();
@@ -336,7 +340,7 @@ class _GhostChatOverlayState extends State<GhostChatOverlay> with TickerProvider
       widget.ghostController.setMood(GhostMood.thinking);
       await Future.delayed(Duration(milliseconds: 380 + _rng.nextInt(320)));
       if (!mounted) return;
-      await _processUserQuery(text);
+      await _processUserQuery(text, viaVoice: wasVoice);
     } catch (e) {
       debugPrint('GHOST: command failed: $e');
       if (mounted) await _typewriterSay('COMMAND FAILED: $e', isGhost: true);
@@ -346,10 +350,10 @@ class _GhostChatOverlayState extends State<GhostChatOverlay> with TickerProvider
     }
   }
 
-  Future<void> _processUserQuery(String query) async {
+  Future<void> _processUserQuery(String query, {bool viaVoice = false}) async {
     GhostReply reply;
     try {
-      reply = await _brain.respond(query);
+      reply = await _brain.respond(query, viaVoice: viaVoice);
     } catch (e) {
       debugPrint('GHOST: _brain.respond threw: $e');
       reply = GhostReply("ERROR: $e", tone: GhostTone.sarcastic);

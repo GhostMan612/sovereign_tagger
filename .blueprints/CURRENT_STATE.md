@@ -94,6 +94,7 @@
 > - **pCloud Cloud Source (PR #11)**: Native OAuth, multi-region API hosts (US/EU), directory tree view, audio streaming, offline song/folder download into MediaStore Music.
 > - **Grabber Sources, Auth & FFmpegKit Bridge (PR #14, #12)**: 1000+ site badges, Netscape `cookies.txt` import, and Popen redirection through `FFmpegKit.executeWithArguments`.
 > - **Sentinel Migration & Work-The-List (PR #19, #13)**: Policy filename generation (`buildSentinelFileName`), MIGRATION chip/view, sticky status, and Forge/Pipeline handoffs.
+> - **Ghost ↔ Sentinel (code-complete, device smoke outstanding)**: Ghost reads the real hit-list via `GhostWorld` (`sentinelSummary` / `sentinelHits` / `sentinelScan` / handoffs) — "what needs fixing?", per-issue lists with Forge chips, fix-this with the expected name prefilled, send-to-Pipeline, mark-uncompletable with the locked reason, Ghost-started scans on the shared `SentinelScanner`; safety gate refuses "fix my library" paraphrases and every Ghost status change is recorded in the hit record (ghost, voice/text, date, reason). No `flutter analyze` / Moto G run yet.
 > - **Photo Editor (PR #10)**: Interactive crop, rotation, adjustments (brightness/contrast/saturation/unsharp), and copy-only export to Pictures.
 > - **SDK Pure-Dart Spider (PR #9)**: Complete `DartSpider` metadata cascade (iTunes, Deezer, MusicBrainz, LRCLIB, Genius) in pure Dart.
 > - **Python Pins & Doctor Test (PR #8, #20)**: Hard build-time pins (`yt-dlp==2026.10.26`, `mutagen==1.48.1`, `lyricsgenius==3.15.0`) and Python unit tests.
