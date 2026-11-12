@@ -78,6 +78,15 @@ class SentinelPolicy {
     return lower == '<unknown>' || lower.startsWith('unknown');
   }
 
+  static bool isUnusableName(String? value) {
+    if (isMissing(value)) return true;
+    return RegExp(r'^track\s*\d+$').hasMatch(value!.trim().toLowerCase());
+  }
+
+  static bool isGhost(String title, String artist) {
+    return isUnusableName(title) || isUnusableName(artist);
+  }
+
   static String titleCase(String raw) {
     final text = raw.trim().replaceAll(_whitespace, ' ');
     if (text.isEmpty) return '';

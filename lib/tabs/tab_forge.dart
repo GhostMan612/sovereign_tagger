@@ -3,6 +3,7 @@
 // The Future Dictates the Past and the Past is Always Present.
 // ============================================================
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
@@ -14,6 +15,7 @@ import '../core/forge_request.dart';
 import '../core/lrc.dart';
 import '../core/metadata_sources.dart';
 import '../core/sentinel_policy.dart';
+import '../core/sentinel_scanner.dart';
 import '../core/storage_client.dart';
 import '../core/tag_io.dart';
 import '../core/title_cleaner.dart';
@@ -69,6 +71,10 @@ class _TabForgeState extends State<TabForge> {
   bool _fileNameTouched = false;
   String _coverArtBase64 = "";
   Uint8List? _coverBytes;
+
+  List<GhostProposal>? _ghostProposals;
+  bool _ghostProposalsLoading = false;
+  String _ghostProposalNote = "";
 
   @override
   void initState() {
@@ -173,6 +179,9 @@ class _TabForgeState extends State<TabForge> {
     setState(() {
       _isProcessing = true;
       _statusMessage = "Mounting ${req.path.split('/').last}...";
+      _ghostProposals = null;
+      _ghostProposalsLoading = false;
+      _ghostProposalNote = "";
     });
     try {
       final previousWorking = _workingPath;
@@ -227,6 +236,7 @@ class _TabForgeState extends State<TabForge> {
           if (stale.existsSync()) stale.deleteSync();
         } catch (_) {}
       }
+      unawaited(_maybeFetchGhostProposals());
     } catch (e) {
       _suppressDirty = false;
       if (!mounted) return;
@@ -302,6 +312,9 @@ class _TabForgeState extends State<TabForge> {
       _originalDisplayName = "";
       _origin = null;
       _loadedTags = {};
+      _ghostProposals = null;
+      _ghostProposalsLoading = false;
+      _ghostProposalNote = "";
       for (final c in _ctrl.values) {
         c.clear();
       }
@@ -429,6 +442,137 @@ class _TabForgeState extends State<TabForge> {
     _fileNameCtrl.text = name;
     _fileNameTouched = !silent;
     if (!silent) setState(() => _dirty = true);
+  }
+
+  Future<void> _maybeFetchGhostProposals() async {
+    if (!mounted || _workingPath.isEmpty) return;
+    if (!SentinelPolicy.isGhost(_v('TITLE'), _v('ARTIST'))) {
+      if (_ghostProposals != null || _ghostProposalsLoading) setState(() {
+        _ghostProposals = null;
+        _ghostProposalsLoading = false;
+        _ghostProposalNote = "";
+      });
+      return;
+    }
+    setState(() {
+      _ghostProposalsLoading = true;
+      _ghostProposalNote = "GHOST GUESS: SEARCHING THE LIBRARY — FIRST RUN INDEXES IT, THIS CAN TAKE A WHILE.";
+    });
+    List<GhostProposal> found;
+    try {
+      found = await SentinelGhostProposals.proposeForFile(
+        path: _originalPath.isNotEmpty ? _originalPath : _workingPath,
+        displayName: _originalDisplayName,
+        album: _v('ALBUM'),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _ghostProposalsLoading = false;
+        _ghostProposals = const [];
+        _ghostProposalNote = "GHOST GUESS: SEARCH FAULT — $e. TAP RETRY.";
+      });
+      return;
+    }
+    if (!mounted) return;
+    setState(() {
+      _ghostProposalsLoading = false;
+      _ghostProposals = found;
+      _ghostProposalNote = found.isEmpty
+          ? "GHOST GUESS: NO CLOSE MATCH IN THE LIBRARY — TRY SEARCH METADATA."
+          : "GHOST GUESS: ${found.length} CANDIDATE${found.length == 1 ? '' : 'S'} FROM YOUR LIBRARY — A GUESS ONLY, NEVER SAVED ON ITS OWN.";
+    });
+  }
+
+  Future<void> _applyGhostProposal(GhostProposal proposal) async {
+    TapFeedback.machineTap();
+    if (_workingPath.isEmpty) return;
+    final tags = await TagIO.read(proposal.track.path);
+    if (!mounted) return;
+    if (tags.isEmpty) {
+      _setStatus("GHOST GUESS: COULDN'T READ THAT FILE'S TAGS.");
+      return;
+    }
+    final fields = <String, String>{};
+    for (final key in const ['TITLE', 'ARTIST']) {
+      final value = (tags[key] ?? '').trim();
+      if (value.isNotEmpty && SentinelPolicy.isUnusableName(_v(key))) fields[key] = value;
+    }
+    for (final key in const ['ALBUM', 'ALBUM_ARTIST', 'TRACK', 'GENRE', 'YEAR']) {
+      final value = (tags[key] ?? '').trim();
+      if (value.isNotEmpty && _v(key).isEmpty) fields[key] = value;
+    }
+    if (fields.isEmpty) {
+      _setStatus('GHOST GUESS: NOTHING TO FILL — THE FORM ALREADY HAS THOSE FIELDS.');
+      return;
+    }
+    _applyToForm(fields);
+    setState(() {
+      _ghostProposals = _ghostProposals?.where((p) => p != proposal).toList();
+      _statusMessage = 'GHOST GUESS APPLIED — REVIEW THE FIELDS, THEN SAVE & FIX ORIGINAL.';
+    });
+  }
+
+  void _dismissGhostProposal(GhostProposal proposal) {
+    TapFeedback.machineTap();
+    setState(() {
+      _ghostProposals = _ghostProposals?.where((p) => p != proposal).toList();
+      if (_ghostProposals?.isEmpty == true) _ghostProposalNote = 'GHOST GUESS: DISMISSED — TRY SEARCH METADATA.';
+    });
+  }
+
+  Widget _ghostProposalPanel(Color themeColor) {
+    final proposals = _ghostProposals;
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(color: Colors.black, border: Border.all(color: themeColor), borderRadius: BorderRadius.circular(6)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.psychology, color: Colors.purpleAccent, size: 18),
+              const SizedBox(width: 8),
+              const Expanded(child: Text('GHOST GUESS — FROM YOUR LIBRARY', style: TextStyle(fontFamily: 'ShareTechMono', fontSize: 12, fontWeight: FontWeight.bold, color: Colors.purpleAccent))),
+              if (_ghostProposalsLoading) const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.purpleAccent)),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(_ghostProposalNote, style: const TextStyle(fontFamily: 'ShareTechMono', fontSize: 11, color: Colors.white70, height: 1.4)),
+          if (proposals != null && proposals.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            for (final p in proposals)
+              Container(
+                padding: const EdgeInsets.all(10),
+                margin: const EdgeInsets.only(bottom: 8),
+                decoration: BoxDecoration(color: Colors.black, border: Border.all(color: Colors.purpleAccent.withValues(alpha: 0.4)), borderRadius: BorderRadius.circular(4)),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('${p.confidencePct}% — ${p.track.artist} — ${p.track.title}', style: const TextStyle(fontFamily: 'ShareTechMono', fontSize: 13, fontWeight: FontWeight.bold, color: Colors.white)),
+                    if (p.track.album.isNotEmpty && p.track.album.toLowerCase() != 'unknown album')
+                      Text(p.track.album, style: const TextStyle(fontFamily: 'ShareTechMono', fontSize: 11, color: Colors.white54)),
+                    if (p.snippet.isNotEmpty)
+                      Text(p.snippet.length > 90 ? '${p.snippet.substring(0, 90)}…' : p.snippet, style: const TextStyle(fontFamily: 'ShareTechMono', fontSize: 11, color: Colors.white38, height: 1.3)),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Expanded(child: _toolButton(icon: Icons.check, label: 'USE THIS', color: Colors.purpleAccent, onPressed: _isProcessing ? null : () => _applyGhostProposal(p))),
+                        const SizedBox(width: 8),
+                        Expanded(child: _toolButton(icon: Icons.close, label: 'DISMISS', color: Colors.white54, onPressed: () => _dismissGhostProposal(p))),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+          ],
+          if (!_ghostProposalsLoading && (proposals == null || proposals.isEmpty)) ...[
+            const SizedBox(height: 8),
+            _toolButton(icon: Icons.refresh, label: 'RETRY GUESS', color: Colors.purpleAccent, onPressed: _maybeFetchGhostProposals),
+          ],
+        ],
+      ),
+    );
   }
 
   Future<void> _searchMetadata() async {
@@ -812,6 +956,8 @@ class _TabForgeState extends State<TabForge> {
                   _mb('MOUNT AUDIO FILE or EDIT IN FORGE from Library/Player. A private working copy opens in the Grid.Nothing writes to the original until SAVE.'),
                   _mh('FIELDS'),
                   _mb('Fill TITLE, ARTIST, ALBUM, GENRE, TRACK, DISC, YEAR, COMMENT. SEARCH METADATA shows iTunes, Deezer, and MusicBrainz candidates. IDENTIFY uses ACRCloud. APPLY only after you review the sheet.'),
+                  _mh('GHOST GUESS'),
+                  _mb('A file with no usable TITLE or ARTIST gets a GHOST GUESS: up to 3 candidates from your own library, matched by meaning, each with a confidence. USE THIS fills the empty fields from that file\'s tags — nothing is saved until you tap SAVE. DISMISS drops a candidate; RETRY searches again.'),
                   _mh('ART'),
                   _mb('BROWSE ART picks a JPEG/PNG, CLEAR ART removes embedded cover. FIND pulls lyrics from LRCLIB when logged in.'),
                   _mh('SAVE'),
@@ -951,6 +1097,10 @@ class _TabForgeState extends State<TabForge> {
                       Expanded(child: _toolButton(icon: Icons.travel_explore, label: "SEARCH METADATA", color: Colors.purpleAccent, onPressed: _isProcessing ? null : _searchMetadata)),
                     ],
                   ),
+                  if (_ghostProposalsLoading || _ghostProposals != null) ...[
+                    const SizedBox(height: 12),
+                    _ghostProposalPanel(themeColor),
+                  ],
                   const SizedBox(height: 20),
                   Center(
                     child: GestureDetector(
