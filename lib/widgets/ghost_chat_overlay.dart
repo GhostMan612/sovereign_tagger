@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'ghost_avatar.dart';
 import '../screens/main_shell.dart';
 import '../core/embedding_service.dart';
+import '../core/ghost_commands.dart';
 import '../core/ghost_settings.dart';
 import '../core/model_lifecycle.dart';
 import '../core/sfx.dart';
@@ -56,6 +57,7 @@ class _GhostChatOverlayState extends State<GhostChatOverlay> with TickerProvider
   bool _userInteracted = false;
   bool _inFlight = false;
   bool _voiceFilledInput = false;
+  bool _proactiveInFlight = false;
 
   final List<_LaunchStep> _launchSequence = [
     _LaunchStep(text: "Welcome to...", pauseAfter: 800),
@@ -128,6 +130,7 @@ class _GhostChatOverlayState extends State<GhostChatOverlay> with TickerProvider
     });
 
     unawaited(EmbeddingGemmaService.instance.checkNativeAvailability());
+    SovereignState.currentTab.addListener(_onTabChangedForProactive);
     _checkFirstLaunch();
   }
 
@@ -326,6 +329,37 @@ class _GhostChatOverlayState extends State<GhostChatOverlay> with TickerProvider
     });
   }
 
+  void _onTabChangedForProactive() {
+    if (!mounted) return;
+    if (SovereignState.currentTab.value != 4) return;
+    unawaited(_maybeShowProactive());
+  }
+
+  Future<void> _maybeShowProactive() async {
+    if (!mounted || _proactiveInFlight || _inFlight) return;
+    if (!GhostSettings.proactive.value) return;
+    if (_chatState != GhostChatState.expanded) return;
+    _proactiveInFlight = true;
+    try {
+      final followUp = GhostCommandBus.pendingForgeFollowUp;
+      if (followUp != null) {
+        GhostCommandBus.pendingForgeFollowUp = null;
+        await _typewriterSay('That fixed the tags — want me to rename it to policy too?', isGhost: true);
+        if (!mounted) return;
+        _showSuggestionChips(const ['Rename to policy']);
+        return;
+      }
+      if (SovereignState.currentTab.value != 4) return;
+      final offer = await _brain.proactiveOffer();
+      if (offer == null || !mounted) return;
+      await _typewriterSay(offer.text, isGhost: true);
+      if (!mounted) return;
+      if (offer.chips.isNotEmpty) _showSuggestionChips(offer.chips);
+    } finally {
+      _proactiveInFlight = false;
+    }
+  }
+
   Future<void> _handleUserInput(String text, {bool viaVoice = false}) async {
     if (text.trim().isEmpty) return;
     if (_inFlight) return;
@@ -429,6 +463,7 @@ class _GhostChatOverlayState extends State<GhostChatOverlay> with TickerProvider
         _startContextualTutorial();
       } else {
         _scrollToBottom();
+        unawaited(_maybeShowProactive());
       }
     } else {
       ModelLifecycle.instance.onChatCollapsed();
@@ -448,6 +483,7 @@ class _GhostChatOverlayState extends State<GhostChatOverlay> with TickerProvider
   void dispose() {
     _sanitizeSessionMessages();
     ModelLifecycle.instance.onChatCollapsed();
+    SovereignState.currentTab.removeListener(_onTabChangedForProactive);
     _voice.removeListener(_onVoicePhaseChanged);
     _voiceSub?.cancel();
     _voice.dispose();

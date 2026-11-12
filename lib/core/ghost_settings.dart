@@ -13,6 +13,7 @@ class GhostSettings {
   static const String _visibleKey = 'ghost_visible';
   static const String _autoExpandKey = 'ghost_auto_expand';
   static const String _firstLaunchKey = 'ghost_first_launch_complete_v2';
+  static const String _proactiveKey = 'ghost_proactive';
 
   static final Completer<void> _ready = Completer<void>();
 
@@ -23,17 +24,20 @@ class GhostSettings {
   static final ValueNotifier<bool> _visible = ValueNotifier<bool>(true);
   static final ValueNotifier<bool> _autoExpand = ValueNotifier<bool>(true);
   static final ValueNotifier<bool> _firstLaunchComplete = ValueNotifier<bool>(false);
+  static final ValueNotifier<bool> _proactive = ValueNotifier<bool>(false);
 
   static ValueNotifier<bool> get reduceMotion => _reduceMotion;
   static ValueNotifier<bool> get visible => _visible;
   static ValueNotifier<bool> get autoExpand => _autoExpand;
   static ValueNotifier<bool> get firstLaunchComplete => _firstLaunchComplete;
+  static ValueNotifier<bool> get proactive => _proactive;
 
   static Future<void> load(SharedPreferences prefs) async {
     _reduceMotion.value = prefs.getBool(_reduceMotionKey) ?? false;
     _visible.value = prefs.getBool(_visibleKey) ?? true;
     _autoExpand.value = prefs.getBool(_autoExpandKey) ?? true;
     _firstLaunchComplete.value = prefs.getBool(_firstLaunchKey) ?? false;
+    _proactive.value = prefs.getBool(_proactiveKey) ?? false;
     if (!_ready.isCompleted) _ready.complete();
   }
 
@@ -69,5 +73,10 @@ class GhostSettings {
   static Future<void> clearFirstLaunchComplete() async {
     _firstLaunchComplete.value = false;
     await _persist(_firstLaunchKey, false);
+  }
+
+  static Future<void> setProactive(bool value) async {
+    _proactive.value = value;
+    await _persist(_proactiveKey, value);
   }
 }

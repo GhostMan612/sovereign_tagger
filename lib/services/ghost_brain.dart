@@ -11,6 +11,7 @@ import 'dart:typed_data';
 import '../core/embedding_service.dart';
 import '../core/cloud_settings.dart';
 import '../core/ghost_commands.dart';
+import '../core/ghost_memory.dart';
 import '../core/sentinel_policy.dart';
 import 'ghost_vector_index.dart';
 import 'sentinel_store.dart';
@@ -721,9 +722,16 @@ class GhostBrain {
         "Scans are manual in v1 — I never run one on boot, on open, or on a timer. A scheduled scan is a separate decision.",
       ],
       ['Run a scan', 'What needs fixing?', 'What is Sentinel?']),
+    _KbEntry('memory', 'What do you remember?', 'remember memory played yesterday today most played forget learned history',
+      [
+        "I remember what you played — on this phone only, never anywhere else. Ask 'what did I play yesterday?' or 'play my most played' and I'll answer from that memory.",
+        "A play counts after 30 seconds of listening, so skips don't pollute the record. 'Play more like this' seeds from the current artist first, then your most-played artists.",
+        "SETTINGS has FORGET WHAT YOU'VE LEARNED — one tap erases the play history, artist counts and name fixes. Nothing of it ever leaves the device.",
+      ],
+      ['What did I play yesterday?', 'Play my most played', 'What can you do?']),
     _KbEntry('self', 'What can you do?', 'ghost you your help commands abilities can do what who are',
       [
-        "I drive the whole machine by text or voice: 'search grabber for <song>', 'download <artist - title>', 'extract metadata and find lyrics', 'identify with ACR', 'play <artist>', 'shuffle everything', 'sleep in 20 min', 'what needs fixing?' for the library health check, or paste a link.",
+        "I drive the whole machine by text or voice: 'search grabber for <song>', 'download <artist - title>', 'extract metadata and find lyrics', 'identify with ACR', 'play <artist>', 'shuffle everything', 'sleep in 20 min', 'what needs fixing?' for the library health check, or paste a link. Ask 'what did I play yesterday?' and I'll answer from on-device memory — nothing leaves the phone.",
         "Ask me how anything works or chain commands together. I'm 100% offline with hybrid BM25 + EmbeddingGemma semantic routing.",
       ],
       ['Extract metadata & lyrics', 'Find lyrics for this song', 'Shuffle everything', 'What needs fixing?']),
@@ -1346,6 +1354,9 @@ class GhostBrain {
       return _count(q);
     }
 
+    final memory = await _memory(q, playVerb: playVerb);
+    if (memory != null) return memory;
+
     if (isQuestion) return null;
 
     final sleep = _sleep(q);
@@ -1658,6 +1669,7 @@ class GhostBrain {
     if (summary.lastScanId == null) {
       return const GhostReply("No scan yet — the hit-list is empty. Want me to run one?", chips: ['Run a scan', 'What is Sentinel?']);
     }
+    unawaited(GhostMemory.recordSentinelSummary(_sentinelSummaryKey(summary)));
     final open = summary.openCount;
     if (open == 0) {
       final staleNote = summary.libraryChangedSinceScan ? ' The library changed since that scan, so run a fresh one to be sure.' : '';
@@ -1676,6 +1688,32 @@ class GhostBrain {
     return GhostReply(
       "$stale$open file${open == 1 ? '' : 's'} need${open == 1 ? 's' : ''} fixing — $high high, $medium medium, $low low.$when Worst first: $top3.$ghostNote",
       chips: const ['Show missing art', 'Show bad names', 'Run a scan'],
+    );
+  }
+
+  static String _sentinelSummaryKey(SentinelSummary summary) {
+    final bySeverity = summary.bySeverity;
+    return '${summary.lastScanId}|${summary.openCount}|${bySeverity['high'] ?? 0}|${bySeverity['medium'] ?? 0}|${bySeverity['low'] ?? 0}';
+  }
+
+  Future<GhostReply?> proactiveOffer() async {
+    await GhostMemory.ensureLoaded();
+    final summary = await world.sentinelSummary();
+    if (summary == null || summary.lastScanId == null) return null;
+    final key = _sentinelSummaryKey(summary);
+    if (key == GhostMemory.lastSentinelSummary) return null;
+    unawaited(GhostMemory.recordSentinelSummary(key));
+    final open = summary.openCount;
+    if (open == 0) {
+      return const GhostReply('Last scan came back clean — nothing needs fixing.', chips: ['What is Sentinel?']);
+    }
+    final bySeverity = summary.bySeverity;
+    final high = bySeverity['high'] ?? 0;
+    final medium = bySeverity['medium'] ?? 0;
+    final low = bySeverity['low'] ?? 0;
+    return GhostReply(
+      'Library check: $open file${open == 1 ? '' : 's'} need${open == 1 ? 's' : ''} fixing since the last scan — $high high, $medium medium, $low low. Want the worst first?',
+      chips: const ['What needs fixing?'],
     );
   }
 
@@ -2121,7 +2159,7 @@ class GhostBrain {
     if (library.isEmpty) return const GhostReply("I can't see any music yet. Open the LIBRARY once so Android grants access, then ask again.", chips: ['Open library']);
 
     if (text.contains(' more like this ') || text.contains(' similar to this ')) {
-      return const GhostReply("I don't track play history yet, so I can't tell what 'like this' means. Try 'play more by <artist>' instead.", chips: ['What can you do?']);
+      return _playMoreLikeThis(verb, library);
     }
 
     if (wantsEverything) {
@@ -2264,6 +2302,36 @@ class GhostBrain {
     return _performTracks(verb, [top.key], '${top.key.title} - ${_artistOr(top.key)}');
   }
 
+  Future<GhostReply> _playMoreLikeThis(_Verb verb, List<GhostTrack> library) async {
+    await GhostMemory.ensureLoaded();
+    final currentPath = world.activeFilePath;
+    final current = currentPath == null ? const <GhostTrack>[] : library.where((t) => t.path == currentPath).toList();
+    final seedArtist = (current.isNotEmpty ? current.first.artist : world.nowArtist).trim();
+    final seedTitle = current.isNotEmpty ? current.first.title : world.nowTitle;
+    var seeds = <GhostTrack>[];
+    var label = '';
+    if (seedArtist.isNotEmpty && !seedArtist.toLowerCase().startsWith('unknown') && !seedArtist.startsWith('[')) {
+      seeds = _byArtist(library, seedArtist).where((t) => t.path != currentPath).toList();
+      if (seeds.isNotEmpty) label = 'more like $seedTitle — ${seeds.length} by $seedArtist';
+    }
+    if (seeds.isEmpty) {
+      final tops = await GhostMemory.topArtists(limit: 3);
+      final picked = <GhostTrack>[];
+      for (final artist in tops) {
+        picked.addAll(_byArtist(library, artist).where((t) => t.path != currentPath));
+      }
+      seeds = picked;
+      if (seeds.isNotEmpty) label = 'more like this, from your most-played artists (${tops.join(', ')})';
+    }
+    if (seeds.isEmpty) {
+      if (GhostMemory.history.isEmpty) {
+        return const GhostReply("Nothing's played long enough to count yet — play something for 30 seconds and I'll remember it. Then ask again.", chips: ['Shuffle everything']);
+      }
+      return const GhostReply("Nothing in your library sounds like this one yet — no same-artist tracks, and your most-played artists aren't in the library either.", chips: ['Shuffle everything']);
+    }
+    return _performTracks(verb == _Verb.play ? _Verb.shuffle : verb, seeds, label);
+  }
+
   static String _cleanSemanticPlayQuery(String raw) {
     var s = raw.trim();
     final prefixes = <RegExp>[
@@ -2388,6 +2456,13 @@ class GhostBrain {
       if (tracks.isEmpty) return GhostReply("No songs by '$who' here.");
       return GhostReply('${tracks.length} songs by ${tracks.first.artist}.', chips: ['Play ${tracks.first.artist}']);
     }
+    if (q.rawSet.contains('play') || q.rawSet.contains('played') || q.rawSet.contains('listen') || q.rawSet.contains('listened')) {
+      await GhostMemory.ensureLoaded();
+      final total = GhostMemory.history.length;
+      final today = await _playedToday();
+      if (total == 0) return const GhostReply("Nothing played yet — play something for 30 seconds and I'll start counting.", chips: ['Shuffle everything']);
+      return GhostReply('${today.length} played today, $total played in total. Memory stays on this phone — SETTINGS can make me forget it all.', chips: const ['What did I play yesterday?']);
+    }
     if (q.rawSet.contains('album') || q.rawSet.contains('albums')) {
       final albums = library.map((t) => _norm(t.album)).where((a) => a.isNotEmpty).toSet().length;
       return GhostReply('$albums albums in your library.');
@@ -2397,6 +2472,69 @@ class GhostBrain {
       return GhostReply('$artists artists in your library.');
     }
     return GhostReply('${library.length} songs in your library.', chips: const ['Shuffle everything']);
+  }
+
+  Future<List<GhostPlayRecord>> _playedToday() async {
+    await GhostMemory.ensureLoaded();
+    final now = DateTime.now();
+    final startOfToday = DateTime(now.year, now.month, now.day);
+    return GhostMemory.history.where((record) => record.playedAtMs >= startOfToday.millisecondsSinceEpoch).toList();
+  }
+
+  Future<GhostReply?> _memory(_Query q, {required bool playVerb}) async {
+    final text = q.rawText;
+    final rawSet = q.rawSet;
+    final asksPlayed = text.contains(' what did i play ') ||
+        text.contains(' what have i been playing ') ||
+        text.contains(' what have i played ') ||
+        text.contains(' what did i listen ') ||
+        (text.contains(' played ') && (text.contains(' yesterday ') || text.contains(' today ') || text.contains(' last night ')));
+    if (asksPlayed) {
+      final yesterday = text.contains(' yesterday ') || text.contains(' last night ');
+      final records = yesterday ? await GhostMemory.playedYesterday() : await _playedToday();
+      if (records.isEmpty) {
+        return GhostReply(
+          yesterday ? "Nothing yesterday — no plays recorded." : "Nothing yet today — play something for 30 seconds and I'll remember it.",
+          chips: const ['Shuffle everything'],
+        );
+      }
+      if (playVerb) {
+        final library = await world.library();
+        final byPath = {for (final t in library) t.path: t};
+        final tracks = [for (final r in records) if (byPath.containsKey(r.path)) byPath[r.path]!];
+        if (tracks.isEmpty) return const GhostReply("I remember what you played, but those files aren't in the library anymore.", chips: ['Shuffle everything']);
+        return _performTracks(_Verb.play, tracks, yesterday ? 'what you played yesterday' : 'what you played today');
+      }
+      final shown = records.take(5).toList();
+      final lines = [for (final r in shown) '${r.title} — ${r.artist.isEmpty ? 'Unknown Artist' : r.artist}'];
+      final more = records.length > 5 ? '\n...and ${records.length - 5} more.' : '';
+      return GhostReply(
+        '${yesterday ? 'Yesterday' : 'Today'}: ${records.length} played.\n${lines.join('\n')}$more',
+        chips: const ['Play more like this'],
+      );
+    }
+    final asksMostPlayed = text.contains(' most played ') || text.contains(' most-played ') || (rawSet.contains('most') && (rawSet.contains('played') || rawSet.contains('listened')));
+    if (asksMostPlayed) {
+      await GhostMemory.ensureLoaded();
+      final counts = <String, int>{};
+      for (final r in GhostMemory.history) {
+        counts[r.path] = (counts[r.path] ?? 0) + 1;
+      }
+      final library = await world.library();
+      final byPath = {for (final t in library) t.path: t};
+      final ranked = counts.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
+      final tracks = [for (final e in ranked.take(10)) if (byPath.containsKey(e.key)) byPath[e.key]!];
+      if (tracks.isEmpty) {
+        return const GhostReply("Nothing played yet — play something for 30 seconds and I'll start counting.", chips: ['Shuffle everything']);
+      }
+      if (!playVerb) {
+        final top = tracks.first;
+        final plays = counts[top.path] ?? 0;
+        return GhostReply('Your most-played is ${top.title} — ${_artistOr(top)}, $plays play${plays == 1 ? '' : 's'}.', chips: const ['Play my most played']);
+      }
+      return _performTracks(_Verb.play, tracks, 'your most-played songs');
+    }
+    return null;
   }
 
   Future<GhostReply> _knowledge(List<String> words, {String rawQuery = ''}) async {

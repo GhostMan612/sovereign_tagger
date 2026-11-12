@@ -15,6 +15,7 @@ import '../core/forge_request.dart';
 import '../core/lrc.dart';
 import '../core/metadata_sources.dart';
 import '../core/sentinel_policy.dart';
+import '../core/ghost_commands.dart';
 import '../core/sentinel_scanner.dart';
 import '../core/storage_client.dart';
 import '../core/tag_io.dart';
@@ -962,6 +963,9 @@ class _TabForgeState extends State<TabForge> {
         _statusMessage = "${fixOriginal ? 'ORIGINAL FIXED' : 'SAVED TO MUSIC'} ✓ $where\n$finalNote$renameNote${newWorking.isEmpty ? '\nFile Released From Forge.' : ''}";
       });
       StorageClient.bumpLibrary();
+      if (where != SentinelPolicy.expectedFileName(meta, displayName: where)) {
+        GhostCommandBus.pendingForgeFollowUp = where;
+      }
     } catch (e) {
       if (!mounted) return;
       setState(() {

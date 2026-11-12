@@ -40,6 +40,7 @@ import '../widgets/ghost_chat_overlay.dart';
 import '../core/sfx.dart';
 import '../core/tap_feedback.dart';
 import '../core/ghost_settings.dart';
+import '../core/ghost_memory.dart';
 import 'settings_screen.dart';
 
 class SovereignState {
@@ -287,6 +288,13 @@ class AudioService {
         if (_countedPath != path) {
           _countedPath = path;
           PlaylistStore.recordPlay(path);
+          final info = _info[path];
+          final fileName = path.split('/').last;
+          unawaited(GhostMemory.recordPlay(
+            path: path,
+            title: info?.title ?? (fileName.contains('.') ? fileName.substring(0, fileName.lastIndexOf('.')) : fileName),
+            artist: info?.artist ?? '',
+          ));
         }
       }
     });

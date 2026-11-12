@@ -73,4 +73,5 @@ class GhostCommandBus {
 
   static String? lastMountedForgePath;
   static String? lastGrabbedUrl;
+  static String? pendingForgeFollowUp;
 }
