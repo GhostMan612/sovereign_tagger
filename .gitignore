@@ -77,3 +77,7 @@ screenshot_*.png
 # show up as untracked noise and tempt a careless `git add`.
 /.claude/worktrees/
 
+# Local-only reverse-engineering material: mined third-party preset tables and
+# internal audit notes must never enter the public repo.
+/local_ref/
+

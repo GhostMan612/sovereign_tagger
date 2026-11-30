@@ -10,6 +10,9 @@ const List<String> preservedAudioContainers = ['mp3', 'flac', 'wav', 'm4a', 'ogg
 
 const List<int> equalizer15Frequencies = [25, 40, 63, 100, 160, 250, 400, 630, 1000, 1600, 2500, 4000, 6300, 10000, 16000];
 
+String buildAudioFilterChainArg(List<String> filters) =>
+    filters.isEmpty ? '' : '-af "${filters.join(',')}"';
+
 void validateMediaPath(String path, {String name = 'media path'}) {
   if (path.trim().isEmpty) {
     throw ArgumentError('ERR: $name cannot be empty.');
