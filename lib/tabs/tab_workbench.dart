@@ -29,6 +29,7 @@ import '../workbench/video_dsp_builders.dart';
 import '../workbench/workbench_models.dart';
 import '../workbench/workbench_queue.dart';
 import '../workbench/pending_import_store.dart';
+import '../workbench/parametric_eq_presets.dart';
 
 class TabWorkbench extends StatefulWidget {
   const TabWorkbench({super.key});
@@ -120,6 +121,9 @@ class _TabWorkbenchState extends State<TabWorkbench> {
   String _replayGainReport = "";
   final List<double> _eq15Bands = List.filled(15, 0.0);
   static const List<int> _eq15Freqs = [25, 40, 63, 100, 160, 250, 400, 630, 1000, 1600, 2500, 4000, 6300, 10000, 16000];
+  String? _selectedParametricEqPresetId;
+  String _parametricEqCategory = 'All';
+  final TextEditingController _parametricEqSearchCtrl = TextEditingController();
 
   static const List<String> _preservedContainers = ['mp3', 'flac', 'wav', 'm4a', 'ogg', 'opus'];
 
@@ -498,9 +502,20 @@ class _TabWorkbenchState extends State<TabWorkbench> {
       case "AI Denoise (afftdn)":
         filters.add(buildDenoiseFilter());
         break;
-      case "Parametric EQ":
-        filters.addAll(buildEqFilter(bass: _eqBass, lowMid: _eqLowMid, mid: _eqMid, highMid: _eqHighMid, treble: _eqTreble));
+      case "Parametric EQ": {
+        final preset = _selectedParametricEqPresetId == null
+            ? null
+            : findParametricEqPreset(_selectedParametricEqPresetId!);
+        if (preset != null) {
+          final preamp = recommendedPreampDb(preset);
+          final rate = int.tryParse(_sampleRate);
+          if (preamp < 0) filters.add('volume=${preamp.toStringAsFixed(0)}dB');
+          filters.addAll(buildParametricEqFilters(preset, sampleRateHz: rate));
+        } else {
+          filters.addAll(buildEqFilter(bass: _eqBass, lowMid: _eqLowMid, mid: _eqMid, highMid: _eqHighMid, treble: _eqTreble));
+        }
         break;
+      }
       case "Compress Dynamics":
         filters.add(buildCompressorFilter(ratio: _compRatio));
         break;
@@ -631,6 +646,7 @@ class _TabWorkbenchState extends State<TabWorkbench> {
     _startCtrl.dispose();
     _endCtrl.dispose();
     _chainNameCtrl.dispose();
+    _parametricEqSearchCtrl.dispose();
     super.dispose();
   }
 
@@ -1201,7 +1217,7 @@ class _TabWorkbenchState extends State<TabWorkbench> {
 
         if (loudnormFilter != null) filters.insert(0, loudnormFilter);
 
-        final filterChain = filters.isNotEmpty ? '-af "${filters.join(',')}"' : "";
+        final filterChain = buildAudioFilterChainArg(filters);
         command = '-y -i "$_selectedFilePath" $filterChain -vn ${_audioCodecArgs(ext)} "$outPath"';
       }
 
@@ -1344,7 +1360,7 @@ class _TabWorkbenchState extends State<TabWorkbench> {
         setState(() { _isProcessing = false; _statusMessage = "ERR: CHAIN BUILT NO FILTERS. Check op settings (all EQ at zero, no speed/reverb change)."; });
         return;
       }
-      final command = '-y -i "$_selectedFilePath" -af "${filters.join(',')}" -vn ${_audioCodecArgs(ext)} "$outPath"';
+      final command = '-y -i "$_selectedFilePath" ${buildAudioFilterChainArg(filters)} -vn ${_audioCodecArgs(ext)} "$outPath"';
       setState(() => _statusMessage = "Executing Chain: ${_chainOps.join(' > ').toUpperCase()}");
       final session = await FFmpegExecutor.execute(command, onStatistics: (stats) {
         if (durationMs == null || durationMs <= 0 || !mounted) return;
@@ -1385,7 +1401,7 @@ class _TabWorkbenchState extends State<TabWorkbench> {
     if (op == "Normalize Audio (LUFS -14)") {
       filters.insert(0, buildLoudnormFilter(mode: _normMode));
     }
-    final chain = filters.isNotEmpty ? '-af "${filters.join(',')}"' : "";
+    final chain = buildAudioFilterChainArg(filters);
     return '-y -i "$inputPath" $chain -vn ${_audioCodecArgs(_outputExtFor(inputPath, op))} "$outPath"';
   }
 
@@ -2554,6 +2570,108 @@ class _TabWorkbenchState extends State<TabWorkbench> {
                             value: _fadeOutSec, min: 0, max: 10, divisions: 20,
                             activeColor: Colors.purpleAccent, inactiveColor: Colors.white24,
                             onChanged: _isProcessing ? null : (val) => setState(() => _fadeOutSec = val),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+
+                  if (_selectedOperation == "Parametric EQ") ...[
+                    Container(
+                      margin: const EdgeInsets.only(top: 12),
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: Colors.black,
+                        border: Border.all(color: themeColor.withAlpha(127)),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text("PARAMETRIC EQ PRESET ENGINE", style: TextStyle(fontFamily: 'ShareTechMono', fontSize: 11, fontWeight: FontWeight.bold, color: Colors.purpleAccent)),
+                          const SizedBox(height: 8),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: TextField(
+                                  controller: _parametricEqSearchCtrl,
+                                  enabled: !_isProcessing,
+                                  style: const TextStyle(fontFamily: 'ShareTechMono', fontSize: 11, color: Colors.white),
+                                  decoration: const InputDecoration(
+                                    hintText: 'SEARCH PRESETS',
+                                    hintStyle: TextStyle(fontFamily: 'ShareTechMono', fontSize: 11, color: Colors.white38),
+                                    enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: Colors.white24)),
+                                    focusedBorder: UnderlineInputBorder(borderSide: BorderSide(color: Colors.purpleAccent)),
+                                  ),
+                                  onChanged: (_) => setState(() => _selectedParametricEqPresetId = null),
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              DropdownButton<String>(
+                                value: _parametricEqCategory,
+                                dropdownColor: Colors.black,
+                                style: const TextStyle(fontFamily: 'ShareTechMono', fontSize: 11, color: Colors.white),
+                                items: ['All', ...parametricEqCategories]
+                                    .map((c) => DropdownMenuItem<String>(value: c, child: Text(c)))
+                                    .toList(),
+                                onChanged: _isProcessing
+                                    ? null
+                                    : (v) {
+                                        if (v != null) {
+                                          setState(() {
+                                            _parametricEqCategory = v;
+                                            _selectedParametricEqPresetId = null;
+                                          });
+                                        }
+                                      },
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          Builder(
+                            builder: (_) {
+                              final visible = searchParametricEqPresets(
+                                _parametricEqSearchCtrl.text,
+                                category: _parametricEqCategory == 'All' ? null : _parametricEqCategory,
+                              );
+                              if (visible.isEmpty) {
+                                return const Text('NO MATCHING PRESETS.', style: TextStyle(fontFamily: 'ShareTechMono', fontSize: 10, color: Colors.white38));
+                              }
+                              final selectedId = visible.any((p) => p.id == _selectedParametricEqPresetId)
+                                  ? _selectedParametricEqPresetId
+                                  : null;
+                              final active = selectedId == null ? null : findParametricEqPreset(selectedId);
+                              return Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Container(
+                                    width: double.infinity,
+                                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                                    decoration: BoxDecoration(border: Border.all(color: Colors.white24)),
+                                    child: DropdownButton<String>(
+                                      value: selectedId,
+                                      isExpanded: true,
+                                      dropdownColor: Colors.black,
+                                      hint: const Text('SELECT PRESET (SLIDERS IF NONE)', style: TextStyle(fontFamily: 'ShareTechMono', fontSize: 10, color: Colors.white38)),
+                                      style: const TextStyle(fontFamily: 'ShareTechMono', fontSize: 11, color: Colors.white),
+                                      items: visible
+                                          .map((p) => DropdownMenuItem<String>(value: p.id, child: Text('${p.category} / ${p.name}')))
+                                          .toList(),
+                                      onChanged: _isProcessing
+                                          ? null
+                                          : (v) => setState(() => _selectedParametricEqPresetId = v),
+                                    ),
+                                  ),
+                                  if (active != null)
+                                    Padding(
+                                      padding: const EdgeInsets.only(top: 8),
+                                      child: Text(
+                                        'ACTIVE: ${active.id} · ${active.bands.where((b) => !b.bypass).length} BANDS · PREAMP ${recommendedPreampDb(active).toStringAsFixed(0)}dB',
+                                        style: const TextStyle(fontFamily: 'ShareTechMono', fontSize: 10, color: Colors.purpleAccent),
+                                      ),
+                                    ),
+                                ],
+                              );
+                            },
                           ),
                         ],
                       ),
