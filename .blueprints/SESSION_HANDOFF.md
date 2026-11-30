@@ -1,5 +1,5 @@
 # SESSION_HANDOFF.md — Sovereign Tagger v2
-> Read this FIRST every session. Updated Phase 31 build-verified 2026-10-15.
+> Read this FIRST every session. Updated 2026-11-30 after the PR #89 squash-merge (`6ec90ef`) and the clean-room parametric EQ engine.
 
 ## DOCUMENT MAP — cold-start hooks (read top-to-bottom)
 
@@ -22,7 +22,16 @@ Session-end law: update rows 2–4 every session (+ row 5 when a new gotcha is l
 
 ## Where we are
 
-### Latest delta — PR #01 Chaquopy-Aware Overlay `yt-dlp` Updater (`fix/p0-chaquopy-overlay-updater`, 2026-11-14)
+### Latest delta — PR #89 merged + clean-room parametric EQ engine (`6ec90ef`, 2026-11-30)
+
+- **Merge:** PR #89 was marked ready and squash-merged to `main` at `6ec90ef` (25 files, +4,686/−1,669). CI: `build` pass (2m15s), `Android debug android-arm64` pass (8m1s), `Android debug android-x64` pass (9m56s); `mergeStateStatus: CLEAN`. `git fetch origin --prune` was run afterward; remote-tracking refs only, no branches deleted.
+- **Clean-room EQ engine:** [`parametric_eq_presets.dart`](file:///c:/sovereign_tagger/lib/workbench/parametric_eq_presets.dart) ships 12 original house presets with unique slug `id`s across General / Headphones / Speakers / Voice-Podcast. `buildParametricEqFilters(preset, {sampleRateHz})` clamps bands at/above Nyquist; `recommendedPreampDb` returns −max positive boost; `searchParametricEqPresets` / `findParametricEqPreset` support the picker.
+- **Workbench wiring:** [`tab_workbench.dart`](file:///c:/sovereign_tagger/lib/tabs/tab_workbench.dart) Parametric EQ now has search + category filter + id-keyed preset dropdown; active presets prepend `volume=<preamp>dB` when negative, manual 5-band sliders remain the fallback. [`dsp_builders.dart`](file:///c:/sovereign_tagger/lib/workbench/dsp_builders.dart) exposes `buildAudioFilterChainArg`, so Flat Curve's empty chain never emits `-af ""`.
+- **IP hygiene:** the 271 mined jetAudio curves and REA notes live only in gitignored `local_ref/`; no third-party preset data or local absolute paths were committed.
+- **Gates:** `flutter analyze --no-pub` clean, `flutter test` **228/228**, ARM64 debug APK built (`aa052757ee7455a22c2626aa7b1ac23d317ee124a2bbdbdd06cd2a352479f5da`). Moto G `ZT4222BMWN` (Android 16) smoke: picker search/category/selection clean (no overflow or stale-dropdown assertion), Sub Punch render success (MediaStore `1000268185`), Flat Curve success (`1000268188`), manual-slider fallback success (`1000268189`). Limitation: no literal FFmpegKit command in logcat; success evidenced by UI status and MediaStore writes.
+- **Next:** decide whether to open a separate PR for a device-curve importer using MIT-licensed AutoEq data in the same `ParametricEqPreset` schema.
+
+### Earlier delta — PR #01 Chaquopy-Aware Overlay `yt-dlp` Updater (`fix/p0-chaquopy-overlay-updater`, 2026-11-14)
 
 - **Chaquopy overlay runtime & bootstrap:** Kept Chaquopy APK `.imy` + `AssetFinder` immutable; added persistent writable overlay `<filesDir>/sovereign_py_overlay/` (`slots/`, `staging/`, atomic `active.json`) initialized on startup by [`PythonRuntime.kt`](file:///c:/sovereign_tagger/android/app/src/main/kotlin/com/sovereigntagger/PythonRuntime.kt) -> [`overlay_bootstrap.py`](file:///c:/sovereign_tagger/android/app/src/main/python/sovereign_yt/overlay_bootstrap.py) **before** `sovereign_yt.bridge`, `doctor`, or `yt_dlp` imports. Exposed `BuildConfig.YTDLP_BUNDLED_VERSION` from the single Gradle pin in `android/app/build.gradle`.
 - **Hardened staging & rollback ([`updater.py`](file:///c:/sovereign_tagger/android/app/src/main/python/sovereign_yt/updater.py)):** Enforced HTTPS + GitHub host pinning across redirects, mandatory OpenPGP V4 RSA-4096 `SHA2-256SUMS.sig` signature verification against pinned `yt-dlp` release key (`AC0CBBE6848D6A873464AF4E57CF65933B5A7581`), `SHA2-256SUMS` verification, streaming download/member/uncompressed/ratio/traversal/symlink/hardlink/binary guards, `requires-python` check, release tag match, CalVer downgrade rejection, cross-process `overlay_file_lock` + `fsync_directory` serialization, read-only `get_status` no-mkdir invariant, bounded corrupt manifest retention (`<= 3`), stale staging pruning on bootstrap, `pending_activation` next-restart model (no in-process hot swap; premature-import detection), `YoutubeDL` instantiation smoke test, and automatic rollback to previous slot or bundled `.imy`.

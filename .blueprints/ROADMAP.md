@@ -1,13 +1,21 @@
 # ROADMAP.md — Sovereign Tagger v2 \"Industrial Grade\"
 > Status legend: [ ] pending · [~] in progress · [x] done (gate passed) · [-] skipped/parked
 
-## Chaquopy-Aware Overlay `yt-dlp` Updater (`fix/p0-chaquopy-overlay-updater`, PR #89) [x] (2026-11-14)
+## Chaquopy-Aware Overlay `yt-dlp` Updater (`fix/p0-chaquopy-overlay-updater`, PR #89) [x] (squash-merged to `main` at `6ec90ef`, 2026-11-30)
 
 - [x] Replace Chaquopy-incompatible `AssetFinder` `yt-dlp` patching with immutable-APK + writable `<filesDir>/sovereign_py_overlay/` (`slots/`, `staging/`, `active.json`), `PythonRuntime.ensureInitialized()` startup bootstrap prior to consumer `yt_dlp` imports, and Gradle-derived `BuildConfig.YTDLP_BUNDLED_VERSION`.
 - [x] Harden GitHub release verification (`HTTPS` + trusted GitHub hosts across redirects, mandatory OpenPGP V4 RSA-4096 `SHA2-256SUMS.sig` against pinned key `AC0CBBE6848D6A873464AF4E57CF65933B5A7581`, mandatory `SHA2-256SUMS`, archive/member/ratio/traversal/symlink/hardlink/binary limits, `requires-python`, tag-to-version match, CalVer downgrade rejection), cross-process `overlay_file_lock` + `fsync_directory` serialization, `<= 3` quarantine retention + stale staging pruning, restart-only activation (`pending_activation`), premature-import guard, and automatic rollback to prior slot / bundled `.imy`.
 - [x] Apply Option B for `mutagen`/`lyricsgenius`: retire runtime `pip` UI button in `SettingsScreen`, return non-mutating `requires_apk_update` from `updateFullStack`, and surface bundled/active/source/pending/restart/rollback/recovery telemetry via `getUpdaterStatus`.
 - [x] Verify all host gates (`31` Python tests, `flutter analyze --no-pub --no-fatal-infos`, `212` Flutter tests, `:app:testDebugUnitTest`, ARM64 & x64 debug APKs, unsigned release signing guard, ephemeral-keystore signed R8 `arm64-v8a` release build on `4bd7474`) and isolated hardware acceptance (`com.sovereigntagger.updateracceptance`, `com.sovereigntagger` untouched): full 6-phase P0–P2 run on BLU `B160V` (`7040016025040287`, Android 14, incl. live GitHub `.sig` stage `phase5` + post-restart activation `phase6`) and earlier 4-phase Moto G (`ZT4222BMWN`) run on `276f6ce` (`docs/chaquopy-overlay-updater.md`).
 - [ ] Deferred separate PRs: Backup/export `Downloads/sovereign_config.bin` collision isolation; On-Board Python Doctor redesign; local build cache & CI workspace hygiene.
+
+## PR #89 follow-up — Clean-room parametric EQ preset engine [x] (merged at `6ec90ef`, 2026-11-30)
+
+- [x] Add `lib/workbench/parametric_eq_presets.dart` with 12 original house presets, unique slug `id`s, four categories, `buildParametricEqFilters(preset, {sampleRateHz})` (Nyquist clamp), `recommendedPreampDb`, `searchParametricEqPresets` and `findParametricEqPreset`.
+- [x] Wire an id-keyed Workbench preset picker (search + category filter) into Parametric EQ; prepend `volume=<preamp>dB` for positive-boost presets and pass the target sample rate into the builder. Manual 5-band sliders remain the no-preset fallback.
+- [x] Extract `buildAudioFilterChainArg` so empty chains (Flat Curve no-op) never emit `-af ""`; 16 unit tests cover invariants, unique ids, formatting, preamp/Nyquist, empty-chain guard and search.
+- [x] Keep the 271 mined jetAudio curves and REA ledger out of the public repo via gitignored `local_ref/`.
+- [x] Gates: analyze clean, 228/228 Flutter tests, ARM64 debug APK, and Moto G `ZT4222BMWN` smoke covering picker, boosted render (`1000268185`), Flat Curve (`1000268188`) and slider fallback (`1000268189`).
 
 ## PR #87 — Transactional updater rollback & isolated device acceptance [x] (merged at `894e4b3` + post-merge `main` audit passed, 2026-11-14)
 
