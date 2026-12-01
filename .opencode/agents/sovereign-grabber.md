@@ -103,7 +103,7 @@ permission:
 ## Native Bridge
 - `MainActivity.kt` → `ytdlp` MethodChannel: `searchMedia`, `getFormats`, `downloadMedia`, `cancelDownload`
 - `ytdlp_events` EventChannel for progress
-- Python: `android/app/src/main/python/sovereign_yt/bridge.py` — splits `"vid+aud"` into two `YoutubeDL` runs with `extractor_args player_client=android,web`
+- Python: `android/app/src/main/python/sovereign_yt/bridge.py` — splits `"vid+aud"` into two `YoutubeDL` runs with no `player_client` override so yt-dlp uses its default clients
 
 ## Verification
 - `flutter analyze --no-pub` → "No issues found!" — **END OF PLAN ONLY** (§1A.0). Once per phase, never after an individual edit, never "just to check". Fix everything you can see with `read`/`grep`/`edit` first, then gate once.

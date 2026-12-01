@@ -59,7 +59,6 @@ def _base_opts(cookiefile=None):
         "quiet": True,
         "no_warnings": True,
         "noprogress": True,
-        "extractor_args": {"youtube": {"player_client": ["android", "web", "ios"]}},
         "extractor_retries": 3,
         "fragment_retries": 3,
         "concurrent_fragments": 4,
@@ -331,10 +330,14 @@ def get_available_formats(url, cookiefile=None):
 
             parsed_formats = []
             for f in info.get("formats", []):
+                if f.get("ext") == "mhtml":
+                    continue
+                if f.get("vcodec") == "none" and f.get("acodec") == "none":
+                    continue
                 parsed_formats.append({
                     "format_id": f.get("format_id"),
                     "ext": f.get("ext"),
-                    "resolution": f.get("resolution", "audio only" if f.get("vcodec") == "none" else "unknown"),
+                    "resolution": f.get("resolution") or ("audio only" if f.get("vcodec") == "none" else "unknown"),
                     "filesize": f.get("filesize") or f.get("filesize_approx"),
                     "vcodec": f.get("vcodec"),
                     "acodec": f.get("acodec"),
@@ -423,7 +426,7 @@ def download(url, options_json, job_id, out_dir, progress_callback):
                 "progress_hooks": [create_hook(label)],
                 "noplaylist": not allow_playlist,
             })
-            o["extractor_args"] = {"youtube": {"player_client": ["android", "web", "ios"], "player_skip": ["webpage", "configs"]}}
+            o["extractor_args"] = {"youtube": {"player_skip": ["webpage", "configs"]}}
             if options.get("playlistItems"):
                 o["playlist_items"] = str(options["playlistItems"])
             if options.get("playlistReverse"):
