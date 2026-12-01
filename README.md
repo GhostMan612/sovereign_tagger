@@ -234,12 +234,12 @@ Sovereign Tagger features an offline neural intelligence suite running directly 
 
 ### 4.5 Ghost ↔ Sentinel — library health by voice or text
 
-Ghost talks directly to Sentinel's hit-list (`sentinel_hits.json`) — read-only questions first, handoffs only when the operator says so in that turn or taps the chip Ghost offered:
+Ghost talks directly to Sentinel's hit-list (`sentinel_hits.json`) — read-only questions first, handoffs only on explicit commands. Opening Library does not offer an unsolicited health-summary chip:
 
 - **Ask:** "what needs fixing?" / "how's my library?" returns real counts from the last scan (by severity, top 3 issues). No scan ever run → "No scan yet — want me to run one?", never a guess. If the library changed since the last scan, Ghost says so before giving counts.
 - **List:** "show me files missing art / lyrics / bad names / missing track numbers" lists the first 5 real hits with a chip per hit to open it in Forge, and "next 5" / "and now the next one" walks the list.
-- **Fix one:** "fix this song's tags and rename it to policy" opens the playing file in Forge with the Sentinel expected name prefilled in `FILE NAME ON SAVE`.
-- **Batch:** "send the missing-art files to batch" / "send these to Pipeline" queues the current filtered hits in Pipeline — matches at 80% or better fix in place, the rest wait in REVIEW.
+- **Fix one:** "fix this song's tags and rename it to policy" opens the playing file in Forge with the Sentinel expected name prefilled in `FILE NAME ON SAVE`. No rename or tag write occurs until the operator explicitly saves in Forge.
+- **Batch:** "send the missing-art files to batch" / "send these to Pipeline" requests the current open filtered hits. More than one item requires a separate **Confirm queue** reply or chip (including voice requests); **Cancel** sends nothing. Confirmation expires after two minutes and is discarded if the list changes or another request intervenes. Only then are hits queued in Pipeline — matches at 80% or better fix in place, the rest wait in REVIEW.
 - **Mark:** "mark this uncompletable" / "mark 2 uncompletable" records the locked reason (`NO_CATALOG_MATCH` / `NO_LYRICS_SOURCE` / `NO_ARTWORK_SOURCE`, inferred from the hit's issues) and the file is never re-flagged until its tags change. Every Ghost-initiated status change is recorded in the hit record (`ghost`, voice/text, date, reason).
 - **Scan:** "run a scan" starts the same batched, cancellable scan the Sentinel screen runs — never while Forge, Pipeline, or FFmpeg is busy — and opens the Sentinel screen so progress is visible. Ghost never auto-starts a scan, never renames, never writes tags, and never queues a batch on a paraphrase: "fix my library" / "fix everything" is refused with a pointer at one song or BATCH review.
 

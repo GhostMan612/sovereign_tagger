@@ -5,6 +5,7 @@
 
 
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import '../core/embedding_service.dart';
@@ -171,6 +172,7 @@ class _IntentExemplar {
 class GhostBrain {
   final GhostWorld world;
   final math.Random _rng;
+  final DateTime Function() _now;
   final EmbeddingGemmaService _embedder = EmbeddingGemmaService.instance;
 
   _KbEntry? _lastEntry;
@@ -181,11 +183,13 @@ class GhostBrain {
   bool _grabChoiceSendToForge = false;
   String _grabChoiceMode = 'm4a';
   String? _sentinelPageIssue;
+  List<String> _sentinelListedSnapshot = const [];
   String _sentinelPageLabel = '';
   int _sentinelPageTotal = 0;
   int _sentinelPageOffset = 0;
   int _sentinelPageSize = 5;
   bool _lastInputViaVoice = false;
+  ({String issue, List<String> ids, List<String> snapshot, String source, DateTime created})? _sentinelQueueConfirmation;
 
   static List<_IntentExemplar>? _exemplars;
   static List<_IntentExemplar>? _nativeExemplars;
@@ -339,7 +343,9 @@ class GhostBrain {
     ],
   };
 
-  GhostBrain(this.world, {math.Random? random}) : _rng = random ?? math.Random() {
+  GhostBrain(this.world, {math.Random? random, DateTime Function()? now})
+      : _rng = random ?? math.Random(),
+        _now = now ?? DateTime.now {
     _ensureExemplars();
   }
 
@@ -732,7 +738,7 @@ class GhostBrain {
       case 3:
         return const ['Open MediaInfo', 'Is this true lossless?', 'ReplayGain scan', 'Transcribe with Whisper'];
       case 4:
-        return const ['Shuffle everything', 'Play something dark', "What's playing?", 'Extract metadata & lyrics', 'Play my favorites', 'Play recently added', 'Play from pCloud', 'What needs fixing?'];
+        return const ['Shuffle everything', 'Play something dark', "What's playing?", 'Extract metadata & lyrics', 'Play my favorites', 'Play recently added', 'Play from pCloud'];
       default:
         return const ['What can you do?', "What's playing?", 'Extract metadata & lyrics'];
     }
@@ -742,13 +748,24 @@ class GhostBrain {
     _lastInputViaVoice = viaVoice;
     final raw = input.trim();
     if (raw.isEmpty) return GhostReply(_pick(const ["Say something. I'm listening.", "Static on the line - try again."]));
+    final confirmation = await _resolveSentinelQueueConfirmation(raw);
+    if (confirmation != null) return confirmation;
+    final tokens = _tokens(raw);
+    final passiveSentinel = _sentinelPassiveAction(_Query(tokens, _correct(tokens)));
+    if (passiveSentinel != null) return passiveSentinel;
 
     if (_urlPattern.firstMatch(raw) == null) {
       final clauses = _splitChainedClauses(raw);
       if (clauses.length > 1) {
+        if (RegExp(r'\b(pipeline|batch|sentinel|scan|uncompletable|ignore|rename)\b', caseSensitive: false).hasMatch(raw)) {
+          return const GhostReply(
+            "Send Sentinel actions as separate requests. Show a filtered list, then ask to send it; more than one item needs a separate confirmation. Nothing sent.",
+          );
+        }
         final replies = <GhostReply>[];
         for (final clause in clauses) {
           replies.add(await _respondSingle(clause));
+          if (_sentinelQueueConfirmation != null) break;
         }
         final last = replies.last;
         return GhostReply(
@@ -798,6 +815,8 @@ class GhostBrain {
     final rawWords = _tokens(raw);
     final words = _correct(rawWords);
     final q = _Query(rawWords, words);
+    final passiveSentinel = _sentinelPassiveAction(q);
+    if (passiveSentinel != null) return passiveSentinel;
 
     final grabChoice = await _resolveGrabChoice(raw, words);
     if (grabChoice != null) return grabChoice;
@@ -1488,7 +1507,13 @@ class GhostBrain {
     final issue = _sentinelPageIssue;
     if (issue == null) return const [];
     try {
-      return await world.sentinelHits(issue: issue, limit: 50);
+      final hits = await world.sentinelHits(issue: issue, status: SentinelStatus.open, limit: 50);
+      final snapshot = [for (final hit in hits) jsonEncode(hit.toJson())];
+      if (snapshot.length != _sentinelListedSnapshot.length ||
+          List.generate(snapshot.length, (i) => snapshot[i] == _sentinelListedSnapshot[i]).contains(false)) {
+        return const [];
+      }
+      return hits;
     } catch (_) {
       return const [];
     }
@@ -1543,7 +1568,7 @@ class GhostBrain {
     final when = summary.generatedAt == null ? '' : ' Last scan ${_sentinelShortTime(summary.generatedAt!)} UTC.';
     final stale = summary.libraryChangedSinceScan ? 'Heads up — the library changed since the last scan, so these counts may be out of date. ' : '';
     return GhostReply(
-      "${stale}$open file${open == 1 ? '' : 's'} need${open == 1 ? 's' : ''} fixing — $high high, $medium medium, $low low.$when Worst first: $top3.",
+      "$stale$open file${open == 1 ? '' : 's'} need${open == 1 ? 's' : ''} fixing — $high high, $medium medium, $low low.$when Worst first: $top3.",
       chips: const ['Show missing art', 'Show bad names', 'Run a scan'],
     );
   }
@@ -1582,7 +1607,8 @@ class GhostBrain {
     if (issue == null) {
       return const GhostReply("Show me a list first — say 'show missing art'.", chips: ['Show missing art']);
     }
-    final hits = await world.sentinelHits(issue: issue, limit: 50);
+    final hits = await world.sentinelHits(issue: issue, status: SentinelStatus.open, limit: 50);
+    _sentinelListedSnapshot = [for (final hit in hits) jsonEncode(hit.toJson())];
     if (hits.isEmpty) {
       return GhostReply("That list is clear now — nothing with $_sentinelPageLabel left.", chips: const ['What needs fixing?']);
     }
@@ -1612,6 +1638,77 @@ class GhostBrain {
     );
   }
 
+  GhostReply? _sentinelPassiveAction(_Query q) {
+    final text = q.rawText;
+    final readOnlyScan = text.contains(' scan summary ') || text.contains(' scan status ') ||
+        text.contains(' how is the scan ') || text.contains(' is the scan ') ||
+        text.contains(' scan done ') || text.contains(' scan finished ');
+    final action = RegExp(r'\b(run|send|queue|open|mark|ignore|rename|fix|fixed)\b').hasMatch(text) ||
+        (!readOnlyScan && q.rawSet.contains('scan'));
+    final sentinelContext = q.rawSet.contains('sentinel') ||
+        q.rawSet.contains('scan') ||
+        q.rawSet.contains('pipeline') ||
+        q.rawSet.contains('batch') ||
+        q.rawSet.contains('uncompletable') ||
+        text.contains(' be fixed ') ||
+        text.contains(' rename ') ||
+        (_sentinelPageIssue != null && action);
+    if (!action || !sentinelContext) return null;
+    final informational = RegExp(r'\b(how|why|explain|help)\b|^\s*(?:please\s+)?(?:what|when|where|who|tell me)\b').hasMatch(text);
+    final negated = RegExp(r'\b(do not|dont|don t|never|stop|cancel|not|no)\b').hasMatch(text);
+    if (!informational && !negated) return null;
+    return const GhostReply(
+      "No Sentinel action taken. Scans, queue handoffs and status changes need an explicit command. Forge only prefills a working copy; SAVE stays your choice.",
+    );
+  }
+
+  Future<GhostReply?> _resolveSentinelQueueConfirmation(String raw) async {
+    final text = _tokens(raw).join(' ');
+    final affirmative = const {'yes', 'confirm', 'yes confirm', 'confirm queue', 'confirm pipeline', 'yes send them', 'yes queue them'}.contains(text);
+    final pending = _sentinelQueueConfirmation;
+    _sentinelQueueConfirmation = null;
+    if (pending == null) {
+      if (text == 'confirm queue' || text == 'confirm pipeline') {
+        return const GhostReply("No pending Pipeline handoff. Show a list and ask me to send it first.");
+      }
+      return null;
+    }
+    if (!affirmative) {
+      if (RegExp(r'\b(no|not|dont|don t|cancel|stop|never)\b').hasMatch(text)) {
+        return const GhostReply("Cancelled — nothing sent to Pipeline.");
+      }
+      return null;
+    }
+    if (_now().difference(pending.created) >= const Duration(minutes: 2)) {
+      return const GhostReply("That confirmation expired — nothing sent. Show the list and ask again.");
+    }
+    List<SentinelHit> hits;
+    try {
+      hits = await world.sentinelHits(issue: pending.issue, status: SentinelStatus.open, limit: 50);
+    } catch (_) {
+      return const GhostReply("Couldn't recheck that list — nothing sent. Show it again before asking for a new handoff.");
+    }
+    final snapshot = [for (final hit in hits) jsonEncode(hit.toJson())];
+    if (snapshot.length != pending.snapshot.length ||
+        List.generate(snapshot.length, (i) => snapshot[i] == pending.snapshot[i]).contains(false)) {
+      return const GhostReply("That list changed — nothing sent. Show it again before confirming a new handoff.");
+    }
+    return _sentinelQueue(pending.ids, source: pending.source);
+  }
+
+  Future<GhostReply> _sentinelQueue(List<String> ids, {required String source}) async {
+    int sent;
+    try {
+      sent = await world.sentinelSendToPipeline(ids, source: source);
+    } catch (e) {
+      return GhostReply("Pipeline refused them: $e", tone: GhostTone.sarcastic);
+    }
+    if (sent == 0) {
+      return const GhostReply("Pipeline hand-off isn't available — open the PIPELINE tab once, then retry.", chips: ['How does batch work?']);
+    }
+    return GhostReply("Queued $sent to Pipeline. Matches at 80% or better fix in place; the rest wait in REVIEW. Open the PIPELINE tab to run the batch.", tone: GhostTone.happy, chips: const ['How does batch work?']);
+  }
+
   Future<GhostReply?> _sentinel(_Query q) async {
     final text = q.rawText;
     final rawSet = q.rawSet;
@@ -1638,18 +1735,23 @@ class GhostBrain {
       if (targetIssue == null) {
         return const GhostReply("Show me a list first — say 'show missing art' — then 'send these to Pipeline'.", chips: ['Show missing art', 'Show bad names']);
       }
-      final hits = await world.sentinelHits(issue: targetIssue, limit: 50);
+      final hits = await world.sentinelHits(issue: targetIssue, status: SentinelStatus.open, limit: 50);
       if (hits.isEmpty) return const GhostReply("Nothing in that list to send — it's already clear.");
-      int sent;
-      try {
-        sent = await world.sentinelSendToPipeline([for (final h in hits) h.id], source: _sentinelSource);
-      } catch (e) {
-        return GhostReply("Pipeline refused them: $e", tone: GhostTone.sarcastic);
+      final ids = [for (final hit in hits) hit.id];
+      if (hits.length > 1) {
+        _sentinelQueueConfirmation = (
+          issue: targetIssue,
+          ids: List.unmodifiable(ids),
+          snapshot: [for (final hit in hits) jsonEncode(hit.toJson())],
+          source: _sentinelSource,
+          created: _now(),
+        );
+        return GhostReply(
+          "Send ${hits.length} files with ${_sentinelIssueLabel(targetIssue)} to Pipeline? Confirm queue or cancel. Nothing has been queued yet.",
+          chips: const ['Confirm queue', 'Cancel'],
+        );
       }
-      if (sent == 0) {
-        return const GhostReply("Pipeline hand-off isn't available — open the PIPELINE tab once, then retry.", chips: ['How does batch work?']);
-      }
-      return GhostReply("Queued $sent to Pipeline. Matches at 80% or better fix in place; the rest wait in REVIEW. Open the PIPELINE tab to run the batch.", tone: GhostTone.happy, chips: const ['How does batch work?']);
+      return _sentinelQueue(ids, source: _sentinelSource);
     }
 
     final issue = _sentinelIssueMentioned(q);
@@ -1734,7 +1836,7 @@ class GhostBrain {
     }
     if (openNumber != null) {
       final hits = await _sentinelCurrentFilterHits();
-      if (openNumber < 1 || openNumber > hits.length) return null;
+      if (openNumber < 1 || openNumber > hits.length) return const GhostReply("That numbered list changed or the number is unavailable. Show the list again before choosing a file.");
       final hit = hits[openNumber - 1];
       final ok = await world.sentinelOpenInForge(hit.id, source: _sentinelSource);
       if (!ok) return const GhostReply("Couldn't open that one in Forge — it may have no file path anymore.");
@@ -1745,7 +1847,7 @@ class GhostBrain {
     if (sendMatch != null) {
       final n = int.tryParse(sendMatch.group(1)!);
       final hits = await _sentinelCurrentFilterHits();
-      if (n == null || n < 1 || n > hits.length) return null;
+      if (n == null || n < 1 || n > hits.length) return const GhostReply("That numbered list changed or the number is unavailable. Show the list again before choosing a file.");
       int sent;
       try {
         sent = await world.sentinelSendToPipeline([hits[n - 1].id], source: _sentinelSource);
@@ -1760,7 +1862,7 @@ class GhostBrain {
     if (markMatch != null) {
       final n = int.tryParse(markMatch.group(1)!);
       final hits = await _sentinelCurrentFilterHits();
-      if (n == null || n < 1 || n > hits.length) return null;
+      if (n == null || n < 1 || n > hits.length) return const GhostReply("That numbered list changed or the number is unavailable. Show the list again before choosing a file.");
       final hit = hits[n - 1];
       final reason = _reasonForHit(hit);
       final ok = await world.sentinelMarkUncompletable(hit.id, reason, source: _sentinelSource);
@@ -1772,7 +1874,7 @@ class GhostBrain {
     if (ignoreMatch != null) {
       final n = int.tryParse(ignoreMatch.group(1)!);
       final hits = await _sentinelCurrentFilterHits();
-      if (n == null || n < 1 || n > hits.length) return null;
+      if (n == null || n < 1 || n > hits.length) return const GhostReply("That numbered list changed or the number is unavailable. Show the list again before choosing a file.");
       final ok = await world.sentinelIgnore(hits[n - 1].id, 'Operator ignored via Ghost', source: _sentinelSource);
       if (!ok) return const GhostReply("Couldn't ignore that one — it may already be gone from the hit-list.");
       return GhostReply("Ignored '${hits[n - 1].displayName}' — reopen it anytime from the hit menu in the Sentinel screen.", tone: GhostTone.happy);

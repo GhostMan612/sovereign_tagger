@@ -70,7 +70,9 @@ class _SentinelScreenState extends State<SentinelScreen> {
 
   @override
   void dispose() {
-    SentinelStore.onOpenInForge = null;
+    if (SentinelStore.onOpenInForge == _openInForge) {
+      SentinelStore.onOpenInForge = null;
+    }
     _store.removeListener(_onStoreChanged);
     _searchCtrl.dispose();
     super.dispose();
