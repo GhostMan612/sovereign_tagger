@@ -11,8 +11,6 @@ SentinelHit _hit({
   String expectedName = '01 - Artist · Title.mp3',
   String path = '/music/song.mp3',
   List<String> issues = const ['NAME_MISMATCH'],
-  String status = SentinelStatus.open,
-  String severity = 'low',
 }) {
   return SentinelHit(
     id: 'test-hit',
@@ -23,7 +21,7 @@ SentinelHit _hit({
     displayName: displayName,
     expectedName: expectedName,
     issues: issues,
-    severity: severity,
+    severity: 'low',
     tagSnapshot: const SentinelTagSnapshot(),
     firstSeen: '2026-12-01',
     lastSeen: '2026-12-01',
