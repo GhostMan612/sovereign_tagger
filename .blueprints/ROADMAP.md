@@ -1,6 +1,16 @@
 # ROADMAP.md — Sovereign Tagger v2 \"Industrial Grade\"
 > Status legend: [ ] pending · [~] in progress · [x] done (gate passed) · [-] skipped/parked
 
+## Analyzer dependency-state repair [x] (2026-12-01)
+
+- [x] Restore missing `.dart_tool/package_config.json` with `flutter pub get --enforce-lockfile`; no source, dependency-version or lockfile changes.
+- [x] Verify strict `flutter analyze --no-pub` (no issues) and `flutter test --no-pub --reporter expanded` (228/228 passed).
+- [x] Audit synchronized `main`/`origin/main` at `e3508ea`, merged PR #89 with three successful checks, no open PRs targeting `main`, only `main` branches, untracked private mining material and the unchanged preserved APK hash.
+- [x] Scope test-output cleanup to `build/test_cache/` and `build/unit_test_assets/`; retain package configuration, plugin metadata, native-hook/shared caches and the preserved APK.
+- [x] Find the wireless Moto by hardware serial `ZT4222BMWN`, verify installed/host APK hash equality and intact first-install timestamp; approved restart confirms source `3d77877` and 534 FFmpeg filters.
+- [x] Capture fresh native FFmpegKit commands/logs and return code `0` for boosted Sub Punch, Flat Curve and manual fallback using the installed Workbench's compiled route and cache-only synthetic WAVs. All outputs: one audio/no video streams, 1000 ms, 192,078 bytes. Verify boosted preamp, selected Flat Curve with no `-af` despite nonzero manual bands, five manual filters and search/category helpers.
+- [x] Retain evidence privately in `local_ref/eq-runtime-2026-12-01/`; remove synthetic device media/report and detach the temporary debugger. No reinstall, app-data clear or new picker/MediaStore-publication acceptance run.
+
 ## Fresh Moto G build/install [x] (`3d77877`, 2026-12-01)
 
 - [x] Pull `main` fast-forward, clean generated build state, restore dependencies and build ARM64 debug APK; complete the native-hook-requested rerun before installation.

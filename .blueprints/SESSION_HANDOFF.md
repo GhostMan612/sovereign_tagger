@@ -1,5 +1,5 @@
 # SESSION_HANDOFF.md — Sovereign Tagger v2
-> Read this FIRST every session. Updated 2026-12-01 after pulling `3d77877` and clean-building/installing on the Moto G.
+> Read this FIRST every session. Updated 2026-12-01 after restoring analyzer dependency state, verifying 228 Flutter tests and capturing wireless Moto native EQ results.
 
 ## DOCUMENT MAP — cold-start hooks (read top-to-bottom)
 
@@ -22,13 +22,24 @@ Session-end law: update rows 2–4 every session (+ row 5 when a new gotcha is l
 
 ## Where we are
 
+### Latest delta — Analyzer dependency-state repair + wireless Moto native EQ evidence (2026-12-01)
+
+- The post-build cleanup removed `.dart_tool/package_config.json`. The Flutter SDK and both package manifests were intact; missing package resolution caused the cascading Flutter import/type errors, including those in vendored `audio_waveforms`.
+- Restored generated dependency state with `flutter pub get --enforce-lockfile`. No application source, vendored source, dependency versions or lockfile changes were needed. Keep `.dart_tool/package_config.json`, `.dart_tool/package_graph.json` and `.flutter-plugins-dependencies` when reclaiming build space; otherwise restore dependencies before opening the project. Restart the IDE's Dart analysis server if it retains stale diagnostics.
+- Verified `flutter analyze --no-pub`: **No issues found** (12 s); `flutter test --no-pub --reporter expanded`: **228/228 passed** (40 s). The first test wrapper stopped on an FFmpegKit stderr message because PowerShell treated it as a terminating error; rerunning with merged subprocess output and checking the actual exit code passed.
+- Repository audit after fetch/prune: `main` and `origin/main` matched at `e3508ea`, only `main` remained locally/remotely, PR #89 was merged at `6ec90ef` with all three checks successful, and no open PRs targeted `main`. The clean-room EQ source/tests are tracked; local mining material remains untracked.
+- Closeout cleanup is limited to regenerated `build/test_cache/` and `build/unit_test_assets/`; dependency configuration, native-hook/shared caches, private references and the preserved APK remain intact. The host APK still hashes to `dfc3f8b69389ce4b92611d1dde05b9fc11523ab06dc8eb60f8624baa6652312c`.
+- **Wireless identity/install:** The initial USB-only lookup missed the connected Moto. Resolve wireless targets from `adb devices` and verify `getprop ro.serialno == ZT4222BMWN`, rather than assuming `adb -s ZT4222BMWN` works over Wi-Fi. The installed APK matches the preserved host hash; `firstInstallTime` remains `2026-10-04 16:04:52`. Operator-approved app restart confirmed source `3d77877` and 534 FFmpeg filters; no reinstall or app-data clear.
+- **Native EQ evidence:** A temporary Flutter debug attach exercised the installed Workbench's compiled `_filtersForOperation` / `_audioCodecArgs` and serialized `FFmpegExecutor` with synthetic one-second 48 kHz stereo WAVs in app cache. Boosted Sub Punch, Flat Curve and manual fallback each returned **FFmpegKit `0`**, one audio/no video streams, `1000 ms`, and `192,078` bytes. Sub Punch's seven-filter chain begins `volume=-4dB`; Flat Curve remained selected with nonzero manual bands but produced no filters or `-af` argument; manual fallback emitted five filters. Runtime search/category helpers returned the expected preset/category results.
+- Full native session commands, return codes and logs are retained privately in `local_ref/eq-runtime-2026-12-01/5dd104561069454590b6794662b86872.json`. Synthetic device media/report were deleted and the debugger detached. **Boundary:** this is fresh compiled-route/native execution evidence, not a new picker interaction or MediaStore-publication run; the earlier UI acceptance remains recorded below.
+
 ### Latest operation — Fresh Moto G build/install (`3d77877`, 2026-12-01)
 
 - Fast-forwarded `main` from `971927d` to `3d77877` (PR #90, yt-dlp default player clients). Built from a clean checkout after `flutter clean` and `flutter pub get`.
 - ARM64 debug build required one additional build pass after FFmpegKit's native hook requested a rerun. The final pass succeeded without that warning; preserved APK: `artifacts/sovereign-tagger-3d77877-arm64-debug.apk`, SHA-256 `dfc3f8b69389ce4b92611d1dde05b9fc11523ab06dc8eb60f8624baa6652312c`.
 - `adb install -r` succeeded on Moto G `ZT4222BMWN`; cold launch returned `Status: ok`. Installed APK SHA-256 matches the host artifact, boot provenance reports `3d77877cfdc4cda05f66ab6169cead242d1364fb`, and FFmpeg registered 534 filters. First-install timestamp remained unchanged; no uninstall or app-data clear was performed.
 - Scope: build/install and boot verification only; no new feature or media-render acceptance run. Operator subsequently approved committing and pushing these three handoff documents by explicit path.
-- Cleanup reclaimed 4.19 GiB: removed generated Flutter/Gradle/Kotlin/CMake/Python/pytest caches and the known superseded APK after verifying the preserved APK hash. Private provenance copies remain in gitignored `local_ref/build-3d77877/`; source, tests, other local references, SDK and shared dependency caches were preserved. Run `flutter pub get` before the next analysis/build.
+- Cleanup reclaimed 4.19 GiB: removed generated Flutter/Gradle/Kotlin/CMake/Python/pytest caches and the known superseded APK after verifying the preserved APK hash. Private provenance copies remain in gitignored `local_ref/build-3d77877/`; source, tests, other local references, SDK and shared dependency caches were preserved. Dependency state removed by this cleanup has now been restored; see the repair entry above.
 - Remote audit: PR #90 is already merged, no open PRs target `main`, and local/remote branch inventory contains only `main`; no additional merge or branch deletion is needed.
 
 ### Latest delta — PR #89 merged + clean-room parametric EQ engine (`6ec90ef`, 2026-11-30)
