@@ -814,29 +814,26 @@ class _SentinelScreenState extends State<SentinelScreen> {
                 ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-                child: Row(
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
                   children: [
-                    Expanded(
-                      child: ElevatedButton(
-                        style: ElevatedButton.styleFrom(backgroundColor: themeColor, foregroundColor: Colors.black),
-                        onPressed: _scanning ? null : () => _runScan(),
-                        child: Text(_scanning ? 'SCANNING...' : 'RUN SCAN', style: const TextStyle(fontFamily: 'ShareTechMono', fontWeight: FontWeight.bold)),
-                      ),
+                    ElevatedButton(
+                      style: ElevatedButton.styleFrom(backgroundColor: themeColor, foregroundColor: Colors.black),
+                      onPressed: _scanning ? null : () => _runScan(),
+                      child: Text(_scanning ? 'SCANNING...' : 'RUN SCAN', style: const TextStyle(fontFamily: 'ShareTechMono', fontWeight: FontWeight.bold)),
                     ),
-                    const SizedBox(width: 8),
                     OutlinedButton(
                       style: OutlinedButton.styleFrom(side: BorderSide(color: themeColor)),
                       onPressed: _scanning ? null : () => _runScan(fullRescan: true),
                       child: Text('FULL RESCAN', style: TextStyle(fontFamily: 'ShareTechMono', color: themeColor)),
                     ),
-                    const SizedBox(width: 8),
                     OutlinedButton(
                       style: OutlinedButton.styleFrom(side: BorderSide(color: themeColor)),
                       onPressed: (_scanning || _exporting || _hits.isEmpty) ? null : _exportHits,
                       child: Text(_exporting ? 'EXPORTING...' : 'EXPORT', style: TextStyle(fontFamily: 'ShareTechMono', color: themeColor)),
                     ),
                     if (_resumeAvailable && !_scanning) ...[
-                      const SizedBox(width: 8),
                       OutlinedButton(
                         style: OutlinedButton.styleFrom(side: const BorderSide(color: Colors.white54)),
                         onPressed: () => _runScan(resume: true),
@@ -844,7 +841,6 @@ class _SentinelScreenState extends State<SentinelScreen> {
                       ),
                     ],
                     if (_scanning) ...[
-                      const SizedBox(width: 8),
                       OutlinedButton(
                         style: OutlinedButton.styleFrom(side: const BorderSide(color: Colors.redAccent)),
                         onPressed: () => _scanner.cancel(),

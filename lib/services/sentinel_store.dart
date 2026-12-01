@@ -450,10 +450,19 @@ class SentinelStore extends ChangeNotifier {
   }
 
   static String _csvCell(String value) {
-    if (value.contains(',') || value.contains('"') || value.contains('\n') || value.contains('\r')) {
-      return '"${value.replaceAll('"', '""')}"';
+    final stripped = value.trimLeft();
+    final safe = stripped.startsWith('=') ||
+            stripped.startsWith('+') ||
+            stripped.startsWith('-') ||
+            stripped.startsWith('@') ||
+            stripped.startsWith('|') ||
+            stripped.startsWith('%')
+        ? "'$value"
+        : value;
+    if (safe.contains(',') || safe.contains('"') || safe.contains('\n') || safe.contains('\r')) {
+      return '"${safe.replaceAll('"', '""')}"';
     }
-    return value;
+    return safe;
   }
 
   Future<void> _writeSnapshot() async {
