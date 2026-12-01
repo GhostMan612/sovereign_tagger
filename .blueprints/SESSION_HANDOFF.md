@@ -1,5 +1,5 @@
 # SESSION_HANDOFF.md — Sovereign Tagger v2
-> Read this FIRST every session. Updated 2026-11-30 after the PR #89 squash-merge (`6ec90ef`) and the clean-room parametric EQ engine.
+> Read this FIRST every session. Updated 2026-12-01 after pulling `3d77877` and clean-building/installing on the Moto G.
 
 ## DOCUMENT MAP — cold-start hooks (read top-to-bottom)
 
@@ -21,6 +21,15 @@ Conflict law: RULES.md > other docs; executable files > prose.
 Session-end law: update rows 2–4 every session (+ row 5 when a new gotcha is learned).
 
 ## Where we are
+
+### Latest operation — Fresh Moto G build/install (`3d77877`, 2026-12-01)
+
+- Fast-forwarded `main` from `971927d` to `3d77877` (PR #90, yt-dlp default player clients). Built from a clean checkout after `flutter clean` and `flutter pub get`.
+- ARM64 debug build required one additional build pass after FFmpegKit's native hook requested a rerun. The final pass succeeded without that warning; preserved APK: `artifacts/sovereign-tagger-3d77877-arm64-debug.apk`, SHA-256 `dfc3f8b69389ce4b92611d1dde05b9fc11523ab06dc8eb60f8624baa6652312c`.
+- `adb install -r` succeeded on Moto G `ZT4222BMWN`; cold launch returned `Status: ok`. Installed APK SHA-256 matches the host artifact, boot provenance reports `3d77877cfdc4cda05f66ab6169cead242d1364fb`, and FFmpeg registered 534 filters. First-install timestamp remained unchanged; no uninstall or app-data clear was performed.
+- Scope: build/install and boot verification only; no new feature or media-render acceptance run. Operator subsequently approved committing and pushing these three handoff documents by explicit path.
+- Cleanup reclaimed 4.19 GiB: removed generated Flutter/Gradle/Kotlin/CMake/Python/pytest caches and the known superseded APK after verifying the preserved APK hash. Private provenance copies remain in gitignored `local_ref/build-3d77877/`; source, tests, other local references, SDK and shared dependency caches were preserved. Run `flutter pub get` before the next analysis/build.
+- Remote audit: PR #90 is already merged, no open PRs target `main`, and local/remote branch inventory contains only `main`; no additional merge or branch deletion is needed.
 
 ### Latest delta — PR #89 merged + clean-room parametric EQ engine (`6ec90ef`, 2026-11-30)
 

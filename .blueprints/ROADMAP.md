@@ -1,6 +1,12 @@
 # ROADMAP.md — Sovereign Tagger v2 \"Industrial Grade\"
 > Status legend: [ ] pending · [~] in progress · [x] done (gate passed) · [-] skipped/parked
 
+## Fresh Moto G build/install [x] (`3d77877`, 2026-12-01)
+
+- [x] Pull `main` fast-forward, clean generated build state, restore dependencies and build ARM64 debug APK; complete the native-hook-requested rerun before installation.
+- [x] Install in place on `ZT4222BMWN`, verify cold launch, matching host/device APK SHA-256 (`dfc3f8b6…6652312c`), source provenance `3d77877` and 534 registered FFmpeg filters. No app-data clear or full feature smoke run.
+- [x] Preserve the verified APK at `artifacts/sovereign-tagger-3d77877-arm64-debug.apk` and private provenance in gitignored `local_ref/build-3d77877/`; reclaim 4.19 GiB of generated caches and the known superseded APK without removing source/tests/shared tool caches. Audit confirms PR #90 already merged, no open PRs to merge, and only `main` remains locally/on origin.
+
 ## Chaquopy-Aware Overlay `yt-dlp` Updater (`fix/p0-chaquopy-overlay-updater`, PR #89) [x] (squash-merged to `main` at `6ec90ef`, 2026-11-30)
 
 - [x] Replace Chaquopy-incompatible `AssetFinder` `yt-dlp` patching with immutable-APK + writable `<filesDir>/sovereign_py_overlay/` (`slots/`, `staging/`, `active.json`), `PythonRuntime.ensureInitialized()` startup bootstrap prior to consumer `yt_dlp` imports, and Gradle-derived `BuildConfig.YTDLP_BUNDLED_VERSION`.
