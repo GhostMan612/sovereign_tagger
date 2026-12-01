@@ -419,19 +419,57 @@ class SentinelStore extends ChangeNotifier {
     return next;
   }
 
-  Future<void> _writeSnapshot() async {
-    final file = await _resolveStoreFile();
-    final partFile = File('${file.path}.part');
+  Map<String, dynamic> _snapshotPayload(List<SentinelHit> hits) {
     final nowIso = DateTime.now().toUtc().toIso8601String();
-    final payload = <String, dynamic>{
+    return <String, dynamic>{
       'schemaVersion': schemaVersion,
       'scanId': _lastScanId ?? nowIso,
       'generatedAt': _generatedAt ?? nowIso,
-      'hits': _hits.map((hit) => hit.toJson()).toList(),
+      'hits': hits.map((hit) => hit.toJson()).toList(),
       'progress': _scanProgress?.toJson(),
     };
+  }
+
+  String exportHitsJson(List<SentinelHit> hits) {
+    return const JsonEncoder.withIndent('  ').convert(_snapshotPayload(hits));
+  }
+
+  String exportHitsCsv(List<SentinelHit> hits) {
+    final buffer = StringBuffer('status,severity,issues,displayName,expectedName,path\n');
+    for (final hit in hits) {
+      buffer.writeln([
+        _csvCell(hit.status),
+        _csvCell(hit.severity),
+        _csvCell(hit.issues.join('; ')),
+        _csvCell(hit.displayName),
+        _csvCell(hit.expectedName),
+        _csvCell(hit.path),
+      ].join(','));
+    }
+    return buffer.toString();
+  }
+
+  static String _csvCell(String value) {
+    final stripped = value.trimLeft();
+    final safe = stripped.startsWith('=') ||
+            stripped.startsWith('+') ||
+            stripped.startsWith('-') ||
+            stripped.startsWith('@') ||
+            stripped.startsWith('|') ||
+            stripped.startsWith('%')
+        ? "'$value"
+        : value;
+    if (safe.contains(',') || safe.contains('"') || safe.contains('\n') || safe.contains('\r')) {
+      return '"${safe.replaceAll('"', '""')}"';
+    }
+    return safe;
+  }
+
+  Future<void> _writeSnapshot() async {
+    final file = await _resolveStoreFile();
+    final partFile = File('${file.path}.part');
     await partFile.writeAsString(
-      const JsonEncoder.withIndent('  ').convert(payload),
+      const JsonEncoder.withIndent('  ').convert(_snapshotPayload(_hits)),
       flush: true,
     );
     await partFile.rename(file.path);
