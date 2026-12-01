@@ -102,7 +102,7 @@ permission:
 | `com.sovereign.tagger/pcm_recorder` | `hasPermission`, `startRecording`, `stopRecording` |
 
 ## Python Modules (`sovereign_yt/`)
-- **bridge.py**: `"vid+aud"` split → two `YoutubeDL` runs, `extractor_args player_client=android,web`, jobId templated `"{job_id}_v/a.%(ext)s"`, split orphan cleanup
+- **bridge.py**: `"vid+aud"` split → two `YoutubeDL` runs, no `player_client` override so yt-dlp uses its default clients, jobId templated `"{job_id}_v/a.%(ext)s"`, split orphan cleanup
 - **spider.py**: Genius→LRCLIB→SoundCloud→iTunes→MusicBrainz cascade, `extractor_args` on SoundCloud path
 - **updater.py**: `execute_scorched_earth` (tarball) + `update_python_stack` (pip) + `execute_full_scorched_earth`
 - **doctor.py**: `PATCH_REGISTRY` (5 signatures), `diagnose()`, `get_registry()`

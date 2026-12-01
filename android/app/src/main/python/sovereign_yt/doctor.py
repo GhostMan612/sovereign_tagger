@@ -19,8 +19,8 @@ PATCH_REGISTRY = {
     "youtube_android_blocked": {
         "signature": ["Sign in to confirm you’re not a bot", "android.*player.*not available", "confirm you are not a bot"],
         "field": "youtube.player_client",
-        "current": ["android", "web", "ios"],
-        "hotfix": ["android,web", "web", "ios"],
+        "current": [],
+        "hotfix": ["omit extractor_args youtube player_client in bridge.py so yt-dlp uses its defaults (tv_samsung/visionos/web); do not set android/web/ios"],
         "file": "bridge.py",
         "lines": "extractor_args youtube player_client"
     },

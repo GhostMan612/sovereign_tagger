@@ -28,7 +28,7 @@ RULE: mutate queues ONLY via AudioService mutators inside _withQueueLock (replac
 ## Platform channels (MainActivity.kt + Kotlin bridges + chaquopy python)
 | Channel | Methods | Native impl |
 |---------|---------|-------------|
-| `ytdlp` | `searchMedia` · `getFormats` · `downloadMedia(jobId UUID)` · `cancelDownload` · `updateCore` · `updateFullStack` · `runDoctor` · `getDoctorRegistry` | `bridge.py` (`job_id` templated `_v/_a.%(ext)s`, split `"vid+aud"` into two `YoutubeDL` runs with `extractor_args player_client=android,web`, orphan `temp_v` cleanup) + `updater.py` + `doctor.py` |
+| `ytdlp` | `searchMedia` · `getFormats` · `downloadMedia(jobId UUID)` · `cancelDownload` · `updateCore` · `updateFullStack` · `runDoctor` · `getDoctorRegistry` | `bridge.py` (`job_id` templated `_v/_a.%(ext)s`, split `"vid+aud"` into two `YoutubeDL` runs with no `player_client` override so yt-dlp uses its default clients, orphan `temp_v` cleanup) + `updater.py` + `doctor.py` |
 | `ytdlp_events` | `EventChannel` progress JSON `{jobId,status,percent,speed,eta,current_file}` | `bridge.py` `create_hook` |
 | `id3` | `readTags` · `writeTags` (now `deleteField` on empty, `deleteArtworkField` on empty art) | `Id3Tagger.kt` jaudiotagger lossless in-place |
 | `storage` | `queryAudio` · `loadArtwork` · `resolveMediaUri` · `requestWriteAccess` · `overwriteMedia` · `requestDelete` · `exportToLibrary` · `getTempDirectory` · `addToMediaStore` (now MIME map `flac→flac, wav→wav, m4a→mp4, ogg→ogg, opus→opus, mkv→x-matroska`) · `exportConfig` · `autoImportConfig` · `encryptConfig` · `decryptConfig` · `recoverPendingOverwrites` · `restorePendingOverwrite` · `discardPendingOverwrite` · `runNativeSecuritySelfTest` | `StorageBridge.kt` `RELATIVE_PATH MUSIC/MOVIES` + `IS_PENDING` |
