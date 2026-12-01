@@ -5,12 +5,14 @@
 
 
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import '../core/embedding_service.dart';
 import '../core/cloud_settings.dart';
 import '../core/ghost_commands.dart';
 import 'ghost_vector_index.dart';
+import 'sentinel_store.dart';
 
 enum GhostTone { info, happy, sarcastic }
 
@@ -105,6 +107,18 @@ abstract class GhostWorld {
       summary: ok ? "Sent to the FORGE." : "Nothing is playing to fix.",
     );
   }
+
+  Future<SentinelSummary?> sentinelSummary() async => null;
+  Future<List<SentinelHit>> sentinelHits({String? issue, String? severity, String? status, int limit = 5}) async => const [];
+  Future<SentinelHit?> sentinelHit(String id) async => null;
+  Future<SentinelHit?> sentinelCurrentHit() async => null;
+  Future<String?> sentinelScanStart() async => 'Sentinel is not available.';
+  Future<String> sentinelScanStatus() async => 'No scan has run yet.';
+  Future<bool> sentinelOpenInForge(String hitId, {String source = 'ghost/text'}) async => false;
+  Future<int> sentinelSendToPipeline(List<String> hitIds, {String source = 'ghost/text'}) async => 0;
+  Future<bool> sentinelMarkUncompletable(String hitId, String reason, {String source = 'ghost/text'}) async => false;
+  Future<bool> sentinelIgnore(String hitId, String reason, {String source = 'ghost/text'}) async => false;
+  void sentinelOpenScreen() {}
 }
 
 class _Query {
@@ -158,6 +172,7 @@ class _IntentExemplar {
 class GhostBrain {
   final GhostWorld world;
   final math.Random _rng;
+  final DateTime Function() _now;
   final EmbeddingGemmaService _embedder = EmbeddingGemmaService.instance;
 
   _KbEntry? _lastEntry;
@@ -167,6 +182,14 @@ class GhostBrain {
   List<GrabberSearchHit> _grabChoices = const [];
   bool _grabChoiceSendToForge = false;
   String _grabChoiceMode = 'm4a';
+  String? _sentinelPageIssue;
+  List<String> _sentinelListedSnapshot = const [];
+  String _sentinelPageLabel = '';
+  int _sentinelPageTotal = 0;
+  int _sentinelPageOffset = 0;
+  int _sentinelPageSize = 5;
+  bool _lastInputViaVoice = false;
+  ({String issue, List<String> ids, List<String> snapshot, String source, DateTime created})? _sentinelQueueConfirmation;
 
   static List<_IntentExemplar>? _exemplars;
   static List<_IntentExemplar>? _nativeExemplars;
@@ -320,7 +343,9 @@ class GhostBrain {
     ],
   };
 
-  GhostBrain(this.world, {math.Random? random}) : _rng = random ?? math.Random() {
+  GhostBrain(this.world, {math.Random? random, DateTime Function()? now})
+      : _rng = random ?? math.Random(),
+        _now = now ?? DateTime.now {
     _ensureExemplars();
   }
 
@@ -634,12 +659,59 @@ class GhostBrain {
         "Sentinel lists every file whose name doesn't match its tags - open the Library shield to see the hit-list.",
       ],
       ['Editing tags', 'Save & fix original']),
+    _KbEntry('sentinel', 'What is Sentinel?', 'sentinel watchdog audit library health check scan hit list fix policy',
+      [
+        "Sentinel is the library watchdog: it scans your files, checks every tag against the locked naming policy, and makes a hit-list of what needs fixing. Find-only — it never renames or retags anything itself.",
+        "Ask me 'what needs fixing?' and I'll read the real hit-list — counts by severity, worst issues first. Or say 'show missing art' and I'll list the first 5 with a chip per file to open it in the FORGE.",
+        "Fixes happen in FORGE or BATCH, never on my say-so alone. Say 'run a scan' and I'll start one — never on boot, never on a timer.",
+      ],
+      ['What needs fixing?', 'Show missing art', 'Run a scan']),
+    _KbEntry('libhealth', 'Library health', 'library health status healthy wrong broken need fixing how many',
+      [
+        "Ask me 'what needs fixing?' and I'll tell you how many files are open in the hit-list, by severity, and which issues are worst — straight from the last scan, never a guess.",
+        "No scan yet? I'll say so, and offer to run one. If the library changed since the last scan, I'll say that too before giving you counts.",
+      ],
+      ['What needs fixing?', 'Show missing art', 'Run a scan']),
+    _KbEntry('missingart', 'Missing art', 'missing art artwork cover no picture blank show files',
+      [
+        "Files with no embedded art land in the hit-list as MISSING_ARTWORK. Say 'show missing art' and I'll list the first 5 — tap a chip to open one in the FORGE.",
+        "In the FORGE, SEARCH METADATA usually pulls the cover along with the tags. Or say 'fix this song and fetch art' while one is playing.",
+        "If no catalog has art for a track, mark it uncompletable and Sentinel stops nagging about it.",
+      ],
+      ['Show missing art', 'What needs fixing?', 'Editing tags']),
+    _KbEntry('missinglyrics', 'Missing lyrics', 'missing lyrics lyric no words karaoke lrc show files',
+      [
+        "Files with no embedded or sidecar lyrics land in the hit-list as MISSING_LYRICS. Say 'show missing lyrics' and I'll list the first 5.",
+        "In the FORGE, FIND pulls synced LRC from LRCLIB when it exists. Or say 'find lyrics for this song' while one is playing.",
+      ],
+      ['Show missing lyrics', 'Find lyrics for this song', 'What needs fixing?']),
+    _KbEntry('badnames', 'Bad names', 'bad names wrong name naming mismatch rename policy file name',
+      [
+        "A file whose name doesn't match its tags is a NAME_MISMATCH — the hit-list shows what the name should be: 'TT - Album Artist · Title'.",
+        "Say 'show bad names' and I'll list the first 5. Open one in the FORGE and tap AUTO NAME FROM TAGS — the rename happens there, never by Sentinel itself.",
+        "Version noise like (Remastered) is stripped from the file name only; the tag keeps it.",
+      ],
+      ['Show bad names', 'Why is this file named like that?', 'What needs fixing?']),
+    _KbEntry('uncompletable', 'Uncompletable', 'uncompletable cannot fixed cant fix no match impossible give up nagging',
+      [
+        "UNCOMPLETABLE means Sentinel checked and the fix doesn't exist anywhere — no catalog match, no lyrics source, or no artwork source. The file stays in the list, but it's never re-flagged.",
+        "Say 'mark this uncompletable' while a song plays, or 'mark 2 uncompletable' from a list I showed you. I'll record why, and the mark clears if the file's tags change.",
+        "It's one tap to undo, too — reopen the hit from the Sentinel screen.",
+      ],
+      ['What needs fixing?', 'What is Sentinel?']),
+    _KbEntry('scan', 'Run a scan', 'scan run check library rescan sentinel progress summary',
+      [
+        "Say 'run a scan' and I'll start the same scan the Sentinel screen runs — batched, cancellable, and it never starts while FORGE, Pipeline, or FFmpeg is busy.",
+        "I'll open the Sentinel screen so you can watch the progress bar. When it's done, ask me for the scan summary.",
+        "Scans are manual in v1 — I never run one on boot, on open, or on a timer. A scheduled scan is a separate decision.",
+      ],
+      ['Run a scan', 'What needs fixing?', 'What is Sentinel?']),
     _KbEntry('self', 'What can you do?', 'ghost you your help commands abilities can do what who are',
       [
-        "I drive the whole machine by text or voice: 'search grabber for <song>', 'download <artist - title>', 'extract metadata and find lyrics', 'identify with ACR', 'play <artist>', 'shuffle everything', 'sleep in 20 min', or paste a link.",
+        "I drive the whole machine by text or voice: 'search grabber for <song>', 'download <artist - title>', 'extract metadata and find lyrics', 'identify with ACR', 'play <artist>', 'shuffle everything', 'sleep in 20 min', 'what needs fixing?' for the library health check, or paste a link.",
         "Ask me how anything works or chain commands together. I'm 100% offline with hybrid BM25 + EmbeddingGemma semantic routing.",
       ],
-      ['Extract metadata & lyrics', 'Find lyrics for this song', 'Shuffle everything']),
+      ['Extract metadata & lyrics', 'Find lyrics for this song', 'Shuffle everything', 'What needs fixing?']),
   ];
 
   static final Map<String, List<String>> _index = {
@@ -672,16 +744,28 @@ class GhostBrain {
     }
   }
 
-  Future<GhostReply> respond(String input) async {
+  Future<GhostReply> respond(String input, {bool viaVoice = false}) async {
+    _lastInputViaVoice = viaVoice;
     final raw = input.trim();
     if (raw.isEmpty) return GhostReply(_pick(const ["Say something. I'm listening.", "Static on the line - try again."]));
+    final confirmation = await _resolveSentinelQueueConfirmation(raw);
+    if (confirmation != null) return confirmation;
+    final tokens = _tokens(raw);
+    final passiveSentinel = _sentinelPassiveAction(_Query(tokens, _correct(tokens)));
+    if (passiveSentinel != null) return passiveSentinel;
 
     if (_urlPattern.firstMatch(raw) == null) {
       final clauses = _splitChainedClauses(raw);
       if (clauses.length > 1) {
+        if (RegExp(r'\b(pipeline|batch|sentinel|scan|uncompletable|ignore|rename)\b', caseSensitive: false).hasMatch(raw)) {
+          return const GhostReply(
+            "Send Sentinel actions as separate requests. Show a filtered list, then ask to send it; more than one item needs a separate confirmation. Nothing sent.",
+          );
+        }
         final replies = <GhostReply>[];
         for (final clause in clauses) {
           replies.add(await _respondSingle(clause));
+          if (_sentinelQueueConfirmation != null) break;
         }
         final last = replies.last;
         return GhostReply(
@@ -731,12 +815,17 @@ class GhostBrain {
     final rawWords = _tokens(raw);
     final words = _correct(rawWords);
     final q = _Query(rawWords, words);
+    final passiveSentinel = _sentinelPassiveAction(q);
+    if (passiveSentinel != null) return passiveSentinel;
 
     final grabChoice = await _resolveGrabChoice(raw, words);
     if (grabChoice != null) return grabChoice;
 
     final choice = await _resolveChoice(raw, words);
     if (choice != null) return choice;
+
+    final sentinelChoice = await _resolveSentinelChoice(raw, words);
+    if (sentinelChoice != null) return sentinelChoice;
 
     if (_lastEntry != null && _isFollowUp(q)) return _continueEntry();
 
@@ -1235,6 +1324,9 @@ class GhostBrain {
       return GhostReply("$state ${world.nowTitle}${artist.isEmpty || artist.startsWith('[') ? '' : ' by $artist'}.$queue", tone: GhostTone.happy, chips: const ['Next', 'Favorite this', 'Fix this song']);
     }
 
+    final sentinel = await _sentinel(q);
+    if (sentinel != null) return sentinel;
+
     if (text.contains(' how many ') || set.contains('count')) {
       return _count(q);
     }
@@ -1249,7 +1341,7 @@ class GhostBrain {
       if (nav != null) return nav;
     }
 
-    if ((text.contains(' fix my library ') || text.contains(' fix everything ') || text.contains(' fix all my ') || text.contains(' fix my music ') || text.contains(' fix the library ')) && !text.contains(' this ')) {
+    if ((text.contains(' fix my library ') || text.contains(' fix everything ') || text.contains(' fix all my ') || text.contains(' fix my music ') || text.contains(' fix the library ') || text.contains(' repair my library ') || text.contains(' repair everything ')) && !text.contains(' this ')) {
       return const GhostReply("I won't rewrite the whole library on a paraphrase. Point me at one song - 'fix this song' - or open BATCH, where every match waits in REVIEW before anything is saved.", chips: ['How does batch work?', 'What can you do?']);
     }
 
@@ -1356,6 +1448,450 @@ class GhostBrain {
         world.previous();
         return GhostReply(_pick(const ['Going back.', 'Previous track.', 'Rewinding.']));
       }
+    }
+
+    return null;
+  }
+
+  String get _sentinelSource => _lastInputViaVoice ? 'ghost/voice' : 'ghost/text';
+
+  static const Map<String, String> _sentinelIssueLabels = {
+    SentinelIssue.missingArtwork: 'missing art',
+    SentinelIssue.missingLyrics: 'missing lyrics',
+    SentinelIssue.nameMismatch: 'bad name',
+    SentinelIssue.missingTrack: 'missing track number',
+    SentinelIssue.missingTitle: 'missing title',
+    SentinelIssue.missingArtist: 'missing artist',
+    SentinelIssue.missingAlbumArtist: 'missing album artist',
+    SentinelIssue.missingAlbum: 'missing album',
+    SentinelIssue.missingYear: 'missing year',
+    SentinelIssue.missingGenre: 'missing genre',
+    SentinelIssue.artistAlbumArtistMismatch: 'artist/album-artist mismatch',
+    SentinelIssue.nameCollision: 'name collision',
+    SentinelIssue.unreadableTags: 'unreadable tags',
+    SentinelIssue.featNotCanonical: 'feat not canonical',
+    SentinelIssue.titleCaseDrift: 'title-case drift',
+  };
+
+  static const Map<String, String> _sentinelListChips = {
+    SentinelIssue.missingArtwork: 'Show missing art',
+    SentinelIssue.missingLyrics: 'Show missing lyrics',
+    SentinelIssue.nameMismatch: 'Show bad names',
+    SentinelIssue.missingTrack: 'Show missing track numbers',
+  };
+
+  static String _sentinelIssueLabel(String code) => _sentinelIssueLabels[code] ?? code.toLowerCase().replaceAll('_', ' ');
+
+  static String _reasonForHit(SentinelHit hit) {
+    if (hit.issues.contains(SentinelIssue.missingLyrics)) return SentinelUncompletableReason.noLyricsSource;
+    if (hit.issues.contains(SentinelIssue.missingArtwork)) return SentinelUncompletableReason.noArtworkSource;
+    return SentinelUncompletableReason.noCatalogMatch;
+  }
+
+  String? _sentinelIssueMentioned(_Query q) {
+    final text = q.rawText;
+    if (text.contains(' missing art') || text.contains(' no art') || text.contains(' without art')) return SentinelIssue.missingArtwork;
+    if (text.contains(' missing lyric') || text.contains(' no lyric') || text.contains(' without lyric')) return SentinelIssue.missingLyrics;
+    if (text.contains(' bad name') || text.contains(' wrong name') || text.contains(' misnamed ') || text.contains(' name mismatch')) return SentinelIssue.nameMismatch;
+    if (text.contains(' missing track') || text.contains(' no track number')) return SentinelIssue.missingTrack;
+    if (text.contains(' missing title')) return SentinelIssue.missingTitle;
+    if (text.contains(' missing artist')) return SentinelIssue.missingArtist;
+    if (text.contains(' missing album artist')) return SentinelIssue.missingAlbumArtist;
+    if (text.contains(' missing album')) return SentinelIssue.missingAlbum;
+    if (text.contains(' missing year')) return SentinelIssue.missingYear;
+    if (text.contains(' missing genre')) return SentinelIssue.missingGenre;
+    return null;
+  }
+
+  Future<List<SentinelHit>> _sentinelCurrentFilterHits() async {
+    final issue = _sentinelPageIssue;
+    if (issue == null) return const [];
+    try {
+      final hits = await world.sentinelHits(issue: issue, status: SentinelStatus.open, limit: 50);
+      final snapshot = [for (final hit in hits) jsonEncode(hit.toJson())];
+      if (snapshot.length != _sentinelListedSnapshot.length ||
+          List.generate(snapshot.length, (i) => snapshot[i] == _sentinelListedSnapshot[i]).contains(false)) {
+        return const [];
+      }
+      return hits;
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  int? _sentinelNumberIn(_Query q) {
+    for (final w in q.rawWords) {
+      final n = int.tryParse(w);
+      if (n != null && n >= 1 && n <= 50) return n;
+    }
+    return null;
+  }
+
+  Future<SentinelHit?> _sentinelResolveThis(_Query q) async {
+    final num = _sentinelNumberIn(q);
+    if (num != null) {
+      final hits = await _sentinelCurrentFilterHits();
+      if (num >= 1 && num <= hits.length) return hits[num - 1];
+      return null;
+    }
+    final current = await world.sentinelCurrentHit();
+    if (current != null) return current;
+    final hits = await _sentinelCurrentFilterHits();
+    if (hits.length == 1) return hits.first;
+    return null;
+  }
+
+  static String _sentinelShortTime(String iso) {
+    final clean = iso.replaceAll('T', ' ').replaceAll('Z', '');
+    return clean.length >= 16 ? clean.substring(0, 16) : clean;
+  }
+
+  Future<GhostReply> _sentinelSummaryReply() async {
+    final summary = await world.sentinelSummary();
+    if (summary == null) {
+      return const GhostReply("Sentinel isn't ready yet — open the Library shield once so the hit-list loads, then ask again.", chips: ['What is Sentinel?']);
+    }
+    if (summary.lastScanId == null) {
+      return const GhostReply("No scan yet — the hit-list is empty. Want me to run one?", chips: ['Run a scan', 'What is Sentinel?']);
+    }
+    final open = summary.openCount;
+    if (open == 0) {
+      final staleNote = summary.libraryChangedSinceScan ? ' The library changed since that scan, so run a fresh one to be sure.' : '';
+      return GhostReply("Last scan found nothing to fix — the library is clean.$staleNote", tone: GhostTone.happy);
+    }
+    final bySeverity = summary.bySeverity;
+    final high = bySeverity['high'] ?? 0;
+    final medium = bySeverity['medium'] ?? 0;
+    final low = bySeverity['low'] ?? 0;
+    final top = summary.byIssue.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
+    final top3 = top.take(3).map((e) => '${_sentinelIssueLabel(e.key)} (${e.value})').join(', ');
+    final when = summary.generatedAt == null ? '' : ' Last scan ${_sentinelShortTime(summary.generatedAt!)} UTC.';
+    final stale = summary.libraryChangedSinceScan ? 'Heads up — the library changed since the last scan, so these counts may be out of date. ' : '';
+    return GhostReply(
+      "$stale$open file${open == 1 ? '' : 's'} need${open == 1 ? 's' : ''} fixing — $high high, $medium medium, $low low.$when Worst first: $top3.",
+      chips: const ['Show missing art', 'Show bad names', 'Run a scan'],
+    );
+  }
+
+  Future<GhostReply> _sentinelCountReply(String issue) async {
+    final summary = await world.sentinelSummary();
+    if (summary == null || summary.lastScanId == null) {
+      return const GhostReply("No scan yet — run one first and I'll count from the real hit-list.", chips: ['Run a scan']);
+    }
+    final count = summary.byIssue[issue] ?? 0;
+    final label = _sentinelIssueLabel(issue);
+    if (count == 0) return GhostReply("No files with $label — that part of the library is clean.", chips: const ['What needs fixing?']);
+    final chip = _sentinelListChips[issue] ?? 'Show $label';
+    return GhostReply("$count file${count == 1 ? '' : 's'} with $label.", chips: [chip, 'What needs fixing?']);
+  }
+
+  Future<GhostReply> _sentinelListReply({required String issue}) async {
+    final summary = await world.sentinelSummary();
+    if (summary == null || summary.lastScanId == null) {
+      return const GhostReply("No scan yet — run one first and I'll list from the real hit-list.", chips: ['Run a scan']);
+    }
+    final total = summary.byIssue[issue] ?? 0;
+    if (total == 0) {
+      return GhostReply("No files with ${_sentinelIssueLabel(issue)} — that part of the library is clean.", chips: const ['What needs fixing?']);
+    }
+    _sentinelPageIssue = issue;
+    _sentinelPageLabel = _sentinelIssueLabel(issue);
+    _sentinelPageTotal = total;
+    _sentinelPageOffset = 0;
+    _sentinelPageSize = 5;
+    return _sentinelPageReply();
+  }
+
+  Future<GhostReply> _sentinelPageReply() async {
+    final issue = _sentinelPageIssue;
+    if (issue == null) {
+      return const GhostReply("Show me a list first — say 'show missing art'.", chips: ['Show missing art']);
+    }
+    final hits = await world.sentinelHits(issue: issue, status: SentinelStatus.open, limit: 50);
+    _sentinelListedSnapshot = [for (final hit in hits) jsonEncode(hit.toJson())];
+    if (hits.isEmpty) {
+      return GhostReply("That list is clear now — nothing with $_sentinelPageLabel left.", chips: const ['What needs fixing?']);
+    }
+    if (_sentinelPageOffset >= hits.length) {
+      _sentinelPageOffset = 0;
+      _sentinelPageSize = 5;
+      return GhostReply("That's the whole list — $_sentinelPageTotal file${_sentinelPageTotal == 1 ? '' : 's'} with $_sentinelPageLabel. Open the Sentinel screen for the full hit-list.", chips: const ['What needs fixing?']);
+    }
+    final start = _sentinelPageOffset;
+    final end = (start + _sentinelPageSize).clamp(0, hits.length);
+    final page = hits.sublist(start, end);
+    final lines = <String>[
+      for (var i = 0; i < page.length; i++)
+        '${start + i + 1}. ${page[i].displayName} — ${page[i].issues.map(_sentinelIssueLabel).join(', ')}',
+    ];
+    final more = hits.length > end ? '\n${hits.length - end} more in this list — say "next 5".' : '';
+    final capped = _sentinelPageTotal > hits.length ? '\nShowing the first ${hits.length} — open the Sentinel screen for the rest.' : '';
+    final label = _sentinelPageLabel;
+    final chips = <String>[
+      for (var i = 0; i < page.length; i++) 'Open ${start + i + 1} in Forge',
+      if (hits.length > end) 'Next 5',
+      'Send these to Pipeline',
+    ];
+    return GhostReply(
+      '${label[0].toUpperCase()}${label.substring(1)} — $_sentinelPageTotal file${_sentinelPageTotal == 1 ? '' : 's'}, showing ${start + 1}–$end:\n${lines.join('\n')}$more$capped',
+      chips: chips,
+    );
+  }
+
+  GhostReply? _sentinelPassiveAction(_Query q) {
+    final text = q.rawText;
+    final readOnlyScan = text.contains(' scan summary ') || text.contains(' scan status ') ||
+        text.contains(' how is the scan ') || text.contains(' is the scan ') ||
+        text.contains(' scan done ') || text.contains(' scan finished ');
+    final action = RegExp(r'\b(run|send|queue|open|mark|ignore|rename|fix|fixed)\b').hasMatch(text) ||
+        (!readOnlyScan && q.rawSet.contains('scan'));
+    final sentinelContext = q.rawSet.contains('sentinel') ||
+        q.rawSet.contains('scan') ||
+        q.rawSet.contains('pipeline') ||
+        q.rawSet.contains('batch') ||
+        q.rawSet.contains('uncompletable') ||
+        text.contains(' be fixed ') ||
+        text.contains(' rename ') ||
+        (_sentinelPageIssue != null && action);
+    if (!action || !sentinelContext) return null;
+    final informational = RegExp(r'\b(how|why|explain|help)\b|^\s*(?:please\s+)?(?:what|when|where|who|tell me)\b').hasMatch(text);
+    final negated = RegExp(r'\b(do not|dont|don t|never|stop|cancel|not|no)\b').hasMatch(text);
+    if (!informational && !negated) return null;
+    return const GhostReply(
+      "No Sentinel action taken. Scans, queue handoffs and status changes need an explicit command. Forge only prefills a working copy; SAVE stays your choice.",
+    );
+  }
+
+  Future<GhostReply?> _resolveSentinelQueueConfirmation(String raw) async {
+    final text = _tokens(raw).join(' ');
+    final affirmative = const {'yes', 'confirm', 'yes confirm', 'confirm queue', 'confirm pipeline', 'yes send them', 'yes queue them'}.contains(text);
+    final pending = _sentinelQueueConfirmation;
+    _sentinelQueueConfirmation = null;
+    if (pending == null) {
+      if (text == 'confirm queue' || text == 'confirm pipeline') {
+        return const GhostReply("No pending Pipeline handoff. Show a list and ask me to send it first.");
+      }
+      return null;
+    }
+    if (!affirmative) {
+      if (RegExp(r'\b(no|not|dont|don t|cancel|stop|never)\b').hasMatch(text)) {
+        return const GhostReply("Cancelled — nothing sent to Pipeline.");
+      }
+      return null;
+    }
+    if (_now().difference(pending.created) >= const Duration(minutes: 2)) {
+      return const GhostReply("That confirmation expired — nothing sent. Show the list and ask again.");
+    }
+    List<SentinelHit> hits;
+    try {
+      hits = await world.sentinelHits(issue: pending.issue, status: SentinelStatus.open, limit: 50);
+    } catch (_) {
+      return const GhostReply("Couldn't recheck that list — nothing sent. Show it again before asking for a new handoff.");
+    }
+    final snapshot = [for (final hit in hits) jsonEncode(hit.toJson())];
+    if (snapshot.length != pending.snapshot.length ||
+        List.generate(snapshot.length, (i) => snapshot[i] == pending.snapshot[i]).contains(false)) {
+      return const GhostReply("That list changed — nothing sent. Show it again before confirming a new handoff.");
+    }
+    return _sentinelQueue(pending.ids, source: pending.source);
+  }
+
+  Future<GhostReply> _sentinelQueue(List<String> ids, {required String source}) async {
+    int sent;
+    try {
+      sent = await world.sentinelSendToPipeline(ids, source: source);
+    } catch (e) {
+      return GhostReply("Pipeline refused them: $e", tone: GhostTone.sarcastic);
+    }
+    if (sent == 0) {
+      return const GhostReply("Pipeline hand-off isn't available — open the PIPELINE tab once, then retry.", chips: ['How does batch work?']);
+    }
+    return GhostReply("Queued $sent to Pipeline. Matches at 80% or better fix in place; the rest wait in REVIEW. Open the PIPELINE tab to run the batch.", tone: GhostTone.happy, chips: const ['How does batch work?']);
+  }
+
+  Future<GhostReply?> _sentinel(_Query q) async {
+    final text = q.rawText;
+    final rawSet = q.rawSet;
+
+    if ((text.contains(' fix my library ') || text.contains(' fix everything ') || text.contains(' fix all my ') || text.contains(' fix my music ') || text.contains(' fix the library ') || text.contains(' repair my library ') || text.contains(' repair everything ')) && !text.contains(' this ')) {
+      return const GhostReply("I won't rewrite the whole library on a paraphrase. Point me at one song - 'fix this song' - or open BATCH, where every match waits in REVIEW before anything is saved.", chips: ['How does batch work?', 'What can you do?']);
+    }
+
+    final wantsSummary = text.contains(' what needs fixing ') ||
+        text.contains(' whats wrong ') ||
+        text.contains(' whats missing ') ||
+        text.contains(' what is missing ') ||
+        text.contains(' how is my library ') ||
+        text.contains(' hows my library ') ||
+        text.contains(' library health ') ||
+        text.contains(' how healthy ') ||
+        (rawSet.contains('sentinel') && rawSet.contains('summary'));
+    if (wantsSummary) return _sentinelSummaryReply();
+
+    final wantsPipeline = (text.contains(' send ') || text.contains(' queue ')) &&
+        (text.contains(' to pipeline ') || text.contains(' to batch ') || text.contains(' to the pipeline ') || text.contains(' to the batch '));
+    if (wantsPipeline) {
+      final targetIssue = _sentinelIssueMentioned(q) ?? _sentinelPageIssue;
+      if (targetIssue == null) {
+        return const GhostReply("Show me a list first — say 'show missing art' — then 'send these to Pipeline'.", chips: ['Show missing art', 'Show bad names']);
+      }
+      final hits = await world.sentinelHits(issue: targetIssue, status: SentinelStatus.open, limit: 50);
+      if (hits.isEmpty) return const GhostReply("Nothing in that list to send — it's already clear.");
+      final ids = [for (final hit in hits) hit.id];
+      if (hits.length > 1) {
+        _sentinelQueueConfirmation = (
+          issue: targetIssue,
+          ids: List.unmodifiable(ids),
+          snapshot: [for (final hit in hits) jsonEncode(hit.toJson())],
+          source: _sentinelSource,
+          created: _now(),
+        );
+        return GhostReply(
+          "Send ${hits.length} files with ${_sentinelIssueLabel(targetIssue)} to Pipeline? Confirm queue or cancel. Nothing has been queued yet.",
+          chips: const ['Confirm queue', 'Cancel'],
+        );
+      }
+      return _sentinelQueue(ids, source: _sentinelSource);
+    }
+
+    final issue = _sentinelIssueMentioned(q);
+    if (issue != null) {
+      final wantsList = text.contains(' show ') || text.contains(' list ') || text.contains(' files ') || text.contains(' which ') || text.contains(' what ') || text.contains(' missing ') || text.contains(' how many ');
+      if (wantsList) {
+        if (text.contains(' how many ')) return _sentinelCountReply(issue);
+        return _sentinelListReply(issue: issue);
+      }
+    }
+
+    if (text.contains(' scan summary ') || text.contains(' scan status ') || text.contains(' how is the scan ') || text.contains(' is the scan ') || text.contains(' scan done ') || text.contains(' scan finished ')) {
+      final status = await world.sentinelScanStatus();
+      return GhostReply(status, chips: const ['What needs fixing?']);
+    }
+
+    final wantsScan = text.contains(' run a scan ') ||
+        text.contains(' run sentinel ') ||
+        text.contains(' run a sentinel scan ') ||
+        text.contains(' scan the library ') ||
+        text.contains(' check the library ') ||
+        (rawSet.contains('sentinel') && rawSet.contains('scan'));
+    if (wantsScan) {
+      final blocked = await world.sentinelScanStart();
+      if (blocked != null) {
+        return GhostReply(blocked, chips: const ['Scan summary', 'What needs fixing?']);
+      }
+      world.sentinelOpenScreen();
+      return const GhostReply("Scan started — same scan the Sentinel screen runs, batched, and it won't start while Forge, Pipeline, or FFmpeg is busy. Opening the Sentinel screen so you can watch it — ask me for the scan summary when it's done.", tone: GhostTone.happy, chips: ['Scan summary', 'What needs fixing?']);
+    }
+
+    final wantsUncompletable = (text.contains(' mark ') && text.contains(' uncompletable ')) ||
+        text.contains(' can not be fixed ') ||
+        text.contains(' cant be fixed ') ||
+        text.contains(' cannot be fixed ') ||
+        text.contains(' not be fixed ');
+    if (wantsUncompletable) {
+      final target = await _sentinelResolveThis(q);
+      if (target == null) {
+        return const GhostReply("Which one? Say 'mark 2 uncompletable' from the list — or play the song first and say 'mark this uncompletable'.", chips: ['What needs fixing?']);
+      }
+      final reason = _reasonForHit(target);
+      final ok = await world.sentinelMarkUncompletable(target.id, reason, source: _sentinelSource);
+      if (!ok) return const GhostReply("Couldn't mark that one — it may already be gone from the hit-list.");
+      return GhostReply("Marked '${target.displayName}' uncompletable ($reason) — it won't be re-flagged until its tags change.", tone: GhostTone.happy, chips: const ['What needs fixing?']);
+    }
+
+    final wantsIgnore = text.contains(' ignore ') && (text.contains(' this ') || text.contains(' that ') || RegExp(r' \d+ ').hasMatch(text) || rawSet.contains('hit') || rawSet.contains('file'));
+    if (wantsIgnore) {
+      final target = await _sentinelResolveThis(q);
+      if (target == null) {
+        return const GhostReply("Which one? Say 'ignore 2' from the list — or play the song first and say 'ignore this'.");
+      }
+      final ok = await world.sentinelIgnore(target.id, 'Operator ignored via Ghost', source: _sentinelSource);
+      if (!ok) return const GhostReply("Couldn't ignore that one — it may already be gone from the hit-list.");
+      return GhostReply("Ignored '${target.displayName}' — reopen it anytime from the hit menu in the Sentinel screen.", tone: GhostTone.happy);
+    }
+
+    if ((text.contains(' rename ') && text.contains(' policy ')) || (text.contains(' fix this ') && text.contains(' rename '))) {
+      final hit = await world.sentinelCurrentHit();
+      if (hit == null) return null;
+      final ok = await world.sentinelOpenInForge(hit.id, source: _sentinelSource);
+      if (!ok) return null;
+      return GhostReply("Mounted '${hit.displayName}' in the FORGE with the Sentinel name prefilled as '${hit.expectedName}' — review it, then SAVE & FIX ORIGINAL.", tone: GhostTone.happy, chips: const ['Save & fix original']);
+    }
+
+    return null;
+  }
+
+  Future<GhostReply?> _resolveSentinelChoice(String raw, List<String> words) async {
+    final lower = raw.toLowerCase();
+    final text = ' $lower ';
+    final hasList = _sentinelPageIssue != null;
+
+    final openMatch = RegExp(r'\b(?:open|fix)\s+(\d+)\s+(?:in\s+forge|in\s+the\s+forge)\b').firstMatch(lower);
+    final bareNumber = RegExp(r'^\s*(\d+)\s*\.?\s*$').firstMatch(lower);
+    int? openNumber;
+    if (openMatch != null) {
+      openNumber = int.tryParse(openMatch.group(1)!);
+    } else if (bareNumber != null && hasList) {
+      openNumber = int.tryParse(bareNumber.group(1)!);
+    }
+    if (openNumber != null) {
+      final hits = await _sentinelCurrentFilterHits();
+      if (openNumber < 1 || openNumber > hits.length) return const GhostReply("That numbered list changed or the number is unavailable. Show the list again before choosing a file.");
+      final hit = hits[openNumber - 1];
+      final ok = await world.sentinelOpenInForge(hit.id, source: _sentinelSource);
+      if (!ok) return const GhostReply("Couldn't open that one in Forge — it may have no file path anymore.");
+      return GhostReply("Mounted '${hit.displayName}' in the FORGE with the Sentinel name prefilled as '${hit.expectedName}' — review it, then SAVE & FIX ORIGINAL.", tone: GhostTone.happy, chips: const ['Save & fix original']);
+    }
+
+    final sendMatch = RegExp(r'\bsend\s+(\d+)\s+to\s+(?:pipeline|batch)\b').firstMatch(lower);
+    if (sendMatch != null) {
+      final n = int.tryParse(sendMatch.group(1)!);
+      final hits = await _sentinelCurrentFilterHits();
+      if (n == null || n < 1 || n > hits.length) return const GhostReply("That numbered list changed or the number is unavailable. Show the list again before choosing a file.");
+      int sent;
+      try {
+        sent = await world.sentinelSendToPipeline([hits[n - 1].id], source: _sentinelSource);
+      } catch (e) {
+        return GhostReply("Pipeline refused it: $e", tone: GhostTone.sarcastic);
+      }
+      if (sent == 0) return const GhostReply("Pipeline hand-off isn't available — open the PIPELINE tab once, then retry.", chips: ['How does batch work?']);
+      return GhostReply("Queued '${hits[n - 1].displayName}' to Pipeline. Matches at 80% or better fix in place; the rest wait in REVIEW.", tone: GhostTone.happy);
+    }
+
+    final markMatch = RegExp(r'\bmark\s+(\d+)\s+uncompletable\b').firstMatch(lower);
+    if (markMatch != null) {
+      final n = int.tryParse(markMatch.group(1)!);
+      final hits = await _sentinelCurrentFilterHits();
+      if (n == null || n < 1 || n > hits.length) return const GhostReply("That numbered list changed or the number is unavailable. Show the list again before choosing a file.");
+      final hit = hits[n - 1];
+      final reason = _reasonForHit(hit);
+      final ok = await world.sentinelMarkUncompletable(hit.id, reason, source: _sentinelSource);
+      if (!ok) return const GhostReply("Couldn't mark that one — it may already be gone from the hit-list.");
+      return GhostReply("Marked '${hit.displayName}' uncompletable ($reason) — it won't be re-flagged until its tags change.", tone: GhostTone.happy, chips: const ['What needs fixing?']);
+    }
+
+    final ignoreMatch = RegExp(r'\bignore\s+(\d+)\b').firstMatch(lower);
+    if (ignoreMatch != null) {
+      final n = int.tryParse(ignoreMatch.group(1)!);
+      final hits = await _sentinelCurrentFilterHits();
+      if (n == null || n < 1 || n > hits.length) return const GhostReply("That numbered list changed or the number is unavailable. Show the list again before choosing a file.");
+      final ok = await world.sentinelIgnore(hits[n - 1].id, 'Operator ignored via Ghost', source: _sentinelSource);
+      if (!ok) return const GhostReply("Couldn't ignore that one — it may already be gone from the hit-list.");
+      return GhostReply("Ignored '${hits[n - 1].displayName}' — reopen it anytime from the hit menu in the Sentinel screen.", tone: GhostTone.happy);
+    }
+
+    final isShort = words.length <= 6;
+    final wantsNextPage = hasList &&
+        isShort &&
+        !text.contains(' play ') &&
+        !text.contains(' queue ') &&
+        !text.contains(' shuffle ') &&
+        (text.contains(' next 5 ') || text.contains(' show next 5 ') || text.contains(' next five ') || text.contains(' show more ') || text.contains(' tell me more ') || text.contains(' more ') || text.contains(' next one ') || text.contains(' the next one '));
+    if (wantsNextPage) {
+      final single = text.contains(' next one ') || text.contains(' the next one ');
+      _sentinelPageOffset += _sentinelPageSize;
+      _sentinelPageSize = single ? 1 : 5;
+      return _sentinelPageReply();
     }
 
     return null;

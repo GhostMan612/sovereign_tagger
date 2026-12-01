@@ -80,6 +80,8 @@ class _MediaRow {
 }
 
 class SentinelScanner {
+  static final SentinelScanner shared = SentinelScanner();
+
   static const int batchSize = 10;
   static const double sampleRate = 0.05;
   static const int minSample = 20;
@@ -327,6 +329,7 @@ class SentinelScanner {
       );
     } finally {
       _scanning = false;
+      store.notifyScanStateChanged();
     }
   }
 

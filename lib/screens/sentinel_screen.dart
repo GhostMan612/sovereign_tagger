@@ -3,6 +3,8 @@
 // The Future Dictates the Past and the Past is Always Present.
 // ============================================================
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import '../core/forge_request.dart';
 import '../core/sentinel_scanner.dart';
@@ -18,7 +20,7 @@ class SentinelScreen extends StatefulWidget {
 }
 
 class _SentinelScreenState extends State<SentinelScreen> {
-  final SentinelScanner _scanner = SentinelScanner();
+  final SentinelScanner _scanner = SentinelScanner.shared;
   final SentinelStore _store = SentinelStore.instance;
   final TextEditingController _searchCtrl = TextEditingController();
   List<SentinelHit> _hits = [];
@@ -61,13 +63,54 @@ class _SentinelScreenState extends State<SentinelScreen> {
   @override
   void initState() {
     super.initState();
+    SentinelStore.onOpenInForge = _openInForge;
+    _store.addListener(_onStoreChanged);
     _loadHits();
   }
 
   @override
   void dispose() {
+    if (SentinelStore.onOpenInForge == _openInForge) {
+      SentinelStore.onOpenInForge = null;
+    }
+    _store.removeListener(_onStoreChanged);
     _searchCtrl.dispose();
     super.dispose();
+  }
+
+  void _onStoreChanged() {
+    if (!mounted) return;
+    if (_scanner.isScanning && !_scanning) {
+      final p = _store.scanProgress;
+      setState(() {
+        _scanning = true;
+        _status = 'SCANNING LIBRARY... (STARTED BY GHOST)';
+        _progress = p == null
+            ? null
+            : SentinelProgress(scanned: p.scanned, total: p.total, hits: p.hits, sampled: p.sampled, sampleHits: p.sampleHits);
+      });
+      return;
+    }
+    if (_scanner.isScanning && _scanning) {
+      final p = _store.scanProgress;
+      if (p != null) {
+        setState(() {
+          _progress = SentinelProgress(scanned: p.scanned, total: p.total, hits: p.hits, sampled: p.sampled, sampleHits: p.sampleHits);
+        });
+      }
+      return;
+    }
+    if (_scanning && !_scanner.isScanning) {
+      final pending = _store.scanProgress?.pendingUris.length ?? 0;
+      setState(() {
+        _scanning = false;
+        _progress = null;
+        _status = pending > 0
+            ? 'SCAN STOPPED — $pending FILES LEFT, TAP RESUME'
+            : 'SCAN FINISHED — ${_store.allHits.length} HITS IN THE LIST';
+      });
+      unawaited(_loadHits());
+    }
   }
 
   List<SentinelHit> get _visibleHits {
