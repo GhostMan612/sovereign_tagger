@@ -1584,7 +1584,7 @@ class GhostBrain {
     }
     final hits = await world.sentinelHits(issue: issue, limit: 50);
     if (hits.isEmpty) {
-      return const GhostReply("That list is clear now — nothing with $_sentinelPageLabel left.", chips: ['What needs fixing?']);
+      return GhostReply("That list is clear now — nothing with $_sentinelPageLabel left.", chips: const ['What needs fixing?']);
     }
     if (_sentinelPageOffset >= hits.length) {
       _sentinelPageOffset = 0;
