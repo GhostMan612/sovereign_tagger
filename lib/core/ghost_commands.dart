@@ -15,8 +15,11 @@ class GhostForgeFollowUp {
 
   const GhostForgeFollowUp({required this.id, required this.request, required this.displayName, required this.createdAt});
 
-  bool get isCurrent => id == GhostCommandBus.forgeFollowUpGeneration &&
-      DateTime.now().difference(createdAt) < const Duration(minutes: 10);
+  bool get isCurrent {
+    final age = DateTime.now().difference(createdAt);
+    return id == GhostCommandBus.forgeFollowUpGeneration &&
+        age >= Duration.zero && age < const Duration(minutes: 10);
+  }
 }
 
 enum GrabberMediaMode { m4a, mp3, original, video }

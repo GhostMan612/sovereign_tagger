@@ -257,4 +257,16 @@ void main() {
     counter.loaded('A');
     expect(counter.record(path: 'A', position: const Duration(seconds: 31), playing: true), isTrue);
   });
+
+  test('expired and future-dated saved-file offers fail closed', () {
+    for (final offset in [const Duration(minutes: -11), const Duration(minutes: 1)]) {
+      final offer = GhostForgeFollowUp(
+        id: GhostCommandBus.forgeFollowUpGeneration,
+        request: const ForgeRequest(path: '/synthetic/A.flac', origin: ForgeOrigin.library),
+        displayName: 'A.flac',
+        createdAt: DateTime.now().add(offset),
+      );
+      expect(offer.isCurrent, isFalse);
+    }
+  });
 }

@@ -919,9 +919,9 @@ class _SentinelScreenState extends State<SentinelScreen> {
               ),
                 ],
               ),
-              ValueListenableBuilder<bool>(
-                valueListenable: GhostSettings.visible,
-                builder: (context, visible, _) => visible
+              AnimatedBuilder(
+                animation: Listenable.merge([GhostSettings.visible, GhostSettings.proactive]),
+                builder: (context, _) => GhostSettings.visible.value && GhostSettings.proactive.value
                     ? Positioned(
                         right: 16,
                         bottom: 16,
