@@ -545,6 +545,8 @@ class SentinelGhostProposals {
   static const int maxProposals = 3;
   static const int topK = 5;
 
+  static bool get isIndexWarm => GhostVectorIndex.instance.isWarm;
+
   static String queryForFile({required String displayName, required String path, String album = ''}) {
     final tokens = <String>[];
     final stem = _cleanQueryText(_fileStem(displayName));
@@ -556,19 +558,59 @@ class SentinelGhostProposals {
     return tokens.join(' ');
   }
 
-  static Future<List<GhostProposal>> proposeForFile({required String path, required String displayName, String album = ''}) async {
+  static Future<List<GhostProposal>> proposeForFile({
+    required String path,
+    required String displayName,
+    String album = '',
+    bool allowIndexing = true,
+    List<GhostTrack>? library,
+    GhostVectorIndex? index,
+    double minimumScore = minScore,
+    int proposalLimit = maxProposals,
+    int candidateLimit = topK,
+  }) async {
+    if (!minimumScore.isFinite || proposalLimit <= 0 || candidateLimit <= 0) {
+      return const [];
+    }
+    final vectorIndex = index ?? GhostVectorIndex.instance;
+    if (!allowIndexing && !vectorIndex.isWarm) return const [];
     final query = queryForFile(displayName: displayName, path: path, album: album);
     if (query.trim().isEmpty) return const [];
-    final library = await _libraryTracks();
-    if (library.isEmpty) return const [];
-    final matches = await GhostVectorIndex.instance.search(library, query, topK: topK);
+    final tracks = List<GhostTrack>.unmodifiable(library ?? await _libraryTracks());
+    if (tracks.isEmpty) return const [];
+    final matches = await vectorIndex.searchForProposals(
+      tracks,
+      query,
+      topK: max(candidateLimit, proposalLimit),
+      allowIndexing: allowIndexing,
+    );
+    return selectProposals(
+      matches,
+      path: path,
+      minimumScore: minimumScore,
+      proposalLimit: proposalLimit,
+    );
+  }
+
+  static List<GhostProposal> selectProposals(
+    Iterable<GhostSemanticMatch> matches, {
+    required String path,
+    double minimumScore = minScore,
+    int proposalLimit = maxProposals,
+  }) {
+    if (!minimumScore.isFinite || proposalLimit <= 0) return const [];
+    final ranked = matches
+        .where((match) => match.score.isFinite && match.score >= minimumScore)
+        .toList()
+      ..sort((a, b) => b.score.compareTo(a.score));
     final proposals = <GhostProposal>[];
-    for (final m in matches) {
-      if (m.score < minScore) continue;
+    final seen = <String>{};
+    for (final m in ranked) {
       if (m.track.path == path) continue;
+      if (m.track.path.isEmpty || !seen.add(m.track.path)) continue;
       if (SentinelPolicy.isGhost(m.track.title, m.track.artist)) continue;
       proposals.add(GhostProposal(track: m.track, score: m.score, snippet: m.snippet));
-      if (proposals.length >= maxProposals) break;
+      if (proposals.length >= proposalLimit) break;
     }
     return proposals;
   }

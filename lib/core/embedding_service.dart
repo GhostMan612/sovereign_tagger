@@ -10,7 +10,17 @@ import 'package:flutter/services.dart';
 import 'embedding_model.dart';
 
 class EmbeddingGemmaService {
-  EmbeddingGemmaService._();
+  EmbeddingGemmaService._()
+      : _methodChannel = _channel,
+        _prepareAssets = EmbeddingModel.tryExtractBundledAssets;
+
+  @visibleForTesting
+  EmbeddingGemmaService.forTesting({
+    required MethodChannel channel,
+    required Future<void> Function() prepareAssets,
+  })  : _methodChannel = channel,
+        _prepareAssets = prepareAssets;
+
   static final EmbeddingGemmaService instance = EmbeddingGemmaService._();
 
   static const MethodChannel _channel = MethodChannel('com.sovereign.tagger/embeddings');
@@ -18,8 +28,11 @@ class EmbeddingGemmaService {
   static const int fallbackEngineId = 1;
   static const int nativeEngineId = 2;
 
+  final MethodChannel _methodChannel;
+  final Future<void> Function() _prepareAssets;
   bool _nativeChecked = false;
   bool _nativeAvailable = false;
+  bool _nativeModelLoaded = false;
   int _engineEpoch = 0;
   final ValueNotifier<bool> nativeActiveNotifier = ValueNotifier<bool>(false);
 
@@ -27,6 +40,8 @@ class EmbeddingGemmaService {
   final Map<String, Float32List> _fallbackCache = <String, Float32List>{};
 
   bool get isNativeAvailable => _nativeAvailable;
+  bool get isReadyForWarmSearch =>
+      _nativeChecked && (!_nativeAvailable || _nativeModelLoaded);
   int get engineEpoch => _engineEpoch;
   int get activeEngineId => _nativeAvailable ? nativeEngineId : fallbackEngineId;
 
@@ -34,8 +49,8 @@ class EmbeddingGemmaService {
     if (_nativeChecked && !force) return _nativeAvailable;
     _nativeChecked = true;
     try {
-      await EmbeddingModel.tryExtractBundledAssets();
-      final res = await _channel.invokeMethod<bool>('isAvailable');
+      await _prepareAssets();
+      final res = await _methodChannel.invokeMethod<bool>('isAvailable');
       final next = res ?? false;
       if (next != _nativeAvailable) {
         _nativeAvailable = next;
@@ -55,9 +70,19 @@ class EmbeddingGemmaService {
 
   Future<Map<String, dynamic>> queryStatus() async {
     try {
-      final raw = await _channel.invokeMethod<Map<Object?, Object?>>('status');
-      if (raw == null) return const <String, dynamic>{};
+      final raw = await _methodChannel.invokeMethod<Map<Object?, Object?>>('status');
+      if (raw == null) {
+        _nativeModelLoaded = false;
+        _nativeCache.clear();
+        return const <String, dynamic>{};
+      }
       final map = raw.map((k, v) => MapEntry(k.toString(), v));
+      final loaded = map['loaded'] == true;
+      if (_nativeModelLoaded != loaded) {
+        _nativeModelLoaded = loaded;
+        _nativeCache.clear();
+        _engineEpoch++;
+      }
       final ready = map['filesReady'] == true || map['loaded'] == true;
       if (ready != _nativeAvailable) {
         _nativeAvailable = ready;
@@ -67,6 +92,8 @@ class EmbeddingGemmaService {
       }
       return map;
     } catch (e) {
+      _nativeModelLoaded = false;
+      _nativeCache.clear();
       debugPrint('EMBEDDING_GEMMA: status check failed: $e');
       return <String, dynamic>{'error': e.toString()};
     }
@@ -78,7 +105,8 @@ class EmbeddingGemmaService {
   }) async {
     final mPath = modelPath ?? (await EmbeddingModel.modelFile()).path;
     final tPath = tokenizerPath ?? (await EmbeddingModel.tokenizerFile()).path;
-    final raw = await _channel
+    _nativeModelLoaded = false;
+    final raw = await _methodChannel
         .invokeMethod<Map<Object?, Object?>>(
           'loadModel',
           <String, dynamic>{
@@ -89,6 +117,7 @@ class EmbeddingGemmaService {
         .timeout(const Duration(seconds: 25));
     _nativeChecked = true;
     _nativeAvailable = true;
+    _nativeModelLoaded = raw?['loaded'] == true;
     _nativeCache.clear();
     _engineEpoch++;
     nativeActiveNotifier.value = true;
@@ -97,12 +126,17 @@ class EmbeddingGemmaService {
   }
 
   Future<Map<String, dynamic>> runSelfTest() async {
-    final raw = await _channel
+    final raw = await _methodChannel
         .invokeMethod<Map<Object?, Object?>>('selfTest')
         .timeout(const Duration(seconds: 25));
-    if (raw == null) return const <String, dynamic>{'ok': false};
+    if (raw == null) {
+      _nativeModelLoaded = false;
+      _nativeCache.clear();
+      return const <String, dynamic>{'ok': false};
+    }
     final map = raw.map((k, v) => MapEntry(k.toString(), v));
     final ok = map['ok'] == true;
+    _nativeModelLoaded = ok;
     _nativeChecked = true;
     if (ok != _nativeAvailable) {
       _nativeAvailable = ok;
@@ -113,10 +147,16 @@ class EmbeddingGemmaService {
   }
 
   Future<void> unloadNativeModel({bool keepAvailableForLazyReload = true}) async {
+    _nativeModelLoaded = false;
+    _nativeCache.clear();
+    _engineEpoch++;
     try {
-      await _channel.invokeMethod<bool>('unloadModel').timeout(const Duration(seconds: 5));
+      await _methodChannel.invokeMethod<bool>('unloadModel').timeout(const Duration(seconds: 5));
     } catch (e) {
       debugPrint('EMBEDDING_GEMMA: unloadModel failed: $e');
+    } finally {
+      _nativeModelLoaded = false;
+      _nativeCache.clear();
     }
     if (!keepAvailableForLazyReload && _nativeAvailable) {
       _nativeAvailable = false;
@@ -125,10 +165,31 @@ class EmbeddingGemmaService {
     }
   }
 
+  Float32List? embedIfWarm(
+    String text, {
+    bool isDocument = false,
+    String? title,
+  }) {
+    if (!isReadyForWarmSearch) return null;
+    if (!_nativeAvailable) return embedSyncFallback(text);
+    final task = isDocument ? 'document' : 'query';
+    return _nativeCache['$task|${title ?? ''}|${_normalize(text)}'];
+  }
+
+  void _useFallback() {
+    _nativeModelLoaded = false;
+    _nativeCache.clear();
+    if (!_nativeAvailable) return;
+    _nativeAvailable = false;
+    _engineEpoch++;
+    nativeActiveNotifier.value = false;
+  }
+
   Future<Float32List> embed(
     String text, {
     bool isDocument = false,
     String? title,
+    bool requireStableEngine = false,
   }) async {
     final normalized = _normalize(text);
     final task = isDocument ? 'document' : 'query';
@@ -139,10 +200,11 @@ class EmbeddingGemmaService {
     }
 
     if (_nativeAvailable) {
+      final epoch = _engineEpoch;
       final hit = _nativeCache[cacheKey];
       if (hit != null) return hit;
       try {
-        final raw = await _channel
+        final raw = await _methodChannel
             .invokeMethod<List<dynamic>>(
               'embedText',
               <String, dynamic>{
@@ -155,16 +217,21 @@ class EmbeddingGemmaService {
             .timeout(const Duration(seconds: 6));
         if (raw != null && raw.isNotEmpty) {
           final vec = _decodeVector(raw);
-          _putCache(_nativeCache, cacheKey, vec);
+          if (_engineEpoch == epoch) {
+            _nativeModelLoaded = true;
+            _putCache(_nativeCache, cacheKey, vec);
+          }
           return vec;
         }
+        _nativeModelLoaded = false;
+        if (requireStableEngine) _useFallback();
       } on TimeoutException catch (e) {
+        _nativeModelLoaded = false;
+        if (requireStableEngine) _useFallback();
         debugPrint('EMBEDDING_GEMMA: embedText timed out (using fast fallback for this turn): $e');
       } catch (e) {
         debugPrint('EMBEDDING_GEMMA: native embedText fell back to offline n-gram projection: $e');
-        _nativeAvailable = false;
-        _engineEpoch++;
-        nativeActiveNotifier.value = false;
+        _useFallback();
       }
     }
 
@@ -175,6 +242,7 @@ class EmbeddingGemmaService {
     List<String> texts, {
     List<String>? titles,
     bool isDocument = true,
+    bool requireStableEngine = false,
   }) async {
     if (texts.isEmpty) return const <Float32List>[];
     if (!_nativeChecked) {
@@ -182,6 +250,7 @@ class EmbeddingGemmaService {
     }
 
     if (_nativeAvailable) {
+      final epoch = _engineEpoch;
       try {
         final task = isDocument ? 'document' : 'query';
         final results = <Float32List>[];
@@ -192,7 +261,7 @@ class EmbeddingGemmaService {
           final subTitles = titles != null && titles.length >= end
               ? titles.sublist(offset, end)
               : null;
-          final rawBatch = await _channel
+          final rawBatch = await _methodChannel
               .invokeMethod<List<dynamic>>(
                 'embedBatch',
                 <String, dynamic>{
@@ -211,6 +280,9 @@ class EmbeddingGemmaService {
             if (item is List<dynamic>) {
               results.add(_decodeVector(item));
             } else {
+              if (requireStableEngine) {
+                throw StateError('Invalid vector from native EmbeddingGemma bridge');
+              }
               results.add(embedSyncFallback(subTexts[i]));
             }
           }
@@ -218,14 +290,15 @@ class EmbeddingGemmaService {
             await Future<void>.delayed(const Duration(milliseconds: 25));
           }
         }
+        if (_engineEpoch == epoch) _nativeModelLoaded = true;
         return results;
       } on TimeoutException catch (e) {
+        _nativeModelLoaded = false;
+        if (requireStableEngine) _useFallback();
         debugPrint('EMBEDDING_GEMMA: embedBatch timed out (falling back for remaining batch): $e');
       } catch (e) {
         debugPrint('EMBEDDING_GEMMA: native embedBatch fell back to offline n-gram projection: $e');
-        _nativeAvailable = false;
-        _engineEpoch++;
-        nativeActiveNotifier.value = false;
+        _useFallback();
       }
     }
 
