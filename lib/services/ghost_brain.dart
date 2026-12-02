@@ -11,6 +11,7 @@ import 'dart:typed_data';
 import '../core/embedding_service.dart';
 import '../core/cloud_settings.dart';
 import '../core/ghost_commands.dart';
+import '../core/sentinel_policy.dart';
 import 'ghost_vector_index.dart';
 import 'sentinel_store.dart';
 
@@ -188,6 +189,13 @@ class GhostBrain {
   int _sentinelPageTotal = 0;
   int _sentinelPageOffset = 0;
   int _sentinelPageSize = 5;
+  List<SentinelHit> _ghostPageHits = const [];
+  bool _ghostListActive = false;
+  bool _ghostPageHasScan = false;
+  int _ghostPageOffset = 0;
+  int _ghostPageTotal = 0;
+  int _ghostPageSize = 5;
+  bool _ghostPageAtEnd = false;
   bool _lastInputViaVoice = false;
   ({String issue, List<String> ids, List<String> snapshot, String source, DateTime created})? _sentinelQueueConfirmation;
 
@@ -666,6 +674,13 @@ class GhostBrain {
         "Fixes happen in FORGE or BATCH, never on my say-so alone. Say 'run a scan' and I'll start one — never on boot, never on a timer.",
       ],
       ['What needs fixing?', 'Show missing art', 'Run a scan']),
+    _KbEntry('ghostfile', 'Ghost files', 'ghost file untagged no title no artist guess proposal identity',
+      [
+        "A ghost file has no usable title or artist — nothing for the catalogs to search on. Say 'show ghost files' and I'll list them from the hit-list.",
+        "Open one in the FORGE and I'll guess its identity from the tracks already in your library, with a confidence. The guess never saves itself — you review it, then SAVE & FIX ORIGINAL.",
+        "A guess comes from meaning, not the file name: the library's embeddings match the file against tracks that are tagged.",
+      ],
+      ['Show ghost files', 'What needs fixing?', 'What is Sentinel?']),
     _KbEntry('libhealth', 'Library health', 'library health status healthy wrong broken need fixing how many',
       [
         "Ask me 'what needs fixing?' and I'll tell you how many files are open in the hit-list, by severity, and which issues are worst — straight from the last scan, never a guess.",
@@ -1504,6 +1519,15 @@ class GhostBrain {
   }
 
   Future<List<SentinelHit>> _sentinelCurrentFilterHits() async {
+    if (_ghostListActive) {
+      final hits = await _sentinelGhostHits();
+      final snapshot = [for (final hit in hits) jsonEncode(hit.toJson())];
+      if (snapshot.length != _sentinelListedSnapshot.length ||
+          List.generate(snapshot.length, (i) => snapshot[i] == _sentinelListedSnapshot[i]).contains(false)) {
+        return const [];
+      }
+      return hits;
+    }
     final issue = _sentinelPageIssue;
     if (issue == null) return const [];
     try {
@@ -1517,6 +1541,86 @@ class GhostBrain {
     } catch (_) {
       return const [];
     }
+  }
+
+  Future<List<SentinelHit>> _sentinelGhostHits() async {
+    final hits = await world.sentinelHits(status: SentinelStatus.open, limit: 0);
+    return hits.where((h) => SentinelPolicy.isGhost(h.tagSnapshot.title, h.tagSnapshot.artist)).toList();
+  }
+
+  Future<GhostReply> _sentinelGhostCountReply() async {
+    final summary = await world.sentinelSummary();
+    if (summary == null || summary.lastScanId == null) {
+      return const GhostReply("No scan yet — run one first and I'll count the ghost files from the real hit-list.", chips: ['Run a scan']);
+    }
+    final ghosts = await _sentinelGhostHits();
+    if (ghosts.isEmpty) return const GhostReply("No ghost files — every file has a usable title or artist.", chips: ['What needs fixing?']);
+    return GhostReply("${ghosts.length} ghost file${ghosts.length == 1 ? '' : 's'} — no usable title or artist, so the catalogs have nothing to search on. Say 'show ghost files' to list them.", chips: const ['Show ghost files', 'What needs fixing?']);
+  }
+
+  Future<GhostReply> _sentinelGhostListReply() async {
+    _choices = const [];
+    _grabChoices = const [];
+    _ghostListActive = true;
+    _ghostPageHasScan = false;
+    _ghostPageHits = const [];
+    _ghostPageOffset = 0;
+    _ghostPageTotal = 0;
+    _ghostPageSize = 5;
+    _ghostPageAtEnd = false;
+    _sentinelPageIssue = null;
+    _sentinelListedSnapshot = const [];
+    final summary = await world.sentinelSummary();
+    if (summary == null || summary.lastScanId == null) {
+      return const GhostReply("No scan yet — run one first and I'll list the ghost files from the real hit-list.", chips: ['Run a scan']);
+    }
+    _ghostPageHasScan = true;
+    return _sentinelGhostPageReply(reset: true);
+  }
+
+  Future<GhostReply> _sentinelGhostPageReply({bool reset = false}) async {
+    if (!_ghostPageHasScan) {
+      return const GhostReply("No scan yet — run one first before paging ghost files.", chips: ['Run a scan']);
+    }
+    final hits = await _sentinelGhostHits();
+    final snapshot = [for (final hit in hits) jsonEncode(hit.toJson())];
+    final changed = !reset && (snapshot.length != _sentinelListedSnapshot.length ||
+        List.generate(snapshot.length, (i) => snapshot[i] == _sentinelListedSnapshot[i]).contains(false));
+    if (reset || changed) {
+      _ghostPageOffset = 0;
+      _ghostPageSize = 5;
+      _ghostPageAtEnd = false;
+    }
+    _ghostPageHits = hits;
+    _ghostPageTotal = hits.length;
+    _sentinelListedSnapshot = snapshot;
+    if (_ghostPageHits.isEmpty) {
+      _ghostPageOffset = 0;
+      _ghostPageSize = 5;
+      _ghostPageAtEnd = false;
+      return const GhostReply("No ghost files — the current open hit-list is clear.", chips: ['Show ghost files', 'What needs fixing?']);
+    }
+    if (_ghostPageOffset >= _ghostPageHits.length) {
+      _ghostPageOffset = 0;
+      _ghostPageSize = 5;
+      _ghostPageAtEnd = true;
+      return GhostReply("That's the whole list — $_ghostPageTotal ghost file${_ghostPageTotal == 1 ? '' : 's'}. Open the Sentinel screen for the full hit-list.", chips: const ['What needs fixing?']);
+    }
+    final start = _ghostPageOffset;
+    final end = (start + _ghostPageSize).clamp(0, _ghostPageHits.length);
+    final page = _ghostPageHits.sublist(start, end);
+    final lines = <String>[
+      for (var i = 0; i < page.length; i++)
+        '${start + i + 1}. ${page[i].displayName}',
+    ];
+    final more = _ghostPageHits.length > end ? '\n${_ghostPageHits.length - end} more — say "next 5".' : '';
+    final chips = <String>[
+      for (var i = 0; i < page.length; i++) 'Open ${start + i + 1} in Forge',
+      if (_ghostPageHits.length > end) 'Next 5',
+      'What needs fixing?',
+    ];
+    final notice = changed ? 'Ghost list changed — starting again with current open hits.\n' : '';
+    return GhostReply('${notice}Ghost files — $_ghostPageTotal, showing ${start + 1}–$end:\n${lines.join('\n')}$more', chips: chips);
   }
 
   int? _sentinelNumberIn(_Query q) {
@@ -1559,6 +1663,8 @@ class GhostBrain {
       final staleNote = summary.libraryChangedSinceScan ? ' The library changed since that scan, so run a fresh one to be sure.' : '';
       return GhostReply("Last scan found nothing to fix — the library is clean.$staleNote", tone: GhostTone.happy);
     }
+    final ghosts = await _sentinelGhostHits();
+    final ghostNote = ghosts.isEmpty ? '' : ' ${ghosts.length} of them ${ghosts.length == 1 ? 'is' : 'are'} ghost ${ghosts.length == 1 ? 'file' : 'files'} — no usable title or artist. Open one in the FORGE and I\'ll guess its identity from the library.';
     final bySeverity = summary.bySeverity;
     final high = bySeverity['high'] ?? 0;
     final medium = bySeverity['medium'] ?? 0;
@@ -1568,7 +1674,7 @@ class GhostBrain {
     final when = summary.generatedAt == null ? '' : ' Last scan ${_sentinelShortTime(summary.generatedAt!)} UTC.';
     final stale = summary.libraryChangedSinceScan ? 'Heads up — the library changed since the last scan, so these counts may be out of date. ' : '';
     return GhostReply(
-      "$stale$open file${open == 1 ? '' : 's'} need${open == 1 ? 's' : ''} fixing — $high high, $medium medium, $low low.$when Worst first: $top3.",
+      "$stale$open file${open == 1 ? '' : 's'} need${open == 1 ? 's' : ''} fixing — $high high, $medium medium, $low low.$when Worst first: $top3.$ghostNote",
       chips: const ['Show missing art', 'Show bad names', 'Run a scan'],
     );
   }
@@ -1586,6 +1692,17 @@ class GhostBrain {
   }
 
   Future<GhostReply> _sentinelListReply({required String issue}) async {
+    _choices = const [];
+    _grabChoices = const [];
+    _ghostListActive = false;
+    _ghostPageHasScan = false;
+    _ghostPageHits = const [];
+    _ghostPageOffset = 0;
+    _ghostPageTotal = 0;
+    _ghostPageSize = 5;
+    _ghostPageAtEnd = false;
+    _sentinelPageIssue = null;
+    _sentinelListedSnapshot = const [];
     final summary = await world.sentinelSummary();
     if (summary == null || summary.lastScanId == null) {
       return const GhostReply("No scan yet — run one first and I'll list from the real hit-list.", chips: ['Run a scan']);
@@ -1652,7 +1769,7 @@ class GhostBrain {
         q.rawSet.contains('uncompletable') ||
         text.contains(' be fixed ') ||
         text.contains(' rename ') ||
-        (_sentinelPageIssue != null && action);
+        ((_sentinelPageIssue != null || _ghostListActive) && action);
     if (!action || !sentinelContext) return null;
     final informational = RegExp(r'\b(how|why|explain|help)\b|^\s*(?:please\s+)?(?:what|when|where|who|tell me)\b').hasMatch(text);
     final negated = RegExp(r'\b(do not|dont|don t|never|stop|cancel|not|no)\b').hasMatch(text);
@@ -1727,6 +1844,13 @@ class GhostBrain {
         text.contains(' how healthy ') ||
         (rawSet.contains('sentinel') && rawSet.contains('summary'));
     if (wantsSummary) return _sentinelSummaryReply();
+
+    final wantsGhostFiles = (text.contains(' ghost file ') || text.contains(' ghost files ') || text.contains(' untagged ') || text.contains(' no tags ') || text.contains(' no title or artist ')) &&
+        !text.contains(' what is ') && !text.contains(' what are ') && !text.contains(' what does ') && !text.contains(' explain ') && !text.contains(' mean ');
+    if (wantsGhostFiles) {
+      if (text.contains(' how many ')) return _sentinelGhostCountReply();
+      return _sentinelGhostListReply();
+    }
 
     final wantsPipeline = (text.contains(' send ') || text.contains(' queue ')) &&
         (text.contains(' to pipeline ') || text.contains(' to batch ') || text.contains(' to the pipeline ') || text.contains(' to the batch '));
@@ -1824,7 +1948,7 @@ class GhostBrain {
   Future<GhostReply?> _resolveSentinelChoice(String raw, List<String> words) async {
     final lower = raw.toLowerCase();
     final text = ' $lower ';
-    final hasList = _sentinelPageIssue != null;
+    final hasList = _sentinelPageIssue != null || _ghostListActive;
 
     final openMatch = RegExp(r'\b(?:open|fix)\s+(\d+)\s+(?:in\s+forge|in\s+the\s+forge)\b').firstMatch(lower);
     final bareNumber = RegExp(r'^\s*(\d+)\s*\.?\s*$').firstMatch(lower);
@@ -1888,6 +2012,17 @@ class GhostBrain {
         !text.contains(' shuffle ') &&
         (text.contains(' next 5 ') || text.contains(' show next 5 ') || text.contains(' next five ') || text.contains(' show more ') || text.contains(' tell me more ') || text.contains(' more ') || text.contains(' next one ') || text.contains(' the next one '));
     if (wantsNextPage) {
+      if (_ghostListActive) {
+        final single = text.contains(' next one ') || text.contains(' the next one ');
+        if (_ghostPageAtEnd) {
+          _ghostPageAtEnd = false;
+          _ghostPageOffset = 0;
+        } else {
+          _ghostPageOffset += _ghostPageSize;
+        }
+        _ghostPageSize = single ? 1 : 5;
+        return _sentinelGhostPageReply();
+      }
       final single = text.contains(' next one ') || text.contains(' the next one ');
       _sentinelPageOffset += _sentinelPageSize;
       _sentinelPageSize = single ? 1 : 5;

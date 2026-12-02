@@ -79,7 +79,16 @@ class _VectorRecord {
 }
 
 class GhostVectorIndex {
-  GhostVectorIndex._();
+  GhostVectorIndex._()
+      : _embedder = EmbeddingGemmaService.instance,
+        _indexFileOverride = null;
+
+  GhostVectorIndex.scoped({
+    EmbeddingGemmaService? embedder,
+    required Future<File> Function() indexFile,
+  })  : _embedder = embedder ?? EmbeddingGemmaService.instance,
+        _indexFileOverride = indexFile;
+
   static final GhostVectorIndex instance = GhostVectorIndex._();
 
   static const int _magic = 0x47564543;
@@ -93,22 +102,81 @@ class GhostVectorIndex {
       ValueNotifier<GhostVectorIndexState>(const GhostVectorIndexState());
 
   final Map<String, _VectorRecord> _records = <String, _VectorRecord>{};
+  final Map<String, String> _indexedMetadata = <String, String>{};
+  final EmbeddingGemmaService _embedder;
+  final Future<File> Function()? _indexFileOverride;
+  Map<String, String>? _warmLibrary;
+  Future<int>? _preparation;
+  Future<void>? _diskLoading;
+  int _preparedEngineEpoch = -1;
+  int _revision = 0;
   int _loadedEngineId = 0;
   bool _diskLoaded = false;
   bool _cancelRequested = false;
 
+  bool get isWarm =>
+      _diskLoaded &&
+      _preparation == null &&
+      !state.value.isIndexing &&
+      _records.isNotEmpty &&
+      _warmLibrary?.length == _records.length &&
+      _embedder.isReadyForWarmSearch &&
+      _loadedEngineId == _embedder.activeEngineId &&
+      _preparedEngineEpoch == _embedder.engineEpoch;
+
+  bool isWarmFor(List<GhostTrack> library) {
+    if (!isWarm || library.isEmpty || library.length != _warmLibrary!.length) {
+      return false;
+    }
+    final seen = <String>{};
+    for (final track in library) {
+      if (!seen.add(track.path) ||
+          _warmLibrary![track.path] != _trackSignature(track) ||
+          !_records.containsKey(track.path)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  static String _trackSignature(GhostTrack track) => jsonEncode([
+        track.title,
+        track.artist,
+        track.album,
+        track.trackNo,
+        track.discNo,
+        track.dateAdded,
+      ]);
+
   Future<File> _indexFile() async {
+    final override = _indexFileOverride;
+    if (override != null) return override();
     final dir = await EmbeddingModel.directory();
     return File('${dir.path}/$_fileName');
   }
 
   void cancelIndexing() {
     _cancelRequested = true;
+    _warmLibrary = null;
+    _revision++;
   }
 
   Future<void> loadFromDiskIfNeeded() async {
     if (_diskLoaded) return;
-    _diskLoaded = true;
+    final loading = _diskLoading;
+    if (loading != null) return loading;
+    final future = _loadFromDisk();
+    _diskLoading = future;
+    try {
+      await future;
+    } finally {
+      _diskLoading = null;
+    }
+  }
+
+  Future<void> _loadFromDisk() async {
+    _warmLibrary = null;
+    _revision++;
     try {
       final f = await _indexFile();
       if (!f.existsSync()) return;
@@ -170,6 +238,8 @@ class GhostVectorIndex {
       );
     } catch (e) {
       debugPrint('GHOST_VECTOR_INDEX: failed reading ghost_vectors.bin: $e');
+    } finally {
+      _diskLoaded = true;
     }
   }
 
@@ -177,6 +247,55 @@ class GhostVectorIndex {
     List<GhostTrack> library, {
     bool forceRebuild = false,
     bool readEmbeddedLyrics = true,
+  }) async {
+    final pending = _preparation;
+    if (pending != null) {
+      await pending;
+      if (!forceRebuild && isWarmFor(library)) return _records.length;
+      return ensureIndexed(
+        library,
+        forceRebuild: forceRebuild,
+        readEmbeddedLyrics: readEmbeddedLyrics,
+      );
+    }
+    _warmLibrary = null;
+    _revision++;
+    final snapshot = List<GhostTrack>.unmodifiable(library);
+    final future = _prepareIndex(
+      snapshot,
+      forceRebuild: forceRebuild,
+      readEmbeddedLyrics: readEmbeddedLyrics,
+    );
+    _preparation = future;
+    try {
+      return await future;
+    } finally {
+      _preparation = null;
+    }
+  }
+
+  void _markPrepared(List<GhostTrack> library, int engineEpoch) {
+    if (_cancelRequested ||
+        _embedder.engineEpoch != engineEpoch ||
+        _loadedEngineId != _embedder.activeEngineId ||
+        _records.length != library.length) {
+      return;
+    }
+    final coverage = <String, String>{
+      for (final track in library) track.path: _trackSignature(track),
+    };
+    if (coverage.length != library.length ||
+        coverage.keys.any((path) => !_records.containsKey(path))) {
+      return;
+    }
+    _warmLibrary = coverage;
+    _preparedEngineEpoch = engineEpoch;
+  }
+
+  Future<int> _prepareIndex(
+    List<GhostTrack> library, {
+    required bool forceRebuild,
+    required bool readEmbeddedLyrics,
   }) async {
     await loadFromDiskIfNeeded();
     if (library.isEmpty) {
@@ -189,14 +308,16 @@ class GhostVectorIndex {
     }
     if (state.value.isIndexing) return _records.length;
 
-    final embedder = EmbeddingGemmaService.instance;
+    final embedder = _embedder;
     await embedder.checkNativeAvailability();
     final targetEngineId = embedder.activeEngineId;
+    final targetEngineEpoch = embedder.engineEpoch;
     final engineChanged = _loadedEngineId != targetEngineId;
 
     _cancelRequested = false;
     final validPaths = <String>{for (final t in library) t.path};
     _records.removeWhere((k, _) => !validPaths.contains(k));
+    _indexedMetadata.removeWhere((k, _) => !validPaths.contains(k));
 
     final pendingTracks = <GhostTrack>[];
     final pendingModMs = <int>[];
@@ -211,7 +332,12 @@ class GhostVectorIndex {
         debugPrint('GHOST_VECTOR_INDEX: stat failed on ${track.path}: $e');
       }
       final existing = _records[track.path];
-      if (forceRebuild || engineChanged || existing == null || existing.modifiedMs != modMs) {
+      if (forceRebuild ||
+          engineChanged ||
+          !embedder.isReadyForWarmSearch ||
+          existing == null ||
+          existing.modifiedMs != modMs ||
+          _indexedMetadata[track.path] != _trackSignature(track)) {
         pendingTracks.add(track);
         pendingModMs.add(modMs);
       }
@@ -227,11 +353,13 @@ class GhostVectorIndex {
         progress: 1.0,
         statusText: '${_records.length} tracks indexed (${targetEngineId == EmbeddingGemmaService.nativeEngineId ? 'LiteRT 256-D' : 'Fallback 256-D'}).',
       );
+      _markPrepared(library, targetEngineEpoch);
       return _records.length;
     }
 
     if (engineChanged || forceRebuild) {
       _records.clear();
+      _indexedMetadata.clear();
     }
 
     state.value = state.value.copyWith(
@@ -267,10 +395,19 @@ class GhostVectorIndex {
           batchDocs,
           titles: batchTitles,
           isDocument: true,
+          requireStableEngine: true,
         );
+        if (embedder.engineEpoch != targetEngineEpoch ||
+            embedder.activeEngineId != targetEngineId ||
+            vectors.length != batchTracks.length) {
+          _records.clear();
+          _indexedMetadata.clear();
+          throw StateError('Embedding engine changed during vector preparation');
+        }
 
         for (var i = 0; i < batchTracks.length; i++) {
           final tr = batchTracks[i];
+          _indexedMetadata[tr.path] = _trackSignature(tr);
           _records[tr.path] = _VectorRecord(
             path: tr.path,
             modifiedMs: pendingModMs[start + i],
@@ -303,6 +440,7 @@ class GhostVectorIndex {
         progress: 1.0,
         statusText: 'INDEXED ${_records.length} TRACKS ✓ (${_loadedEngineId == EmbeddingGemmaService.nativeEngineId ? 'LiteRT 256-D' : 'Fallback 256-D'})',
       );
+      _markPrepared(library, targetEngineEpoch);
     } catch (e) {
       debugPrint('GHOST_VECTOR_INDEX: indexing interrupted: $e');
       if (_records.isNotEmpty) {
@@ -320,6 +458,85 @@ class GhostVectorIndex {
     return _records.length;
   }
 
+  Future<List<GhostSemanticMatch>> searchForProposals(
+    List<GhostTrack> library,
+    String query, {
+    int topK = 5,
+    bool allowIndexing = true,
+  }) async {
+    if (library.isEmpty || query.trim().isEmpty || topK <= 0) return const [];
+    final snapshot = List<GhostTrack>.unmodifiable(library);
+    if (!allowIndexing) return searchWarm(snapshot, query, topK: topK);
+    for (var attempt = 0; attempt < 2; attempt++) {
+      final preparationEpoch = _embedder.engineEpoch;
+      await ensureIndexed(
+        snapshot,
+        forceRebuild: attempt > 0,
+        readEmbeddedLyrics: attempt == 0 && snapshot.length <= 160,
+      );
+      if (!isWarmFor(snapshot)) {
+        if (_embedder.engineEpoch != preparationEpoch ||
+            _loadedEngineId != _embedder.activeEngineId) {
+          continue;
+        }
+        return const [];
+      }
+      final revision = _revision;
+      final epoch = _embedder.engineEpoch;
+      final vector = await _embedder.embed(
+        query,
+        isDocument: false,
+        requireStableEngine: true,
+      );
+      if (_embedder.engineEpoch != epoch) continue;
+      if (revision != _revision || !isWarmFor(snapshot)) return const [];
+      return _rankPrepared(snapshot, query, vector, topK);
+    }
+    return const [];
+  }
+
+  Future<List<GhostSemanticMatch>> searchWarm(
+    List<GhostTrack> library,
+    String query, {
+    int topK = 5,
+  }) async {
+    if (query.trim().isEmpty || topK <= 0 || !isWarmFor(library)) return const [];
+    final vector = _embedder.embedIfWarm(query, isDocument: false);
+    if (vector == null || !isWarmFor(library)) return const [];
+    return _rankPrepared(library, query, vector, topK);
+  }
+
+  List<GhostSemanticMatch> _rankPrepared(
+    List<GhostTrack> library,
+    String query,
+    Float32List vector,
+    int topK,
+  ) {
+    final words = query
+        .toLowerCase()
+        .replaceAll(RegExp(r'[^a-z0-9]+'), ' ')
+        .split(RegExp(r'\s+'))
+        .where((word) => word.length >= 3)
+        .toList();
+    final matches = <GhostSemanticMatch>[];
+    for (final track in library) {
+      final record = _records[track.path]!;
+      var score = EmbeddingGemmaService.cosine(vector, record.vector);
+      if (words.isNotEmpty && record.snippet.isNotEmpty) {
+        final snippet = record.snippet.toLowerCase();
+        final hits = words.where(snippet.contains).length;
+        if (hits > 0) score += 0.14 * (hits / words.length);
+      }
+      matches.add(GhostSemanticMatch(
+        track: track,
+        score: score,
+        snippet: record.snippet,
+      ));
+    }
+    matches.sort((a, b) => b.score.compareTo(a.score));
+    return matches.take(topK).toList();
+  }
+
   Future<List<GhostSemanticMatch>> search(
     List<GhostTrack> library,
     String query, {
@@ -328,7 +545,7 @@ class GhostVectorIndex {
     if (library.isEmpty || query.trim().isEmpty) return const <GhostSemanticMatch>[];
     await loadFromDiskIfNeeded();
 
-    final embedder = EmbeddingGemmaService.instance;
+    final embedder = _embedder;
     await embedder.checkNativeAvailability();
 
     final qLower = query.toLowerCase();

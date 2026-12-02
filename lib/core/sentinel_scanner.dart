@@ -12,6 +12,8 @@ import 'ffmpeg_executor.dart';
 import 'sentinel_policy.dart';
 import 'storage_client.dart';
 import 'tag_io.dart';
+import '../services/ghost_brain.dart';
+import '../services/ghost_vector_index.dart';
 import '../services/sentinel_store.dart';
 
 class SentinelProgress {
@@ -527,5 +529,144 @@ class SentinelScanner {
       }
     }
     if (updates.isNotEmpty) await store.upsertAll(updates);
+  }
+}
+
+class GhostProposal {
+  final GhostTrack track;
+  final double score;
+  final String snippet;
+  const GhostProposal({required this.track, required this.score, required this.snippet});
+  int get confidencePct => (score.clamp(0.0, 1.0) * 100).round();
+}
+
+class SentinelGhostProposals {
+  static const double minScore = 0.35;
+  static const int maxProposals = 3;
+  static const int topK = 5;
+
+  static bool get isIndexWarm => GhostVectorIndex.instance.isWarm;
+
+  static String queryForFile({required String displayName, required String path, String album = ''}) {
+    final tokens = <String>[];
+    final stem = _cleanQueryText(_fileStem(displayName));
+    if (stem.isNotEmpty) tokens.add(stem);
+    final folder = _folderName(path);
+    if (folder.isNotEmpty && folder != stem) tokens.add(folder);
+    final albumClean = _cleanQueryText(album);
+    if (albumClean.isNotEmpty && albumClean != stem && albumClean != folder) tokens.add(albumClean);
+    return tokens.join(' ');
+  }
+
+  static Future<List<GhostProposal>> proposeForFile({
+    required String path,
+    required String displayName,
+    String album = '',
+    bool allowIndexing = true,
+    List<GhostTrack>? library,
+    GhostVectorIndex? index,
+    double minimumScore = minScore,
+    int proposalLimit = maxProposals,
+    int candidateLimit = topK,
+  }) async {
+    if (!minimumScore.isFinite || proposalLimit <= 0 || candidateLimit <= 0) {
+      return const [];
+    }
+    final vectorIndex = index ?? GhostVectorIndex.instance;
+    if (!allowIndexing && !vectorIndex.isWarm) return const [];
+    final query = queryForFile(displayName: displayName, path: path, album: album);
+    if (query.trim().isEmpty) return const [];
+    final tracks = List<GhostTrack>.unmodifiable(library ?? await _libraryTracks());
+    if (tracks.isEmpty) return const [];
+    final matches = await vectorIndex.searchForProposals(
+      tracks,
+      query,
+      topK: max(candidateLimit, proposalLimit),
+      allowIndexing: allowIndexing,
+    );
+    return selectProposals(
+      matches,
+      path: path,
+      minimumScore: minimumScore,
+      proposalLimit: proposalLimit,
+    );
+  }
+
+  static List<GhostProposal> selectProposals(
+    Iterable<GhostSemanticMatch> matches, {
+    required String path,
+    double minimumScore = minScore,
+    int proposalLimit = maxProposals,
+  }) {
+    if (!minimumScore.isFinite || proposalLimit <= 0) return const [];
+    final ranked = matches
+        .where((match) => match.score.isFinite && match.score >= minimumScore)
+        .toList()
+      ..sort((a, b) => b.score.compareTo(a.score));
+    final proposals = <GhostProposal>[];
+    final seen = <String>{};
+    for (final m in ranked) {
+      if (m.track.path == path) continue;
+      if (m.track.path.isEmpty || !seen.add(m.track.path)) continue;
+      if (SentinelPolicy.isGhost(m.track.title, m.track.artist)) continue;
+      proposals.add(GhostProposal(track: m.track, score: m.score, snippet: m.snippet));
+      if (proposals.length >= proposalLimit) break;
+    }
+    return proposals;
+  }
+
+  static Future<List<GhostTrack>> _libraryTracks() async {
+    try {
+      final rows = await StorageClient.queryAudio();
+      final tracks = <GhostTrack>[];
+      for (final row in rows) {
+        final p = (row['path'] ?? '').toString();
+        if (p.isEmpty) continue;
+        tracks.add(GhostTrack(
+          path: p,
+          title: _cleanMediaField(row['title'], _fileStem((row['displayName'] ?? '').toString())),
+          artist: _cleanMediaField(row['artist'], 'Unknown Artist'),
+          album: _cleanMediaField(row['album'], 'Unknown Album'),
+          trackNo: (row['track'] is num) ? (row['track'] as num).toInt() : 0,
+          discNo: (row['disc'] is num) ? (row['disc'] as num).toInt() : 0,
+          dateAdded: (row['dateAdded'] is num) ? (row['dateAdded'] as num).toInt() : 0,
+        ));
+      }
+      return tracks;
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  static String _cleanMediaField(Object? value, String fallback) {
+    final s = (value ?? '').toString().trim();
+    return (s.isEmpty || s == '<unknown>') ? fallback : s;
+  }
+
+  static String _fileStem(String displayName) {
+    final name = displayName.trim();
+    if (name.isEmpty) return '';
+    final dot = name.lastIndexOf('.');
+    if (dot <= 0) return name;
+    return name.substring(0, dot);
+  }
+
+  static String _cleanQueryText(String raw) {
+    var s = raw.trim();
+    s = s.replaceAll(RegExp(r'\([^)]*\)|\[[^\]]*\]'), ' ');
+    s = s.replaceAll(RegExp(r'^\s*\d{1,3}\s*[-._\s]+'), '');
+    s = s.replaceAll(RegExp(r'[_\-]+'), ' ');
+    s = s.replaceAll(RegExp(r'\s+'), ' ').trim();
+    return s;
+  }
+
+  static String _folderName(String path) {
+    final parts = path.split(RegExp(r'[/\\]')).where((p) => p.isNotEmpty).toList();
+    if (parts.length < 2) return '';
+    final folder = _cleanQueryText(parts[parts.length - 2]);
+    if (folder.isEmpty) return '';
+    const generic = {'music', 'download', 'downloads', 'audio', 'media', 'songs'};
+    if (generic.contains(folder.toLowerCase())) return '';
+    return folder;
   }
 }
