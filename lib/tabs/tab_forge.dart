@@ -963,8 +963,19 @@ class _TabForgeState extends State<TabForge> {
         _statusMessage = "${fixOriginal ? 'ORIGINAL FIXED' : 'SAVED TO MUSIC'} ✓ $where\n$finalNote$renameNote${newWorking.isEmpty ? '\nFile Released From Forge.' : ''}";
       });
       StorageClient.bumpLibrary();
+      GhostCommandBus.clearForgeFollowUp();
       if (where != SentinelPolicy.expectedFileName(meta, displayName: where)) {
-        GhostCommandBus.pendingForgeFollowUp = where;
+        if (result.path.isNotEmpty) {
+          GhostCommandBus.offerForgeFollowUp(
+            request: ForgeRequest(
+              path: result.path,
+              origin: ForgeOrigin.library,
+              originUri: result.uri.isEmpty ? null : result.uri,
+              suggestedFileName: SentinelPolicy.expectedFileName(meta, displayName: where),
+            ),
+            displayName: where,
+          );
+        }
       }
     } catch (e) {
       if (!mounted) return;

@@ -8,10 +8,12 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
+import 'package:flutter/foundation.dart' show debugPrint;
 import '../core/embedding_service.dart';
 import '../core/cloud_settings.dart';
 import '../core/ghost_commands.dart';
 import '../core/ghost_memory.dart';
+import '../core/ghost_settings.dart';
 import '../core/sentinel_policy.dart';
 import 'ghost_vector_index.dart';
 import 'sentinel_store.dart';
@@ -841,6 +843,9 @@ class GhostBrain {
     final passiveSentinel = _sentinelPassiveAction(q);
     if (passiveSentinel != null) return passiveSentinel;
 
+    final memory = await _memory(q);
+    if (memory != null) return memory;
+
     final grabChoice = await _resolveGrabChoice(raw, words);
     if (grabChoice != null) return grabChoice;
 
@@ -1354,9 +1359,6 @@ class GhostBrain {
       return _count(q);
     }
 
-    final memory = await _memory(q, playVerb: playVerb);
-    if (memory != null) return memory;
-
     if (isQuestion) return null;
 
     final sleep = _sleep(q);
@@ -1669,7 +1671,13 @@ class GhostBrain {
     if (summary.lastScanId == null) {
       return const GhostReply("No scan yet — the hit-list is empty. Want me to run one?", chips: ['Run a scan', 'What is Sentinel?']);
     }
-    unawaited(GhostMemory.recordSentinelSummary(_sentinelSummaryKey(summary)));
+    if (GhostSettings.proactive.value) {
+      try {
+        await GhostMemory.recordSentinelSummary(_sentinelSummaryKey(summary));
+      } catch (error) {
+        debugPrint('GHOST: could not remember Sentinel summary: $error');
+      }
+    }
     final open = summary.openCount;
     if (open == 0) {
       final staleNote = summary.libraryChangedSinceScan ? ' The library changed since that scan, so run a fresh one to be sure.' : '';
@@ -1696,13 +1704,20 @@ class GhostBrain {
     return '${summary.lastScanId}|${summary.openCount}|${bySeverity['high'] ?? 0}|${bySeverity['medium'] ?? 0}|${bySeverity['low'] ?? 0}';
   }
 
-  Future<GhostReply?> proactiveOffer() async {
+  Future<GhostReply?> proactiveOffer({bool Function()? isCurrent}) async {
+    final revision = GhostMemory.revision;
+    bool current() => revision == GhostMemory.revision && GhostSettings.proactive.value &&
+        (isCurrent == null || isCurrent());
+    if (!current()) return null;
     await GhostMemory.ensureLoaded();
+    if (!current()) return null;
     final summary = await world.sentinelSummary();
+    if (!current()) return null;
     if (summary == null || summary.lastScanId == null) return null;
     final key = _sentinelSummaryKey(summary);
-    if (key == GhostMemory.lastSentinelSummary) return null;
-    unawaited(GhostMemory.recordSentinelSummary(key));
+    if (GhostMemory.lastSentinelSummary.split('|').first == summary.lastScanId) return null;
+    final claimed = await GhostMemory.claimSentinelSummary(key, isCurrent: current);
+    if (!claimed || !current()) return null;
     final open = summary.openCount;
     if (open == 0) {
       return const GhostReply('Last scan came back clean — nothing needs fixing.', chips: ['What is Sentinel?']);
@@ -2316,11 +2331,13 @@ class GhostBrain {
     }
     if (seeds.isEmpty) {
       final tops = await GhostMemory.topArtists(limit: 3);
-      final picked = <GhostTrack>[];
+      final picked = <String, GhostTrack>{};
       for (final artist in tops) {
-        picked.addAll(_byArtist(library, artist).where((t) => t.path != currentPath));
+        for (final track in _byArtist(library, artist).where((t) => t.path != currentPath)) {
+          picked[track.path] = track;
+        }
       }
-      seeds = picked;
+      seeds = picked.values.toList();
       if (seeds.isNotEmpty) label = 'more like this, from your most-played artists (${tops.join(', ')})';
     }
     if (seeds.isEmpty) {
@@ -2456,13 +2473,6 @@ class GhostBrain {
       if (tracks.isEmpty) return GhostReply("No songs by '$who' here.");
       return GhostReply('${tracks.length} songs by ${tracks.first.artist}.', chips: ['Play ${tracks.first.artist}']);
     }
-    if (q.rawSet.contains('play') || q.rawSet.contains('played') || q.rawSet.contains('listen') || q.rawSet.contains('listened')) {
-      await GhostMemory.ensureLoaded();
-      final total = GhostMemory.history.length;
-      final today = await _playedToday();
-      if (total == 0) return const GhostReply("Nothing played yet — play something for 30 seconds and I'll start counting.", chips: ['Shuffle everything']);
-      return GhostReply('${today.length} played today, $total played in total. Memory stays on this phone — SETTINGS can make me forget it all.', chips: const ['What did I play yesterday?']);
-    }
     if (q.rawSet.contains('album') || q.rawSet.contains('albums')) {
       final albums = library.map((t) => _norm(t.album)).where((a) => a.isNotEmpty).toSet().length;
       return GhostReply('$albums albums in your library.');
@@ -2476,14 +2486,32 @@ class GhostBrain {
 
   Future<List<GhostPlayRecord>> _playedToday() async {
     await GhostMemory.ensureLoaded();
-    final now = DateTime.now();
+    final now = _now();
     final startOfToday = DateTime(now.year, now.month, now.day);
-    return GhostMemory.history.where((record) => record.playedAtMs >= startOfToday.millisecondsSinceEpoch).toList();
+    final tomorrow = DateTime(now.year, now.month, now.day + 1);
+    return GhostMemory.history.where((record) => record.playedAtMs >= startOfToday.millisecondsSinceEpoch &&
+        record.playedAtMs < tomorrow.millisecondsSinceEpoch).toList();
   }
 
-  Future<GhostReply?> _memory(_Query q, {required bool playVerb}) async {
+  Future<GhostReply?> _memory(_Query q) async {
     final text = q.rawText;
     final rawSet = q.rawSet;
+    final command = q.rawWords.join(' ');
+    final memoryVerb = rawSet.contains('queue') || rawSet.contains('add')
+        ? _Verb.queue : rawSet.contains('shuffle') ? _Verb.shuffle : _Verb.play;
+    final playVerb = RegExp(r'^(?:(?:please|can you|could you) )?(?:play|shuffle|queue|put on|listen to|blast|spin)\b').hasMatch(command) &&
+        !RegExp(r'\b(?:not|dont|never|stop)\b|do not').hasMatch(command);
+    if (text.contains(' more like this ') || text.contains(' similar to this ')) {
+      if (playVerb) return _playSomething(q);
+      return const GhostReply("PLAY MORE LIKE THIS uses the current artist, then your most-played artists. It does not use genre or vector neighbours, and nothing plays from a question.");
+    }
+    if (text.contains(' how many ') && rawSet.intersection(const {'play', 'played', 'listen', 'listened'}).isNotEmpty) {
+      await GhostMemory.ensureLoaded();
+      final total = GhostMemory.history.length;
+      final today = await _playedToday();
+      return GhostReply('${today.length} played today, $total retained plays (up to 120). Memory stays on this phone — SETTINGS can make me forget it all.',
+          chips: const ['What did I play yesterday?']);
+    }
     final asksPlayed = text.contains(' what did i play ') ||
         text.contains(' what have i been playing ') ||
         text.contains(' what have i played ') ||
@@ -2491,7 +2519,13 @@ class GhostBrain {
         (text.contains(' played ') && (text.contains(' yesterday ') || text.contains(' today ') || text.contains(' last night ')));
     if (asksPlayed) {
       final yesterday = text.contains(' yesterday ') || text.contains(' last night ');
-      final records = yesterday ? await GhostMemory.playedYesterday() : await _playedToday();
+      await GhostMemory.ensureLoaded();
+      final now = _now();
+      final today = DateTime(now.year, now.month, now.day);
+      final start = DateTime(now.year, now.month, now.day - 1);
+      final records = yesterday
+          ? GhostMemory.history.where((r) => r.playedAtMs >= start.millisecondsSinceEpoch && r.playedAtMs < today.millisecondsSinceEpoch).toList()
+          : await _playedToday();
       if (records.isEmpty) {
         return GhostReply(
           yesterday ? "Nothing yesterday — no plays recorded." : "Nothing yet today — play something for 30 seconds and I'll remember it.",
@@ -2501,9 +2535,10 @@ class GhostBrain {
       if (playVerb) {
         final library = await world.library();
         final byPath = {for (final t in library) t.path: t};
-        final tracks = [for (final r in records) if (byPath.containsKey(r.path)) byPath[r.path]!];
+        final paths = records.map((r) => r.path).toSet();
+        final tracks = [for (final path in paths) if (byPath.containsKey(path)) byPath[path]!];
         if (tracks.isEmpty) return const GhostReply("I remember what you played, but those files aren't in the library anymore.", chips: ['Shuffle everything']);
-        return _performTracks(_Verb.play, tracks, yesterday ? 'what you played yesterday' : 'what you played today');
+        return _performTracks(memoryVerb, tracks, yesterday ? 'what you played yesterday' : 'what you played today');
       }
       final shown = records.take(5).toList();
       final lines = [for (final r in shown) '${r.title} — ${r.artist.isEmpty ? 'Unknown Artist' : r.artist}'];
@@ -2523,8 +2558,11 @@ class GhostBrain {
       final library = await world.library();
       final byPath = {for (final t in library) t.path: t};
       final ranked = counts.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
-      final tracks = [for (final e in ranked.take(10)) if (byPath.containsKey(e.key)) byPath[e.key]!];
+      final tracks = [for (final e in ranked) if (byPath.containsKey(e.key)) byPath[e.key]!].take(10).toList();
       if (tracks.isEmpty) {
+        if (GhostMemory.history.isNotEmpty) {
+          return const GhostReply("I have retained plays, but those files aren't in the library anymore.", chips: ['Open library']);
+        }
         return const GhostReply("Nothing played yet — play something for 30 seconds and I'll start counting.", chips: ['Shuffle everything']);
       }
       if (!playVerb) {
@@ -2532,7 +2570,7 @@ class GhostBrain {
         final plays = counts[top.path] ?? 0;
         return GhostReply('Your most-played is ${top.title} — ${_artistOr(top)}, $plays play${plays == 1 ? '' : 's'}.', chips: const ['Play my most played']);
       }
-      return _performTracks(_Verb.play, tracks, 'your most-played songs');
+      return _performTracks(memoryVerb, tracks, 'your most-played songs');
     }
     return null;
   }

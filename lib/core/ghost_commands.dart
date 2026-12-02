@@ -5,6 +5,19 @@
 
 import 'dart:async';
 import 'package:flutter/foundation.dart';
+import 'forge_request.dart';
+
+class GhostForgeFollowUp {
+  final int id;
+  final ForgeRequest request;
+  final String displayName;
+  final DateTime createdAt;
+
+  const GhostForgeFollowUp({required this.id, required this.request, required this.displayName, required this.createdAt});
+
+  bool get isCurrent => id == GhostCommandBus.forgeFollowUpGeneration &&
+      DateTime.now().difference(createdAt) < const Duration(minutes: 10);
+}
 
 enum GrabberMediaMode { m4a, mp3, original, video }
 
@@ -73,5 +86,23 @@ class GhostCommandBus {
 
   static String? lastMountedForgePath;
   static String? lastGrabbedUrl;
-  static String? pendingForgeFollowUp;
+  static GhostForgeFollowUp? pendingForgeFollowUp;
+  static int forgeFollowUpGeneration = 0;
+  static final ValueNotifier<int> proactiveChanges = ValueNotifier<int>(0);
+
+  static void clearForgeFollowUp() {
+    pendingForgeFollowUp = null;
+    forgeFollowUpGeneration++;
+    proactiveChanges.value++;
+  }
+
+  static void offerForgeFollowUp({required ForgeRequest request, required String displayName}) {
+    pendingForgeFollowUp = GhostForgeFollowUp(
+      id: ++forgeFollowUpGeneration,
+      request: request,
+      displayName: displayName,
+      createdAt: DateTime.now(),
+    );
+    proactiveChanges.value++;
+  }
 }

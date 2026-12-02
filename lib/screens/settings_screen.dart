@@ -28,7 +28,7 @@ import '../core/model_lifecycle.dart';
 import '../core/storage_client.dart';
 import '../screens/main_shell.dart';
 import '../services/ghost_brain.dart';
-import '../core/ghost_memory.dart';
+import '../widgets/ghost_memory_reset_button.dart';
 import '../services/ghost_vector_index.dart';
 import '../tabs/tab_library.dart';
 import '../widgets/cyber_backdrop.dart';
@@ -2282,7 +2282,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   valueListenable: GhostSettings.proactive,
                   builder: (context, v, _) => SwitchListTile(
                     title: const Text("PROACTIVE GHOST (OFF BY DEFAULT)", style: TextStyle(fontFamily: 'ShareTechMono', fontWeight: FontWeight.bold, color: Colors.white70)),
-                    subtitle: const Text("Ghost may offer one line on the Library screen when a new scan lands — never on boot, never a notification, never while music plays", style: TextStyle(fontFamily: 'ShareTechMono', color: Colors.white38, fontSize: 11)),
+                    subtitle: const Text("With chat open on Library or Sentinel, Ghost may offer one line per new scan or saved-file review. Never on boot, never a notification; music is not interrupted.", style: TextStyle(fontFamily: 'ShareTechMono', color: Colors.white38, fontSize: 11)),
                     activeThumbColor: Colors.purpleAccent,
                     activeTrackColor: Colors.purpleAccent.withValues(alpha: 0.3),
                     value: v,
@@ -2290,31 +2290,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                 ),
                 const SizedBox(height: 16),
-                OutlinedButton.icon(
-                  onPressed: () async {
-                    final messenger = ScaffoldMessenger.of(context);
-                    final confirm = await showDialog<bool>(
-                      context: context,
-                      builder: (dialogContext) => AlertDialog(
-                        backgroundColor: Colors.black,
-                        shape: const RoundedRectangleBorder(side: BorderSide(color: Colors.redAccent)),
-                        title: const Text("FORGET WHAT YOU'VE LEARNED?", style: TextStyle(fontFamily: 'ShareTechMono', color: Colors.redAccent)),
-                        content: const Text("Erases Ghost's play history, artist counts and name fixes from this phone. Nothing is recoverable.", style: TextStyle(fontFamily: 'ShareTechMono', color: Colors.white70, fontSize: 12)),
-                        actions: [
-                          TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: const Text("KEEP IT", style: TextStyle(fontFamily: 'ShareTechMono', color: Colors.white70))),
-                          TextButton(onPressed: () => Navigator.of(dialogContext).pop(true), child: const Text("FORGET IT", style: TextStyle(fontFamily: 'ShareTechMono', color: Colors.redAccent))),
-                        ],
-                      ),
-                    );
-                    if (confirm != true || !mounted) return;
-                    await GhostMemory.forgetAll();
-                    if (!mounted) return;
-                    messenger.showSnackBar(const SnackBar(content: Text('> GHOST MEMORY ERASED. PLAY HISTORY, ARTIST COUNTS AND NAME FIXES GONE.', style: TextStyle(fontFamily: 'ShareTechMono')), backgroundColor: Colors.black, shape: RoundedRectangleBorder(side: BorderSide(color: Colors.redAccent))));
-                  },
-                  icon: const Icon(Icons.psychology_alt, color: Colors.redAccent),
-                  label: const Text("FORGET WHAT YOU'VE LEARNED", style: TextStyle(fontFamily: 'ShareTechMono', color: Colors.redAccent, fontWeight: FontWeight.bold)),
-                  style: OutlinedButton.styleFrom(side: const BorderSide(color: Colors.redAccent), backgroundColor: Colors.black, padding: const EdgeInsets.symmetric(vertical: 16)),
-                ),
+                const GhostMemoryResetButton(),
 
                 const SizedBox(height: 32),
                 const Divider(color: Colors.white24),

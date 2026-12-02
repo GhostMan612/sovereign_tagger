@@ -7,6 +7,9 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import '../core/forge_request.dart';
+import '../core/ghost_settings.dart';
+import '../widgets/ghost_avatar.dart';
+import '../widgets/ghost_chat_overlay.dart';
 import '../core/sentinel_scanner.dart';
 import '../core/storage_client.dart';
 import '../services/sentinel_store.dart';
@@ -22,6 +25,8 @@ class SentinelScreen extends StatefulWidget {
 class _SentinelScreenState extends State<SentinelScreen> {
   final SentinelScanner _scanner = SentinelScanner.shared;
   final SentinelStore _store = SentinelStore.instance;
+  final GlobalKey<GhostAvatarState> _ghostKey = GlobalKey<GhostAvatarState>();
+  late final GhostAvatarController _ghostController = GhostAvatarController(_ghostKey);
   final TextEditingController _searchCtrl = TextEditingController();
   List<SentinelHit> _hits = [];
   SentinelScanSummary? _summary;
@@ -788,7 +793,9 @@ class _SentinelScreenState extends State<SentinelScreen> {
               ),
             ],
           ),
-          body: Column(
+          body: Stack(
+            children: [
+              Column(
             children: [
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
@@ -909,6 +916,23 @@ class _SentinelScreenState extends State<SentinelScreen> {
                           return _hitRow(visible[index], themeColor);
                         },
                       ),
+              ),
+                ],
+              ),
+              ValueListenableBuilder<bool>(
+                valueListenable: GhostSettings.visible,
+                builder: (context, visible, _) => visible
+                    ? Positioned(
+                        right: 16,
+                        bottom: 16,
+                        child: GhostChatOverlay(
+                          accentColor: SovereignState.accentColor,
+                          ghostController: _ghostController,
+                          ghostKey: _ghostKey,
+                          sentinelSurface: true,
+                        ),
+                      )
+                    : const SizedBox.shrink(),
               ),
             ],
           ),
