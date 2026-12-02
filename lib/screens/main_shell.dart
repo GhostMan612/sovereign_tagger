@@ -40,6 +40,8 @@ import '../widgets/ghost_chat_overlay.dart';
 import '../core/sfx.dart';
 import '../core/tap_feedback.dart';
 import '../core/ghost_settings.dart';
+import '../core/ghost_memory.dart';
+import '../core/qualified_play_counter.dart';
 import 'settings_screen.dart';
 
 class SovereignState {
@@ -123,7 +125,7 @@ class AudioService {
   static int _loadToken = 0;
   static String _loadedKey = "";
   static DateTime _lastPersist = DateTime.fromMillisecondsSinceEpoch(0);
-  static String _countedPath = "";
+  static final QualifiedPlayCounter _playCounter = QualifiedPlayCounter();
   static String _artCacheKey = "";
   static SovereignAudioHandler? _audioHandler;
   static SovereignAudioHandler? get audioHandler => _audioHandler;
@@ -284,9 +286,15 @@ class AudioService {
       final idx = currentIndex.value;
       if (pos > const Duration(seconds: 30) && idx >= 0 && idx < playlist.value.length) {
         final path = playlist.value[idx].path;
-        if (_countedPath != path) {
-          _countedPath = path;
+        if (_playCounter.record(path: path, position: pos, playing: player.playing)) {
           PlaylistStore.recordPlay(path);
+          final info = _info[path];
+          final fileName = path.split('/').last;
+          unawaited(GhostMemory.recordPlay(
+            path: path,
+            title: info?.title ?? (fileName.contains('.') ? fileName.substring(0, fileName.lastIndexOf('.')) : fileName),
+            artist: info?.artist ?? '',
+          ));
         }
       }
     });
@@ -324,7 +332,7 @@ class AudioService {
     currentLyrics.value = "";
     coverArtImage.value = null;
     hasMedia.value = true;
-    _countedPath = _countedPath == path ? path : "";
+    _playCounter.loaded(path);
     if (_cloudRefetchPath.isNotEmpty && _cloudRefetchPath != path) _cloudRefetchPath = "";
 
     if (_isVideoPath(path)) {

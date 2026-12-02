@@ -28,6 +28,7 @@ import '../core/model_lifecycle.dart';
 import '../core/storage_client.dart';
 import '../screens/main_shell.dart';
 import '../services/ghost_brain.dart';
+import '../widgets/ghost_memory_reset_button.dart';
 import '../services/ghost_vector_index.dart';
 import '../tabs/tab_library.dart';
 import '../widgets/cyber_backdrop.dart';
@@ -2276,6 +2277,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   label: const Text("RESET FIRST LAUNCH", style: TextStyle(fontFamily: 'ShareTechMono', color: Colors.amberAccent, fontWeight: FontWeight.bold)),
                   style: OutlinedButton.styleFrom(side: const BorderSide(color: Colors.amberAccent), backgroundColor: Colors.black, padding: const EdgeInsets.symmetric(vertical: 16)),
                 ),
+                const SizedBox(height: 8),
+                ValueListenableBuilder<bool>(
+                  valueListenable: GhostSettings.proactive,
+                  builder: (context, v, _) => SwitchListTile(
+                    title: const Text("PROACTIVE GHOST (OFF BY DEFAULT)", style: TextStyle(fontFamily: 'ShareTechMono', fontWeight: FontWeight.bold, color: Colors.white70)),
+                    subtitle: const Text("With chat open on Library or Sentinel, Ghost may offer one line per new scan or saved-file review. Never on boot, never a notification; music is not interrupted.", style: TextStyle(fontFamily: 'ShareTechMono', color: Colors.white38, fontSize: 11)),
+                    activeThumbColor: Colors.purpleAccent,
+                    activeTrackColor: Colors.purpleAccent.withValues(alpha: 0.3),
+                    value: v,
+                    onChanged: (val) => GhostSettings.setProactive(val),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                const GhostMemoryResetButton(),
 
                 const SizedBox(height: 32),
                 const Divider(color: Colors.white24),

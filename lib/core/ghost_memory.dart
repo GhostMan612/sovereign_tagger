@@ -7,6 +7,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'ghost_commands.dart';
 
 class GhostPlayRecord {
   final String path;
@@ -51,6 +52,10 @@ class GhostMemory {
   static String _lastSentinelSummary = '';
   static Future<void>? _loadFuture;
   static Future<void> _mutationQueue = Future<void>.value();
+  static int _revision = 0;
+  static int get revision => _revision;
+  static int _forgetting = 0;
+  static bool get isForgetting => _forgetting > 0;
 
   static List<GhostPlayRecord> get history => List.unmodifiable(_history);
   static Map<String, int> get artistCounts => Map.unmodifiable(_artistCounts);
@@ -165,13 +170,28 @@ class GhostMemory {
     await _persist();
   });
 
-  static Future<void> recordSentinelSummary(String summary) =>
+  static Future<void> recordSentinelSummary(String summary, {bool Function()? isCurrent}) =>
       _enqueue(() async {
     await ensureLoaded();
+    if (isCurrent != null && !isCurrent()) return;
     final prefs = await SharedPreferences.getInstance();
+    if (isCurrent != null && !isCurrent()) return;
     await prefs.setString(_lastSentinelSummaryKey, summary);
     _lastSentinelSummary = summary;
   });
+
+  static Future<bool> claimSentinelSummary(String summary, {required bool Function() isCurrent}) async {
+    var claimed = false;
+    await _enqueue(() async {
+      await ensureLoaded();
+      final prefs = await SharedPreferences.getInstance();
+      if (!isCurrent() || _lastSentinelSummary.split('|').first == summary.split('|').first) return;
+      await prefs.setString(_lastSentinelSummaryKey, summary);
+      _lastSentinelSummary = summary;
+      claimed = true;
+    });
+    return claimed;
+  }
 
   static Future<List<GhostPlayRecord>> playedYesterday() async {
     await ensureLoaded();
@@ -191,7 +211,11 @@ class GhostMemory {
     return entries.take(limit).map((entry) => entry.key).toList();
   }
 
-  static Future<void> forgetAll() => _enqueue(() async {
+  static Future<void> forgetAll() {
+    _forgetting++;
+    _revision++;
+    GhostCommandBus.clearForgeFollowUp();
+    return _enqueue(() async {
     try {
       await ensureLoaded();
     } catch (error) {
@@ -207,7 +231,8 @@ class GhostMemory {
     _nameFixes.clear();
     _lastSentinelSummary = '';
     _loadFuture = Future<void>.value();
-  });
+    }).whenComplete(() => _forgetting--);
+  }
 
   static Future<void> _persist() async {
     final prefs = await SharedPreferences.getInstance();

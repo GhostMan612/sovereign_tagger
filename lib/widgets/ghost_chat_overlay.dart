@@ -4,12 +4,15 @@
 // ============================================================
 
 import 'dart:async';
+import 'dart:io';
 import 'dart:math';
 import 'package:flutter/material.dart';
 import 'ghost_avatar.dart';
 import '../screens/main_shell.dart';
 import '../core/embedding_service.dart';
+import '../core/ghost_commands.dart';
 import '../core/ghost_settings.dart';
+import '../core/ghost_memory.dart';
 import '../core/model_lifecycle.dart';
 import '../core/sfx.dart';
 import '../core/voice_input.dart';
@@ -23,6 +26,8 @@ class GhostChatOverlay extends StatefulWidget {
   final GhostAvatarController ghostController;
   final GlobalKey<GhostAvatarState>? ghostKey;
   final VoidCallback? onClose;
+  final bool sentinelSurface;
+  final GhostWorld? world;
 
   const GhostChatOverlay({
     super.key,
@@ -30,32 +35,38 @@ class GhostChatOverlay extends StatefulWidget {
     required this.ghostController,
     this.ghostKey,
     this.onClose,
+    this.sentinelSurface = false,
+    this.world,
   });
 
   @override
   State<GhostChatOverlay> createState() => _GhostChatOverlayState();
 }
 
-class _GhostChatOverlayState extends State<GhostChatOverlay> with TickerProviderStateMixin {
+class _GhostChatOverlayState extends State<GhostChatOverlay> with TickerProviderStateMixin, WidgetsBindingObserver {
   static final List<_ChatMessage> _sessionMessages = <_ChatMessage>[];
+  final List<_ChatMessage> _isolatedMessages = <_ChatMessage>[];
   static const int _maxSessionMessages = 100;
 
   late final AnimationController _controller;
   late final Animation<double> _panelCurve;
   final Random _rng = Random();
-  List<_ChatMessage> get _messages => _sessionMessages;
+  List<_ChatMessage> get _messages => widget.world == null ? _sessionMessages : _isolatedMessages;
   late final TextEditingController _inputController;
   late final FocusNode _inputFocus;
   late final ScrollController _scrollController;
   StreamSubscription<String>? _voiceSub;
 
   GhostChatState _chatState = GhostChatState.collapsed;
-  late final GhostBrain _brain = GhostBrain(AppGhostWorld(() => context));
+  late final GhostBrain _brain = GhostBrain(widget.world ?? AppGhostWorld(() => context));
   final VoiceInput _voice = VoiceInput();
   Offset _dragOffset = Offset.zero;
   bool _userInteracted = false;
   bool _inFlight = false;
   bool _voiceFilledInput = false;
+  bool _proactiveInFlight = false;
+  int _proactiveGeneration = 0;
+  bool _foreground = true;
 
   final List<_LaunchStep> _launchSequence = [
     _LaunchStep(text: "Welcome to...", pauseAfter: 800),
@@ -105,6 +116,8 @@ class _GhostChatOverlayState extends State<GhostChatOverlay> with TickerProvider
   @override
   void initState() {
     super.initState();
+    _foreground = WidgetsBinding.instance.lifecycleState == null ||
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
     _sanitizeSessionMessages();
     _controller = AnimationController(vsync: this, duration: const Duration(milliseconds: 340));
     _panelCurve = CurvedAnimation(parent: _controller, curve: Curves.easeOutBack, reverseCurve: Curves.easeInCubic);
@@ -128,15 +141,19 @@ class _GhostChatOverlayState extends State<GhostChatOverlay> with TickerProvider
     });
 
     unawaited(EmbeddingGemmaService.instance.checkNativeAvailability());
-    _checkFirstLaunch();
+    SovereignState.currentTab.addListener(_onTabChangedForProactive);
+    GhostSettings.proactive.addListener(_invalidateProactive);
+    GhostCommandBus.proactiveChanges.addListener(_onProactiveChanged);
+    WidgetsBinding.instance.addObserver(this);
+    if (!widget.sentinelSurface) _checkFirstLaunch();
   }
 
   void _sanitizeSessionMessages() {
-    for (int i = 0; i < _sessionMessages.length; i++) {
-      final msg = _sessionMessages[i];
+    for (int i = 0; i < _messages.length; i++) {
+      final msg = _messages[i];
       if (msg.isTyping || msg.typingTextNotifier != null) {
         final partial = msg.typingTextNotifier?.value ?? '';
-        _sessionMessages[i] = msg.copyWith(
+        _messages[i] = msg.copyWith(
           text: partial.isNotEmpty ? partial : msg.text,
           isTyping: false,
           clearTypingNotifier: true,
@@ -146,26 +163,26 @@ class _GhostChatOverlayState extends State<GhostChatOverlay> with TickerProvider
   }
 
   void _appendMessage(_ChatMessage message) {
-    _sessionMessages.add(message);
-    if (_sessionMessages.length > _maxSessionMessages) {
-      _sessionMessages.removeRange(0, _sessionMessages.length - _maxSessionMessages);
+    _messages.add(message);
+    if (_messages.length > _maxSessionMessages) {
+      _messages.removeRange(0, _messages.length - _maxSessionMessages);
     }
   }
 
   void _finalizeTypingMessage(int id, String finalText) {
-    final index = _sessionMessages.indexWhere((m) => m.id == id);
+    final index = _messages.indexWhere((m) => m.id == id);
     if (index < 0) return;
-    final updated = _sessionMessages[index].copyWith(
+    final updated = _messages[index].copyWith(
       text: finalText,
       isTyping: false,
       clearTypingNotifier: true,
     );
     if (mounted) {
       setState(() {
-        _sessionMessages[index] = updated;
+        _messages[index] = updated;
       });
     } else {
-      _sessionMessages[index] = updated;
+      _messages[index] = updated;
     }
   }
 
@@ -211,6 +228,11 @@ class _GhostChatOverlayState extends State<GhostChatOverlay> with TickerProvider
 
   Future<void> _startContextualTutorial() async {
     if (!mounted) return;
+    if (widget.sentinelSurface) {
+      _addSuggestionsForTab(4);
+      await _maybeShowProactive();
+      return;
+    }
     final tab = SovereignState.currentTab.value;
     final tutorial = _tutorials[tab] ?? _tutorials[0]!;
     for (final line in tutorial) {
@@ -273,6 +295,7 @@ class _GhostChatOverlayState extends State<GhostChatOverlay> with TickerProvider
   }
 
   void _onInputChanged(String text) {
+    _proactiveGeneration++;
     widget.ghostController.setMood(text.trim().isEmpty ? GhostMood.idle : GhostMood.listening);
   }
 
@@ -326,9 +349,81 @@ class _GhostChatOverlayState extends State<GhostChatOverlay> with TickerProvider
     });
   }
 
+  void _onTabChangedForProactive() {
+    if (!mounted) return;
+    _proactiveGeneration++;
+    if (SovereignState.currentTab.value != 4) return;
+    unawaited(_maybeShowProactive());
+  }
+
+  void _invalidateProactive() {
+    _proactiveGeneration++;
+  }
+
+  void _onProactiveChanged() {
+    _invalidateProactive();
+    unawaited(_maybeShowProactive());
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _foreground = state == AppLifecycleState.resumed;
+    _invalidateProactive();
+  }
+
+  bool get _canOffer => mounted && _foreground && !_inFlight &&
+      GhostSettings.proactive.value && GhostSettings.visible.value && !GhostMemory.isForgetting && _userInteracted &&
+      _chatState == GhostChatState.expanded && _inputController.text.trim().isEmpty &&
+      (ModalRoute.of(context)?.isCurrent ?? true) &&
+      (widget.sentinelSurface || SovereignState.currentTab.value == 4);
+
+  Future<void> _maybeShowProactive() async {
+    if (_proactiveInFlight || !_canOffer) return;
+    final generation = _proactiveGeneration;
+    final revision = GhostMemory.revision;
+    bool current() => _canOffer && generation == _proactiveGeneration && revision == GhostMemory.revision;
+    _proactiveInFlight = true;
+    try {
+      final followUp = GhostCommandBus.pendingForgeFollowUp;
+      if (followUp != null && followUp.isCurrent) {
+        GhostCommandBus.pendingForgeFollowUp = null;
+        if (!current()) return;
+        setState(() {
+          _appendMessage(_ChatMessage(
+            text: 'Saved "${followUp.displayName}" off-policy. Review its suggested name in Forge; nothing renames until SAVE.',
+            isGhost: true,
+          ));
+          _appendMessage(_ChatMessage(text: '', isGhost: true, chips: const ['Review saved file'], forgeFollowUp: followUp));
+        });
+        return;
+      }
+      final offer = await _brain.proactiveOffer(isCurrent: current);
+      if (offer == null || !current()) return;
+      setState(() {
+        _appendMessage(_ChatMessage(text: offer.text, isGhost: true));
+        if (offer.chips.isNotEmpty) _appendMessage(_ChatMessage(text: '', isGhost: true, chips: offer.chips));
+      });
+    } catch (error) {
+      debugPrint('GHOST: proactive offer unavailable: $error');
+    } finally {
+      _proactiveInFlight = false;
+    }
+  }
+
+  Future<void> _openForgeFollowUp(GhostForgeFollowUp followUp) async {
+    if (!_canOffer || !followUp.isCurrent) return;
+    final generation = _proactiveGeneration;
+    if (!await File(followUp.request.path).exists()) return;
+    if (!mounted || !_canOffer || generation != _proactiveGeneration || !followUp.isCurrent) return;
+    GhostCommandBus.clearForgeFollowUp();
+    if (widget.sentinelSurface) Navigator.of(context).pop();
+    SovereignState.sendToForge(followUp.request);
+  }
+
   Future<void> _handleUserInput(String text, {bool viaVoice = false}) async {
     if (text.trim().isEmpty) return;
     if (_inFlight) return;
+    _invalidateProactive();
     _inFlight = true;
     final wasVoice = viaVoice || _voiceFilledInput;
     _voiceFilledInput = false;
@@ -380,6 +475,7 @@ class _GhostChatOverlayState extends State<GhostChatOverlay> with TickerProvider
   }
 
   Future<void> _dismissGhost() async {
+    _invalidateProactive();
     ModelLifecycle.instance.onChatCollapsed();
     if (mounted && _chatState != GhostChatState.collapsed) {
       setState(() => _chatState = GhostChatState.collapsed);
@@ -414,6 +510,7 @@ class _GhostChatOverlayState extends State<GhostChatOverlay> with TickerProvider
   }
 
   void _toggleCollapse() {
+    _invalidateProactive();
     _userInteracted = true;
     widget.ghostController.poke();
     final willExpand = _chatState == GhostChatState.collapsed;
@@ -425,10 +522,14 @@ class _GhostChatOverlayState extends State<GhostChatOverlay> with TickerProvider
       ModelLifecycle.instance.onChatExpanded();
       _controller.forward();
       widget.ghostController.setMood(_inputController.text.isNotEmpty ? GhostMood.listening : GhostMood.idle);
-      if (_messages.isEmpty) {
+      if (GhostSettings.proactive.value && (widget.sentinelSurface || SovereignState.currentTab.value == 4)) {
+        _addSuggestionsForTab(4);
+        unawaited(_maybeShowProactive());
+      } else if (_messages.isEmpty) {
         _startContextualTutorial();
       } else {
         _scrollToBottom();
+        unawaited(_maybeShowProactive());
       }
     } else {
       ModelLifecycle.instance.onChatCollapsed();
@@ -448,6 +549,11 @@ class _GhostChatOverlayState extends State<GhostChatOverlay> with TickerProvider
   void dispose() {
     _sanitizeSessionMessages();
     ModelLifecycle.instance.onChatCollapsed();
+    SovereignState.currentTab.removeListener(_onTabChangedForProactive);
+    GhostSettings.proactive.removeListener(_invalidateProactive);
+    GhostCommandBus.proactiveChanges.removeListener(_onProactiveChanged);
+    WidgetsBinding.instance.removeObserver(this);
+    _invalidateProactive();
     _voice.removeListener(_onVoicePhaseChanged);
     _voiceSub?.cancel();
     _voice.dispose();
@@ -577,7 +683,7 @@ class _GhostChatOverlayState extends State<GhostChatOverlay> with TickerProvider
               itemCount: _messages.length,
               itemBuilder: (context, index) {
                 final msg = _messages[_messages.length - 1 - index];
-                final child = msg.chips != null ? _buildSuggestionChips(msg.chips!, themeColor) : _buildMessageBubble(msg, themeColor);
+                final child = msg.chips != null ? _buildSuggestionChips(msg.chips!, themeColor, followUp: msg.forgeFollowUp) : _buildMessageBubble(msg, themeColor);
                 return _Entrance(key: ValueKey(msg.id), fromLeft: msg.isGhost, child: child);
               },
             ),
@@ -817,7 +923,7 @@ class _GhostChatOverlayState extends State<GhostChatOverlay> with TickerProvider
     );
   }
 
-  Widget _buildSuggestionChips(List<String> chips, Color themeColor) {
+  Widget _buildSuggestionChips(List<String> chips, Color themeColor, {GhostForgeFollowUp? followUp}) {
     return Align(
       alignment: Alignment.centerLeft,
       child: Padding(
@@ -830,7 +936,7 @@ class _GhostChatOverlayState extends State<GhostChatOverlay> with TickerProvider
                     label: Text(chip, style: TextStyle(fontFamily: 'ShareTechMono', fontSize: 11, color: themeColor)),
                     backgroundColor: themeColor.withValues(alpha: 0.12),
                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                    onPressed: () => _handleUserInput(chip),
+                    onPressed: () => followUp == null ? _handleUserInput(chip) : _openForgeFollowUp(followUp),
                     shape: const StadiumBorder(),
                     side: BorderSide(color: themeColor.withValues(alpha: 0.6)),
                   ))
@@ -882,6 +988,7 @@ class _ChatMessage {
   final bool isTyping;
   final List<String>? chips;
   final ValueNotifier<String>? typingTextNotifier;
+  final GhostForgeFollowUp? forgeFollowUp;
 
   _ChatMessage({
     int? id,
@@ -890,6 +997,7 @@ class _ChatMessage {
     this.isTyping = false,
     this.chips,
     this.typingTextNotifier,
+    this.forgeFollowUp,
   }) : id = id ?? ++_counter;
 
   _ChatMessage copyWith({
@@ -903,6 +1011,7 @@ class _ChatMessage {
         isGhost: isGhost,
         isTyping: isTyping ?? this.isTyping,
         chips: chips,
+        forgeFollowUp: forgeFollowUp,
         typingTextNotifier: clearTypingNotifier ? null : typingTextNotifier,
       );
 }
