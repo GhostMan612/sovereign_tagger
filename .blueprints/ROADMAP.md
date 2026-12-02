@@ -1,6 +1,91 @@
 # ROADMAP.md — Sovereign Tagger v2 \"Industrial Grade\"
 > Status legend: [ ] pending · [~] in progress · [x] done (gate passed) · [-] skipped/parked
 
+## Sentinel/GhostBrain #91–#94 stack closeout [x] ALL MERGED (2026-12-02)
+
+- [x] Reverify exact `d495f95` CI 3/3 and accepted source gate: strict analysis, **370 Flutter / 45 Python tests**, 27 focused cases, clean ARM64 build and bounded Moto smoke.
+- [x] Mark #94 ready, squash-merge as `d19c9fa`, delete `ghostbrain-t4-t6`; independently confirm #91 `aed8aaf`, #92 `7132b97`, #93 `e532b18`, #94 `d19c9fa` all MERGED.
+- [x] Fetch-all/prune, checkout main and pull ff-only; verify runtime merge tree exactly equals accepted `d495f95`.
+- [x] Verify zero open PRs and only remote main. With explicit approval, archive/verify both local recovery refs in a private Git bundle and delete only those refs; only local main remains.
+- [x] Preserve four local blueprint files through stash/byte snapshots, review retained changes and prepare the explicitly approved four-path documentation-only closeout.
+- [ ] Optional fresh ARM64 debug build/install from final unified main HEAD, only after operator approval; current installed `d495f95` APK already has the full merged runtime.
+- Threshold calibration on representative libraries, real timed-playback/native-SAVE/STT coverage, and earlier scan-busy/progress/restart findings remain separate work, not missing PR merges.
+
+## PR #94 approved-policy fix gate (`f889f13` -> `d495f95`) [x] HOST/BUILD + MOTO + CI 3/3 / MERGED as `d19c9fa` (2026-12-02)
+
+- [x] Confirm any-off-policy-save follow-ups and Library + Sentinel surfaces; keep proactive OFF by default and no #94 merge.
+- [x] Fix history questions/playback ambiguity, Favorite recommendation collision, queue semantics, deleted/history/calendar/count behavior, bound/expiring/single-use chips and async proactive guards; add production controls and focused regressions.
+- [x] Pass strict analysis, 27 focused / 370 Flutter / 45 Python tests on exact `d495f95`.
+- [x] Recover disk-full build with explicitly approved generated-only cleanup of completed PR91-93 worktrees (20.45 GiB, source/evidence/four APK hashes preserved); same-head clean ARM64 build PASS.
+- [x] Accept synthetic-only Moto a8: native Library/Sentinel offers, read-only history, controlled position counter/save event, actual bound-chip prefill and actual production reset-component cancel/confirm; no timed-playback/native-SAVE/STT overclaim.
+- [x] Verify complete runtime restoration, synthetic cleanup and original protected bytes/playback/install preservation; app stopped with verified APK installed.
+- [x] Obtain explicit normal-push approval; fast-forward two verified fix commits to `ghostbrain-t4-t6`, verify remote/PR `d495f95`, preserve draft/open/main and no merge.
+- [x] Verify all three fresh CI jobs on exact `d495f95` SUCCESS with matching `head_sha`; old `f889f13` jobs are not reused as acceptance.
+- [x] Execute separately approved #94 ready/squash/source-branch deletion/main sync; final merge and source-tree identity recorded in stack closeout above.
+
+## Stack advance: #93 merge / final #94 gate prep [x] (2026-12-01)
+
+- [x] Independently verify `build`, Android ARM64 and Android x64 COMPLETED/SUCCESS at exact `6b6f0ba`; retarget #94 to main FIRST, verify open/draft before #93 ready/squash/delete.
+- [x] Detect independent `89aa285 -> 6bb0aea` pure rebase, verify identical T4-T6 patch and actual old93 cutoff `6b6f0ba`; preserve newer head.
+- [x] Squash-merge #93 at `e532b18`, delete `sentinel-slice-4`; fast-forward primary main and preserve/reapply four note files via explicit-path stash + byte snapshots (line-ending-only differences restored).
+- [x] Rebase isolated `ghostbrain-t4-t6` with `--onto origin/main 6b6f0ba...`; verify one commit/seven T4-T6 files, exact old feature tree/patch, clean whitespace/mojibake and range-diff.
+- [x] Exact old-head force-with-lease push #94 as `f889f13`; verify draft/open/base-main, no #94 merge; record open play-history/follow-up/surface decisions and source-only gate targets.
+- [x] Run #94 full laptop gate and bounded synthetic-only Moto smoke after policy decisions; regressions and accepted exact-head evidence above. No acceptance inferred from #93 or old-head CI.
+
+## PR #93 policy + host/Moto gate (`f6bc2e3` -> `6b6f0ba`) [x] subsequently MERGED as `e532b18` (2026-12-01)
+
+- [x] Sync exact head in isolated worktree; audit default calibration parameters, cold mount work, stale search/apply completions and ghost paging.
+- [x] Implement parameterization/warm-only explicit-cold split, Forge generations/target/field revisions, and refreshed safe paging; commit local `6b6f0ba`.
+- [x] Pass strict analysis, 61 focused / 343 Flutter / 45 Python tests, ARM64 clean-provenance debug build with hook rerun; retain APK/evidence.
+- [x] Accept final synthetic-only native smoke `pr93-moto-6b6f0ba-a7`: cold 14.881 s / warm 2.530 ms, sampled PSS peak 685.3 MiB (+109.1), threshold/cap score samples logged; no accuracy/absolute-memory-peak claim.
+- [x] Pass warm-only mount, actual USE THIS/DISMISS/manual-field preservation, controlled delayed switch/eject, empty/single/multi/changing paging and exact cleanup/protected-data/install/playback preservation.
+- [x] Push fixes/tests normally to `sentinel-slice-4`; verify draft/open, no merge and #94 unchanged. Accepted host/push/perf evidence retained privately.
+- [x] Verify all three fresh CI checks on `6b6f0ba` and execute separately authorized merge as `e532b18`; representative-library threshold calibration remains future work.
+
+## Stack advance: #92 merge / #93 gate prep [x] (2026-12-01)
+
+- [x] Verify exact `554a217` CI 3/3 SUCCESS; retarget #93 to main FIRST and verify open/draft before deleting #92's source branch.
+- [x] Mark #92 ready, squash-merge at `7132b97`, delete `ghost-sentinel`; fast-forward primary local main, preserve/reapply all four local note files cleanly with recovery stash/byte snapshots retained.
+- [x] Rebase only #93 with `--onto origin/main 64b7520...` (actual old parent); resolve one summary-line conflict preserving main safety/lint changes; verify exactly one commit/four slice-4 files and inherited safety tests/screen blob.
+- [x] Push #93 `f6bc2e3` with exact force-with-lease; verify draft/open/base-main. Keep #94 head `89aa285`, draft and base branch unchanged; no #94 action.
+- [x] Record #93 open review decisions (0.35/top-three calibration; automatic mount search vs RETRY after cold-index timing/RAM) and next-gate safety cases. No #93 local host/Moto gate run.
+- [x] Report fresh #93 CI at closeout: build SUCCESS; Android arm64/x64 IN_PROGRESS on `f6bc2e3` (not full acceptance).
+- [x] Complete #93 laptop/Moto gate at `6b6f0ba`, then separately approved squash merge as `e532b18`; see subsequent gate/stack-advance records above.
+
+## PR #92 Ghost/Sentinel fix gate (`7aad717` -> `554a217`) [x] HOST + MOTO PASS / PUSHED (2026-12-01)
+
+- [x] Pin exact #92 head and reviewed nine-file scope in isolated `.claude/worktrees/pr92`; verify remote draft/green CI and preserve primary checkout/notes. #91 is already merged upstream at `aed8aaf`.
+- [x] Execute existing suites: Flutter 234/234 and Python 45/45 pass.
+- [x] Clear strict analyzer informational lint at `ghost_brain.dart:1546`.
+- [x] Execute synthetic operator gate: 5 pass / 6 fail. Reproduce missing Q1 >1-item confirmation for text/voice/chip, two unauthorized scan dispatches from question/negation, and an informational uncompletable-status dispatch. Q3 host prefill-only dispatch passes; no device proof claimed.
+- [x] Implement explicit operator-authorized confirmation/intent/Q2 chip/stale-numbered-choice fixes and eight real `onOpenInForge` regressions; local commit `554a217`. Strict analyze clean; 48 focused / 282 Flutter / 45 Python tests pass.
+- [x] Build clean-provenance ARM64 debug APK `554a217` (one native-hook rerun); retain artifact and private `local_ref/pr92-fix-gate/` evidence.
+- [x] Install/run safe Q1/Q2/Q3 Moto acceptance on fixed head: USB Moto exact APK/provenance verified; text/voice/chip confirmation and cancel, ask-only Library/summary, twelve guards, fallback/live Forge callback prefill + disposal pass. Accepted `local_ref/pr92-moto-554a217-a14/`.
+- [x] Remove synthetic files/XML/UI, restore real singleton/hooks, verify unchanged protected data/idle playback queue/index/install time; record widget bookkeeping separately. Microphone/STT and current-private-song paraphrase remain outside device proof; latter has host coverage.
+- [x] After smoke/cleanup acceptance, push verified fix/test commit normally to `ghost-sentinel`; remote SHA `554a217` verified. No private QA material/APK published.
+- [x] Check fresh remote CI for `554a217`: all three jobs completed SUCCESS before explicit operator-authorized merge.
+- [ ] Separately resolve source-only busy-hook, scan-notification and restart-reporting follow-ups; these were not silently bundled into the requested policy fix.
+- [x] Execute operator-approved #92 squash merge / main FF / #93 retarget-then-rebase sequence; latest state/evidence is recorded in stack-advance section above.
+
+## PR #91 fix-commit re-gate (`285d1ab`) [x] (2026-12-01)
+
+- [x] Verify exact fix head, open/draft state, mergeability and three successful CI checks; review `Wrap`, CSV neutralization, committed regressions and corrected ordering claim.
+- [x] Preserve primary checkout/notes and reuse the clean review worktree without discarding edits; pass strict analysis, targeted CSV 6/6, full Flutter 234/234 and Python 45/45.
+- [x] Build and retain a clean-provenance ARM64 debug APK at `artifacts/sovereign-tagger-pr91-285d1ab-arm64-debug.apk` (`9f6dd036...860a437`; full digest in SESSION_HANDOFF).
+- [x] Re-smoke on Moto: native CSV `=1+1` becomes literal `'=1+1` while JSON stays raw; RESUME visible with RUN SCAN at 109.28 x 48 dp and one text line, with RESUME wrapping below.
+- [x] Verify all six synthetic Downloads/provider rows and temporary UI/debug session removed, unchanged real hit-list/first-install timestamp and matching installed APK hash; retain accepted evidence in `local_ref/pr91-gate-285d1ab/`.
+- Re-gate completed before the operator merged #91 as `aed8aaf`; subsequent #92–#94 gates/merges are recorded above.
+
+## Historical draft stack #91 -> #92 -> #93 -> #94: verification [x] subsequently ALL MERGED
+
+- [x] Verify #91 head `cffcb32`, base `a047f9b`, two changed files and three successful CI checks; preserve primary checkout and use `.claude/worktrees/pr91`.
+- [x] Run strict analysis, 228/228 Flutter tests, 45/45 Python tests and clean-provenance ARM64 debug build; preserve `artifacts/sovereign-tagger-pr91-cffcb32-arm64-debug.apk` (`05e6b9d0...fc27491`; full digest in SESSION_HANDOFF).
+- [x] Install in place on wireless Moto G; verify matching APK/source identity, actual ALL / SELECTED / FILTERED exports (3 / 2 / 1 synthetic records), full JSON/CSV data, header/escaping/issues and scope labels.
+- [x] Remove synthetic Downloads/provider rows and debug route; verify real Sentinel store fingerprint and first-install timestamp unchanged. #91 remains installed; native evidence is private in `local_ref/pr91-gate-cffcb32/`.
+- [x] Run reviewer-only regressions: 9 pass / 3 fail. Confirm physical resumable-action-row collapse; detect CSV formula-leading cells and ALL-vs-store ordering discrepancy.
+- [x] Source fixes, committed CSV regression tests and ordering-claim clarification landed at `2351e0d` / `285d1ab`; remaining new-head device acceptance is tracked above.
+- [x] Review/verify #92–#94 after the first slice, fix discovered issues and merge each only after its separate approval; final accepted source baseline 370 Flutter / 45 Python.
+
 ## Analyzer dependency-state repair [x] (2026-12-01)
 
 - [x] Restore missing `.dart_tool/package_config.json` with `flutter pub get --enforce-lockfile`; no source, dependency-version or lockfile changes.
