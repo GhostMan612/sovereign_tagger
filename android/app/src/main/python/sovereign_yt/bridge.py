@@ -426,7 +426,7 @@ def download(url, options_json, job_id, out_dir, progress_callback):
                 "progress_hooks": [create_hook(label)],
                 "noplaylist": not allow_playlist,
             })
-            o["extractor_args"] = {"youtube": {"player_skip": ["webpage", "configs"]}}
+            o["extractor_args"] = {"youtube": {"player_skip": ["configs"]}}
             if options.get("playlistItems"):
                 o["playlist_items"] = str(options["playlistItems"])
             if options.get("playlistReverse"):

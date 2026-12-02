@@ -21,6 +21,7 @@ import '../core/sentinel_policy.dart';
 import '../core/storage_client.dart';
 import '../core/tag_io.dart';
 import '../core/title_cleaner.dart';
+import '../core/youtube_error_hint.dart';
 import '../screens/main_shell.dart';
 import '../core/ghost_commands.dart';
 
@@ -412,8 +413,10 @@ class _TabGrabberState extends State<TabGrabber> {
         setState(() => _jobs.remove(jobId));
         _setStatus("Download Canceled.");
       } else if (result['status'] == 'error') {
+        final raw = result['message']?.toString() ?? 'Unknown yt-dlp error';
+        debugPrint("GRABBER DOWNLOAD ERROR: $raw");
         setState(() {
-          job.error = result['message']?.toString() ?? 'Unknown yt-dlp error';
+          job.error = formatGrabberError(raw, cookiesInstalled: _cookiesInstalled);
           job.stage = "FAILED";
         });
       }
@@ -1042,9 +1045,11 @@ class _TabGrabberState extends State<TabGrabber> {
       final data = jsonDecode(result.toString());
       if (!mounted) return;
       if (data['status'] == 'error') {
+        final raw = data['message']?.toString() ?? 'Unknown yt-dlp error';
+        debugPrint("GRABBER FETCH ERROR: $raw");
         setState(() {
           _isBusy = false;
-          _statusMessage = "ERR: ${data['message']}";
+          _statusMessage = formatGrabberError(raw, cookiesInstalled: _cookiesInstalled);
         });
         return;
       }
@@ -1508,7 +1513,7 @@ class _TabGrabberState extends State<TabGrabber> {
           ),
           if (!failed) LinearProgressIndicator(value: job.progress > 0 && job.progress <= 1 ? job.progress : null, minHeight: 3, backgroundColor: Colors.white12, valueColor: AlwaysStoppedAnimation<Color>(themeColor)),
           const SizedBox(height: 4),
-          Text(failed ? "ERR: ${job.error}" : job.stage, style: TextStyle(fontFamily: 'VT323', fontSize: 14, color: failed ? Colors.redAccent : Colors.white60)),
+          Text(failed ? formatGrabberJobDisplay(job.error ?? 'Unknown error') : job.stage, style: TextStyle(fontFamily: 'VT323', fontSize: 14, color: failed ? Colors.redAccent : Colors.white60)),
         ],
       ),
     );

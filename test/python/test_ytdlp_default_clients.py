@@ -215,18 +215,21 @@ class DownloadOptsTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
 
-    def _download(self, format_id):
+    def _download(self, format_id, extra=None):
         FakeYoutubeDL.captured_opts = []
         out_path = str(Path(self.tmp.name) / "out.m4a")
         FakeYoutubeDL.canned_info = {
             "title": "Rick Astley",
             "requested_downloads": [{"filepath": out_path}],
         }
+        options = {"formatId": format_id}
+        if extra:
+            options.update(extra)
         callback = FakeProgressCallback()
         with patch.object(_YTDLP_STUB, "YoutubeDL", FakeYoutubeDL, create=True):
             result = json.loads(self.bridge.download(
                 "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
-                json.dumps({"formatId": format_id}),
+                json.dumps(options),
                 "job1",
                 self.tmp.name,
                 callback,
@@ -239,7 +242,7 @@ class DownloadOptsTests(unittest.TestCase):
         self.assertEqual(len(FakeYoutubeDL.captured_opts), 1)
         youtube_args = FakeYoutubeDL.captured_opts[0].get("extractor_args", {}).get("youtube", {})
         self.assertNotIn("player_client", youtube_args)
-        self.assertEqual(youtube_args.get("player_skip"), ["webpage", "configs"])
+        self.assertEqual(youtube_args.get("player_skip"), ["configs"])
 
     def test_split_download_opts_preserve_player_skip_no_player_client(self):
         result, _ = self._download("137+140")
@@ -248,7 +251,17 @@ class DownloadOptsTests(unittest.TestCase):
         for opts in FakeYoutubeDL.captured_opts:
             youtube_args = opts.get("extractor_args", {}).get("youtube", {})
             self.assertNotIn("player_client", youtube_args)
-            self.assertEqual(youtube_args.get("player_skip"), ["webpage", "configs"])
+            self.assertEqual(youtube_args.get("player_skip"), ["configs"])
+
+    def test_download_opts_keep_cookiefile_with_configs_only_skip(self):
+        result, _ = self._download("bestaudio", {"cookiefile": "/private/cookies.txt"})
+        self.assertEqual(result["status"], "success")
+        self.assertEqual(len(FakeYoutubeDL.captured_opts), 1)
+        opts = FakeYoutubeDL.captured_opts[0]
+        self.assertEqual(opts.get("cookiefile"), "/private/cookies.txt")
+        youtube_args = opts.get("extractor_args", {}).get("youtube", {})
+        self.assertNotIn("player_client", youtube_args)
+        self.assertEqual(youtube_args.get("player_skip"), ["configs"])
 
 
 class DoctorRegistryTests(unittest.TestCase):
