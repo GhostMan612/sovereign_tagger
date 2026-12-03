@@ -68,9 +68,16 @@ def _base_opts(cookiefile=None):
     return opts
 
 
-_FFMPEGKIT = {"lib": None, "version": "", "error": "", "patched": False}
+_FFMPEGKIT = {"lib": None, "version": "", "error": "", "patched": False, "argvApi": None}
 
 _FFMPEGKIT_LIB_NAMES = ("libffmpegkit.so", "ffmpegkit.so")
+
+
+def _ffmpegkit_args(argv, *, is_ffprobe=False):
+    args = [str(part) for part in argv[1:]]
+    if is_ffprobe and "-print_format" in args and "json" in args:
+        args = ["-v", "quiet"] + args
+    return args
 
 
 def _load_ffmpegkit_library():
@@ -110,6 +117,25 @@ def _load_ffmpegkit_library():
     except AttributeError as exc:
         _FFMPEGKIT["error"] = "symbol missing: %s" % exc
         return None
+    try:
+        _FFMPEGKIT["argvApi"] = {
+            "ffmpeg": (
+                lib.ffmpeg_kit_create_session_from_argv,
+                lib.ffmpeg_kit_session_execute,
+            ),
+            "ffprobe": (
+                lib.ffprobe_kit_create_session_from_argv,
+                lib.ffprobe_kit_session_execute,
+            ),
+        }
+        for create, _ in _FFMPEGKIT["argvApi"].values():
+            create.argtypes = [ctypes.c_int, ctypes.POINTER(ctypes.c_char_p)]
+            create.restype = ctypes.c_void_p
+        for _, execute in _FFMPEGKIT["argvApi"].values():
+            execute.argtypes = [ctypes.c_void_p]
+            execute.restype = None
+    except AttributeError:
+        _FFMPEGKIT["argvApi"] = None
     _FFMPEGKIT["lib"] = lib
     try:
         version_ptr = lib.ffmpeg_kit_config_get_ffmpeg_version()
@@ -131,15 +157,22 @@ def _ffmpegkit_exec(argv):
             "FFmpegKit native library unavailable: %s" % _FFMPEGKIT["error"]
         )
     prog = os.path.basename(str(argv[0]))
-    args = [str(a) for a in argv[1:]]
-    if prog == "ffprobe" and "-print_format" in args and "json" in args:
-        args = ["-v", "quiet"] + args
-    encoded = _ffmpegkit_command(argv).encode("utf-8")
-    handle = (
-        lib.ffprobe_kit_execute(encoded)
-        if prog == "ffprobe"
-        else lib.ffmpeg_kit_execute(encoded)
-    )
+    args = _ffmpegkit_args(argv, is_ffprobe=prog == "ffprobe")
+    api = (_FFMPEGKIT.get("argvApi") or {}).get(prog)
+    if api:
+        encoded_args = [arg.encode("utf-8") for arg in args]
+        native_argv = (ctypes.c_char_p * len(encoded_args))(*encoded_args)
+        create, execute = api
+        handle = create(len(encoded_args), native_argv)
+        if handle:
+            execute(handle)
+    else:
+        encoded = _ffmpegkit_command(args).encode("utf-8")
+        handle = (
+            lib.ffprobe_kit_execute(encoded)
+            if prog == "ffprobe"
+            else lib.ffmpeg_kit_execute(encoded)
+        )
     if not handle:
         raise OSError("FFmpegKit returned no session handle")
     try:
