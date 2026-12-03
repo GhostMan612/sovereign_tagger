@@ -114,6 +114,11 @@ def _load_ffmpegkit_library():
         lib.ffmpeg_kit_session_get_logs_as_string.restype = ctypes.c_char_p
         lib.ffmpeg_kit_config_get_ffmpeg_version.argtypes = []
         lib.ffmpeg_kit_config_get_ffmpeg_version.restype = ctypes.c_char_p
+        for name in ("ffmpeg_kit_close_session", "ffprobe_kit_close_session"):
+            closer = getattr(lib, name, None)
+            if closer is not None:
+                closer.argtypes = [ctypes.c_void_p]
+                closer.restype = None
     except AttributeError as exc:
         _FFMPEGKIT["error"] = "symbol missing: %s" % exc
         return None
@@ -159,33 +164,33 @@ def _ffmpegkit_exec(argv):
     prog = os.path.basename(str(argv[0]))
     args = _ffmpegkit_args(argv, is_ffprobe=prog == "ffprobe")
     api = (_FFMPEGKIT.get("argvApi") or {}).get(prog)
-    if api:
-        encoded_args = [arg.encode("utf-8") for arg in args]
-        native_argv = (ctypes.c_char_p * len(encoded_args))(*encoded_args)
-        create, execute = api
-        handle = create(len(encoded_args), native_argv)
-        if handle:
-            execute(handle)
-    else:
-        encoded = _ffmpegkit_command(args).encode("utf-8")
-        handle = (
-            lib.ffprobe_kit_execute(encoded)
-            if prog == "ffprobe"
-            else lib.ffmpeg_kit_execute(encoded)
-        )
-    if not handle:
-        raise OSError("FFmpegKit returned no session handle")
+    handle = None
     try:
+        if api:
+            encoded_args = [arg.encode("utf-8") for arg in args]
+            native_argv = (ctypes.c_char_p * len(encoded_args))(*encoded_args)
+            create, execute = api
+            handle = create(len(encoded_args), native_argv)
+            if handle:
+                execute(handle)
+        else:
+            encoded = _ffmpegkit_command(args).encode("utf-8")
+            handle = (
+                lib.ffprobe_kit_execute(encoded)
+                if prog == "ffprobe"
+                else lib.ffmpeg_kit_execute(encoded)
+            )
+        if not handle:
+            raise OSError("FFmpegKit returned no session handle")
         rc = int(lib.ffmpeg_kit_session_get_return_code(handle))
         output_ptr = lib.ffmpeg_kit_session_get_output(handle)
         output = output_ptr.decode("utf-8", "replace") if output_ptr else ""
         return output, (0 if rc == 0 else 1)
     finally:
         try:
-            closer = getattr(lib, "ffmpeg_kit_close_session", None)
-            if closer is not None:
-                closer.argtypes = [ctypes.c_void_p]
-                closer.restype = None
+            name = "ffprobe_kit_close_session" if prog == "ffprobe" else "ffmpeg_kit_close_session"
+            closer = getattr(lib, name, None)
+            if handle and closer is not None:
                 closer(handle)
         except Exception:
             pass

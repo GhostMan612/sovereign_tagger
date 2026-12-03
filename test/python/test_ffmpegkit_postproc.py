@@ -44,9 +44,9 @@ FIXUP_ARGV = [
 ]
 EMOJI_ARGV = [
     "ffmpeg", "-y", "-loglevel", "repeat+info",
-    "-i", "file:/storage/emulated/0/files/bro went straight to sleep 😂 #bendadon.m4a",
+    "-i", "file:/storage/emulated/0/files/SAMPLE ANCESTOR A 😂 #fixture.m4a",
     "-c", "copy", "-f", "mp4",
-    "file:/storage/emulated/0/files/bro went straight to sleep 😂 #bendadon.temp.m4a",
+    "file:/storage/emulated/0/files/SAMPLE ANCESTOR A 😂 #fixture.temp.m4a",
 ]
 
 
@@ -85,7 +85,7 @@ class FfmpegKitArgsTests(unittest.TestCase):
 
     def test_unicode_emoji_path_is_preserved_verbatim(self):
         args = self.bridge._ffmpegkit_args(EMOJI_ARGV)
-        target = "file:/storage/emulated/0/files/bro went straight to sleep 😂 #bendadon.m4a"
+        target = "file:/storage/emulated/0/files/SAMPLE ANCESTOR A 😂 #fixture.m4a"
         self.assertIn(target, args)
         self.assertIn(target.replace(".m4a", ".temp.m4a"), args)
         self.assertFalse(any("'" in arg for arg in args))
@@ -139,6 +139,161 @@ class FfmpegKitArgsTests(unittest.TestCase):
             self.bridge._FFMPEGKIT.update(original)
         self.assertTrue(captured["command"].startswith(b"-y "))
         self.assertNotIn(b"ffmpeg ", captured["command"][:20])
+
+
+class NativeFunction:
+    def __init__(self, function):
+        self.function = function
+
+    def __call__(self, *args):
+        return self.function(*args)
+
+
+class RecordingLib:
+    def __init__(self, returncode=0, output=b"ffmpeg version 9.0"):
+        self.calls = []
+        self.returncode = returncode
+        self.output = output
+        self.fail_execute = False
+        self.fail_read = False
+        self.null_handle = False
+        self.ffmpeg_kit_execute = NativeFunction(lambda command: self.string("ffmpeg", command))
+        self.ffprobe_kit_execute = NativeFunction(lambda command: self.string("ffprobe", command))
+        for name in ("ffmpeg", "ffprobe"):
+            setattr(self, name + "_kit_create_session_from_argv",
+                    NativeFunction(lambda argc, argv, name=name: self.create(name, argc, argv)))
+            setattr(self, name + "_kit_session_execute",
+                    NativeFunction(lambda handle, name=name: self.execute(name, handle)))
+            setattr(self, name + "_kit_close_session",
+                    NativeFunction(lambda handle, name=name: self.calls.append(("close", name, handle))))
+        self.ffmpeg_kit_session_get_return_code = NativeFunction(lambda handle: self.returncode)
+        self.ffmpeg_kit_session_get_output = NativeFunction(self.read)
+        self.ffmpeg_kit_session_get_logs_as_string = NativeFunction(lambda handle: b"")
+        self.ffmpeg_kit_config_get_ffmpeg_version = NativeFunction(lambda: b"9.0")
+
+    def create(self, name, argc, argv):
+        self.calls.append(("create", name, [argv[i].decode("utf-8") for i in range(argc)]))
+        return None if self.null_handle else 101
+
+    def execute(self, name, handle):
+        self.calls.append(("execute", name, handle))
+        if self.fail_execute:
+            raise RuntimeError("synthetic execute failure")
+
+    def string(self, name, command):
+        self.calls.append(("string", name, command))
+        return None if self.null_handle else 101
+
+    def read(self, handle):
+        if self.fail_read:
+            raise RuntimeError("synthetic read failure")
+        return self.output
+
+
+class NativePostprocessorTests(unittest.TestCase):
+    def setUp(self):
+        self.bridge = _load_bridge()
+        self.lib = RecordingLib()
+        with patch.object(self.bridge.ctypes, "CDLL", return_value=self.lib):
+            self.assertIs(self.bridge._load_ffmpegkit_library(), self.lib)
+
+    def created_args(self):
+        return [call[2] for call in self.lib.calls if call[0] == "create"][-1]
+
+    def test_loader_binds_both_native_argv_apis_and_closers(self):
+        for name in ("ffmpeg", "ffprobe"):
+            create, execute = self.bridge._FFMPEGKIT["argvApi"][name]
+            self.assertEqual(create.argtypes, [ctypes.c_int, ctypes.POINTER(ctypes.c_char_p)])
+            self.assertIs(create.restype, ctypes.c_void_p)
+            self.assertEqual(execute.argtypes, [ctypes.c_void_p])
+            self.assertIsNone(execute.restype)
+            self.assertEqual(getattr(self.lib, name + "_kit_close_session").argtypes, [ctypes.c_void_p])
+
+    def test_fixup_m4a_command_reaches_native_argv_without_program(self):
+        self.bridge._ffmpegkit_exec(FIXUP_ARGV)
+        self.assertEqual(self.created_args(), FIXUP_ARGV[1:])
+        self.assertEqual([call[:2] for call in self.lib.calls],
+                         [("create", "ffmpeg"), ("execute", "ffmpeg"), ("close", "ffmpeg")])
+
+    def test_audio_extraction_preserves_ipod_muxer_and_bitstream_filter(self):
+        argv = [
+            "/native/ffmpeg", "-y", "-i", "file:/data/SAMPLE ANCESTOR A.aac",
+            "-vn", "-acodec", "copy", "-bsf:a", "aac_adtstoasc", "-f", "ipod",
+            "-movflags", "+faststart", "file:/data/SAMPLE ANCESTOR A.m4a",
+        ]
+        self.bridge._ffmpegkit_exec(argv)
+        self.assertEqual(self.created_args(), argv[1:])
+
+    def test_merger_preserves_both_inputs_stream_maps_and_temp_output(self):
+        argv = [
+            "ffmpeg", "-y", "-i", "file:/data/SAMPLE VIDEO.mp4",
+            "-i", "file:/data/SAMPLE AUDIO.m4a", "-c", "copy",
+            "-map", "0:v:0", "-map", "1:a:0", "-movflags", "+faststart",
+            "file:/data/SAMPLE MERGED.temp.mp4",
+        ]
+        self.bridge._ffmpegkit_exec(argv)
+        self.assertEqual(self.created_args(), argv[1:])
+
+    def test_quotes_backslashes_and_emoji_are_passed_as_single_utf8_arguments(self):
+        source = 'file:/data/SAMPLE ANCESTOR A "quoted" \'apostrophe\' \\ literal 😂.m4a'
+        argv = ["ffmpeg", "-i", source, "-c", "copy", source.replace(".m4a", ".temp.m4a")]
+        self.bridge._ffmpegkit_exec(argv)
+        self.assertEqual(self.created_args(), argv[1:])
+
+    def test_ffprobe_json_uses_probe_create_execute_and_close(self):
+        self.lib.output = b'{"streams": []}'
+        argv = ["ffprobe", "-show_streams", "-print_format", "json", "file:/data/SAMPLE.m4a"]
+        output, code = self.bridge._ffmpegkit_exec(argv)
+        self.assertEqual(self.created_args(), ["-v", "quiet", *argv[1:]])
+        self.assertEqual(output, '{"streams": []}')
+        self.assertEqual(code, 0)
+        self.assertEqual([call[:2] for call in self.lib.calls],
+                         [("create", "ffprobe"), ("execute", "ffprobe"), ("close", "ffprobe")])
+
+    def test_ffprobe_version_keeps_banner_and_does_not_inject_quiet(self):
+        self.lib.output = b"ffprobe version 9.0"
+        output, code = self.bridge._ffmpegkit_exec(["ffprobe", "-version"])
+        self.assertEqual(self.created_args(), ["-version"])
+        self.assertIn("ffprobe version", output)
+        self.assertEqual(code, 0)
+
+    def test_nonzero_return_code_preserves_error_output(self):
+        self.lib.returncode = -22
+        self.lib.output = b"Error opening output files: Invalid argument"
+        output, code = self.bridge._ffmpegkit_exec(FIXUP_ARGV)
+        self.assertEqual(code, 1)
+        self.assertEqual(output, self.lib.output.decode("utf-8"))
+        self.assertEqual(self.lib.calls[-1], ("close", "ffmpeg", 101))
+
+    def test_null_create_is_not_executed_closed_or_retried_as_string(self):
+        self.lib.null_handle = True
+        with self.assertRaisesRegex(OSError, "no session handle"):
+            self.bridge._ffmpegkit_exec(FIXUP_ARGV)
+        self.assertEqual(len(self.lib.calls), 1)
+        self.assertEqual(self.lib.calls[0][:2], ("create", "ffmpeg"))
+
+    def test_execute_failure_closes_created_session(self):
+        self.lib.fail_execute = True
+        with self.assertRaisesRegex(RuntimeError, "synthetic execute"):
+            self.bridge._ffmpegkit_exec(FIXUP_ARGV)
+        self.assertEqual(self.lib.calls[-1], ("close", "ffmpeg", 101))
+
+    def test_output_read_failure_closes_correct_probe_session(self):
+        self.lib.fail_read = True
+        with self.assertRaisesRegex(RuntimeError, "synthetic read"):
+            self.bridge._ffmpegkit_exec(["ffprobe", "-version"])
+        self.assertEqual(self.lib.calls[-1], ("close", "ffprobe", 101))
+
+    def test_missing_argv_symbols_uses_compatible_options_only_fallback(self):
+        bridge = _load_bridge()
+        del self.lib.ffprobe_kit_create_session_from_argv
+        with patch.object(bridge.ctypes, "CDLL", return_value=self.lib):
+            bridge._load_ffmpegkit_library()
+        self.assertIsNone(bridge._FFMPEGKIT["argvApi"])
+        bridge._ffmpegkit_exec(FIXUP_ARGV)
+        self.assertEqual(self.lib.calls[0], ("string", "ffmpeg",
+                         bridge._ffmpegkit_command(FIXUP_ARGV[1:]).encode("utf-8")))
+        self.assertEqual(self.lib.calls[-1], ("close", "ffmpeg", 101))
 
 
 if __name__ == "__main__":
