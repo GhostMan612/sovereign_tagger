@@ -33,7 +33,23 @@ class PlaylistStore {
   static final ValueNotifier<Set<String>> favorites = ValueNotifier<Set<String>>({});
   static final ValueNotifier<List<String>> recent = ValueNotifier<List<String>>([]);
   static bool _loaded = false;
+  static bool _loadFailed = false;
+  static String? _loadError;
+  static bool get loadFailed => _loadFailed;
+  static String? get loadError => _loadError;
   static Timer? _saveDebounce;
+
+  @visibleForTesting
+  static void resetForTest() {
+    _saveDebounce?.cancel();
+    _saveDebounce = null;
+    _loaded = false;
+    _loadFailed = false;
+    _loadError = null;
+    playlists.value = <Playlist>[];
+    favorites.value = <String>{};
+    recent.value = <String>[];
+  }
 
   static Future<File> _file() async {
     final dir = await getApplicationDocumentsDirectory();
@@ -42,22 +58,45 @@ class PlaylistStore {
 
   static Future<void> load() async {
     if (_loaded) return;
-    _loaded = true;
     try {
       final f = await _file();
-      if (!f.existsSync()) return;
-      final data = jsonDecode(await f.readAsString()) as Map<String, dynamic>;
-      playlists.value = ((data['playlists'] as List?) ?? const []).whereType<Map>().map((m) => Playlist.fromJson(m.cast<String, dynamic>())).toList();
-      favorites.value = ((data['favorites'] as List?) ?? const []).map((e) => e.toString()).toSet();
-      recent.value = ((data['recent'] as List?) ?? const []).map((e) => e.toString()).toList();
+      if (!f.existsSync()) {
+        _loaded = true;
+        _loadFailed = false;
+        _loadError = null;
+        return;
+      }
+      final rawBytes = await f.readAsBytes();
+      final data = jsonDecode(utf8.decode(rawBytes)) as Map<String, dynamic>;
+      final parsedPlaylists = ((data['playlists'] as List?) ?? const []).whereType<Map>().map((m) => Playlist.fromJson(m.cast<String, dynamic>())).toList();
+      final parsedFavorites = ((data['favorites'] as List?) ?? const []).map((e) => e.toString()).toSet();
+      final parsedRecent = ((data['recent'] as List?) ?? const []).map((e) => e.toString()).toList();
+      playlists.value = parsedPlaylists;
+      favorites.value = parsedFavorites;
+      recent.value = parsedRecent;
+      _loaded = true;
+      _loadFailed = false;
+      _loadError = null;
     } catch (e) {
-      debugPrint('PLAYLISTS: load failed, starting empty: $e');
+      _loadFailed = true;
+      _loadError = e.toString();
+      try {
+        final f = await _file();
+        if (await f.exists()) {
+          await File('${f.path}.corrupt').writeAsBytes(await f.readAsBytes(), flush: true);
+        }
+      } catch (quarantineError) {
+        debugPrint('PLAYLISTS: quarantine failed: $quarantineError');
+      }
+      debugPrint('PLAYLISTS: load failed, raw file kept untouched: $e');
     }
   }
 
   static void _scheduleSave() {
+    if (_loadFailed) return;
     _saveDebounce?.cancel();
     _saveDebounce = Timer(const Duration(milliseconds: 600), () async {
+      if (_loadFailed) return;
       try {
         final f = await _file();
         final payload = jsonEncode({

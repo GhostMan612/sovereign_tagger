@@ -360,6 +360,7 @@ class SentinelStore extends ChangeNotifier {
   SentinelScanProgress? _scanProgress;
   Future<void>? _loadFuture;
   Future<void> _pendingSave = Future<void>.value();
+  bool _loadedOk = false;
   List<SentinelHit> get allHits => List.unmodifiable(_hits);
   SentinelScanProgress? get scanProgress => _scanProgress;
 
@@ -376,10 +377,31 @@ class SentinelStore extends ChangeNotifier {
 
   Future<void> ensureLoaded() => _loadFuture ??= _load();
 
+  void _requireLoaded() {
+    if (!_loadedOk) {
+      throw StateError('SentinelStore: refusing to write before a successful load');
+    }
+  }
+
+  @visibleForTesting
+  void resetForTest() {
+    _loadFuture = null;
+    _loadedOk = false;
+    _hits.clear();
+    _lastScanId = null;
+    _generatedAt = null;
+    _lastScanLibraryRevision = -1;
+    _scanProgress = null;
+    _pendingSave = Future<void>.value();
+  }
+
   Future<void> _load() async {
     try {
       final file = await _resolveStoreFile();
-      if (!await file.exists()) return;
+      if (!await file.exists()) {
+        _loadedOk = true;
+        return;
+      }
       final decoded = jsonDecode(await file.readAsString());
       if (decoded is! Map<String, dynamic>) {
         throw const FormatException('Sentinel store is not an object');
@@ -405,15 +427,18 @@ class SentinelStore extends ChangeNotifier {
       if (rawProgress is Map) {
         _scanProgress = SentinelScanProgress.fromJson(rawProgress.cast<String, dynamic>());
       }
+      _loadedOk = true;
       notifyListeners();
     } catch (error, stackTrace) {
       _loadFuture = null;
+      _loadedOk = false;
       debugPrint('SENTINEL: Failed to load $fileName: $error');
       Error.throwWithStackTrace(error, stackTrace);
     }
   }
 
   Future<void> saveAtomically() {
+    _requireLoaded();
     final next = _pendingSave.then((_) => _writeSnapshot());
     _pendingSave = next.then<void>(
       (_) {},
@@ -593,6 +618,7 @@ class SentinelStore extends ChangeNotifier {
   }
 
   Future<void> setScanMetadata(String scanId, String generatedAt) async {
+    _requireLoaded();
     _lastScanId = scanId;
     _generatedAt = generatedAt;
     _lastScanLibraryRevision = StorageClient.libraryRevision.value;
@@ -601,6 +627,7 @@ class SentinelStore extends ChangeNotifier {
   }
 
   Future<void> saveScanProgress(SentinelScanProgress value) async {
+    _requireLoaded();
     _scanProgress = value;
     await saveAtomically();
   }
@@ -608,6 +635,7 @@ class SentinelStore extends ChangeNotifier {
   void notifyScanStateChanged() => notifyListeners();
 
   Future<void> clearScanProgress() async {
+    _requireLoaded();
     if (_scanProgress == null) return;
     _scanProgress = null;
     await saveAtomically();
