@@ -19,8 +19,10 @@ USER_AGENT = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Ge
 
 def _best_thumbnail(info):
     thumbs = info.get("thumbnails") or []
+    if not isinstance(thumbs, list):
+        thumbs = []
     ranked = sorted(
-        [t for t in thumbs if t.get("url")],
+        [t for t in thumbs if isinstance(t, dict) and t.get("url")],
         key=lambda t: (t.get("preference") or 0, (t.get("width") or 0) * (t.get("height") or 0)),
         reverse=True,
     )
@@ -35,6 +37,13 @@ def _info_block(info):
     artists = info.get("artists") or []
     artist = info.get("artist") or (", ".join(artists) if artists else "") or info.get("creator") or ""
     upload = info.get("upload_date") or ""
+    genres = info.get("genres")
+    if isinstance(genres, str):
+        genre = genres
+    elif isinstance(genres, (list, tuple)) and genres:
+        genre = genres[0]
+    else:
+        genre = info.get("genre") or ""
     return {
         "id": info.get("id", ""),
         "title": info.get("title", ""),
@@ -44,7 +53,7 @@ def _info_block(info):
         "album_artist": info.get("album_artist") or "",
         "track_number": str(info.get("track_number") or ""),
         "release_year": str(info.get("release_year") or (upload[:4] if upload else "")),
-        "genre": (info.get("genres") or [info.get("genre") or ""])[0] if (info.get("genres") or info.get("genre")) else "",
+        "genre": genre,
         "uploader": info.get("uploader") or "",
         "channel": info.get("channel") or info.get("uploader") or "",
         "duration": info.get("duration") or 0,
@@ -155,7 +164,7 @@ def _ffmpegkit_command(argv):
     return " ".join(shlex.quote(str(a)) for a in argv)
 
 
-def _ffmpegkit_exec(argv):
+def _ffmpegkit_exec_full(argv):
     lib = _load_ffmpegkit_library()
     if lib is None:
         raise OSError(
@@ -185,7 +194,7 @@ def _ffmpegkit_exec(argv):
         rc = int(lib.ffmpeg_kit_session_get_return_code(handle))
         output_ptr = lib.ffmpeg_kit_session_get_output(handle)
         output = output_ptr.decode("utf-8", "replace") if output_ptr else ""
-        return output, (0 if rc == 0 else 1)
+        return output, (0 if rc == 0 else 1), rc
     finally:
         try:
             name = "ffprobe_kit_close_session" if prog == "ffprobe" else "ffmpeg_kit_close_session"
@@ -194,6 +203,11 @@ def _ffmpegkit_exec(argv):
                 closer(handle)
         except Exception:
             pass
+
+
+def _ffmpegkit_exec(argv):
+    output, status, _rc = _ffmpegkit_exec_full(argv)
+    return output, status
 
 
 def _install_ffmpegkit_backend():
@@ -223,7 +237,7 @@ def _install_ffmpegkit_backend():
                     or kwargs.get("errors")
                     or kwargs.get("universal_newlines")
                 )
-                out, rc = _ffmpegkit_exec([str(c) for c in cmd])
+                out, _status, rc = _ffmpegkit_exec_full([str(c) for c in cmd])
                 if text_mode:
                     return out, out, rc
                 encoded = out.encode("utf-8", "replace")
@@ -331,15 +345,22 @@ def search_media(query, source, limit=15, cookiefile=None):
             info = ydl.extract_info(target, download=False)
             results = []
             for e in (info.get("entries") or [])[:limit]:
-                if not e:
+                if not isinstance(e, dict):
                     continue
                 url = e.get("url") or e.get("webpage_url") or ""
                 if url and not url.startswith("http") and e.get("id") and source != "soundcloud":
                     url = f"https://www.youtube.com/watch?v={e['id']}"
+                try:
+                    duration = int(e.get("duration") or 0)
+                except (TypeError, ValueError):
+                    try:
+                        duration = int(float(e.get("duration")))
+                    except (TypeError, ValueError):
+                        continue
                 results.append({
                     "title": e.get("title") or "Unknown",
                     "uploader": e.get("uploader") or e.get("channel") or ", ".join(e.get("artists") or []) or "Unknown",
-                    "duration": int(e.get("duration") or 0),
+                    "duration": duration,
                     "url": url,
                     "thumbnail": _best_thumbnail(e),
                 })
@@ -366,8 +387,13 @@ def get_available_formats(url, cookiefile=None):
                     "formats": [],
                 })
 
+            formats = info.get("formats") or []
+            if not isinstance(formats, list):
+                formats = []
             parsed_formats = []
-            for f in info.get("formats", []):
+            for f in formats:
+                if not isinstance(f, dict):
+                    continue
                 if f.get("ext") == "mhtml":
                     continue
                 if f.get("vcodec") == "none" and f.get("acodec") == "none":
@@ -535,18 +561,29 @@ def download(url, options_json, job_id, out_dir, progress_callback):
                 entries = [e for e in (info.get("entries") or []) if e] if (info.get("_type") == "playlist" or "entries" in info) else None
                 if entries is not None:
                     items = []
+                    errors = []
                     for e in entries:
+                        entry = e if isinstance(e, dict) else {}
+                        failure = {"title": entry.get("title") or ""}
+                        if entry.get("playlist_index") is not None:
+                            failure["playlist_index"] = entry.get("playlist_index")
                         try:
                             path = _requested_path(ydl, e)
-                        except Exception:
-                            path = ""
+                        except Exception as exc:
+                            failure["error"] = str(exc)
+                            errors.append(failure)
+                            continue
                         if path and os.path.exists(path):
                             items.append({"filePath": path, "info": _info_block(e)})
+                        else:
+                            failure["error"] = "downloaded file not found: %s" % (path or "")
+                            errors.append(failure)
                     progress_callback.invoke(json.dumps({
                         "jobId": job_id,
                         "status": "finished",
                         "filePath": out_dir,
                         "items": items,
+                        "errors": errors,
                         "isSplit": False,
                         "isPlaylist": True,
                         "notes": notes,
