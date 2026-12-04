@@ -20,6 +20,7 @@ enum GhostMood { idle, listening, thinking, talking }
 class GhostAvatar extends StatefulWidget {
   final double size;
   final ValueNotifier<Color> accentColor;
+  final ValueListenable<double>? micLevel;
   final VoidCallback? onTap;
   final VoidCallback? onLongPress;
 
@@ -27,6 +28,7 @@ class GhostAvatar extends StatefulWidget {
     super.key,
     this.size = 64,
     required this.accentColor,
+    this.micLevel,
     this.onTap,
     this.onLongPress,
   });
@@ -81,6 +83,7 @@ class GhostAvatarState extends State<GhostAvatar> with WidgetsBindingObserver {
     _foreground = lifecycle == null || lifecycle == AppLifecycleState.resumed;
     GestureBinding.instance.pointerRouter.addGlobalRoute(_onGlobalPointer);
     GhostSettings.reduceMotion.addListener(_onSettingsChanged);
+    widget.micLevel?.addListener(_onMicLevel);
     _motion.reduceMotion = GhostSettings.reduceMotion.value;
     _motion.presenceTarget = 0;
     if (_program != null) {
@@ -117,6 +120,7 @@ class GhostAvatarState extends State<GhostAvatar> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     GestureBinding.instance.pointerRouter.removeGlobalRoute(_onGlobalPointer);
     GhostSettings.reduceMotion.removeListener(_onSettingsChanged);
+    widget.micLevel?.removeListener(_onMicLevel);
     _stopTimer();
     _shader?.dispose();
     _motion.dispose();
@@ -145,6 +149,11 @@ class GhostAvatarState extends State<GhostAvatar> with WidgetsBindingObserver {
     _motion.reduceMotion = GhostSettings.reduceMotion.value;
     _motion.notify();
     _wake();
+  }
+
+  void _onMicLevel() {
+    _motion.amp = widget.micLevel?.value ?? 0.0;
+    _motion.notify();
   }
 
   void _onGlobalPointer(PointerEvent event) {
@@ -333,6 +342,7 @@ class _GhostMotion extends ChangeNotifier {
   double _mouthTarget = 0;
   double listen = 0;
   double think = 0;
+  double amp = 0;
   Offset eye = Offset.zero;
   Offset _eyeTarget = Offset.zero;
   double _eyeHold = 0;
@@ -369,7 +379,8 @@ class _GhostMotion extends ChangeNotifier {
     if (reduceMotion) return 0;
     final musicBeat = musicPlaying ? 0.24 * (0.5 + 0.5 * math.sin(time * 6.0)) : 0.0;
     final pokeHop = poking ? math.exp(-pokeAge * 5.8) * math.sin(pokeAge * math.pi / 0.32).clamp(-0.4, 1.0) * 0.85 : 0.0;
-    return (musicBeat + pokeHop).clamp(-0.35, 1.2);
+    final voicePulse = amp * 0.5;
+    return (musicBeat + pokeHop + voicePulse).clamp(-0.35, 1.2);
   }
 
   double get wobble {

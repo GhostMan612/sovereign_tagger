@@ -16,6 +16,7 @@ import 'package:audio_waveforms/audio_waveforms.dart';
 import '../core/media_probe.dart';
 import '../core/media_forensics.dart';
 import '../screens/media_inspector_screen.dart';
+import '../core/mic_level.dart';
 import '../core/pcm_recorder.dart';
 import '../core/tap_feedback.dart';
 import '../core/cyber_tap_feedback.dart';
@@ -49,8 +50,8 @@ class _TabWorkbenchState extends State<TabWorkbench> {
   bool _isProcessing = false;
   double _opProgress = 0.0;
   bool _isRecording = false;
-  StreamSubscription<int>? _ampSub;
-  final List<double> _wavePeaks = [];
+  StreamSubscription<double>? _ampSub;
+  final ValueNotifier<List<double>> _waveBars = ValueNotifier<List<double>>(const <double>[]);
 
   String _selectedOperation = "Extract Audio (Video to MP3)";
   String _targetFormat = "mp3";
@@ -642,6 +643,7 @@ class _TabWorkbenchState extends State<TabWorkbench> {
     _activeQueue?.cancel();
     _activeQueue = null;
     _ampSub?.cancel();
+    _waveBars.dispose();
     _waveController.dispose();
     GhostCommandBus.pendingWorkbenchCommand.removeListener(_onGhostWorkbenchCommand);
     _recorderController.dispose();
@@ -686,20 +688,19 @@ class _TabWorkbenchState extends State<TabWorkbench> {
 
   void _startAmpStream() {
     _ampSub?.cancel();
-    _wavePeaks.clear();
-    _ampSub = PcmRecorder.amplitudes().listen((peak) {
+    _waveBars.value = const <double>[];
+    _ampSub = MicLevelBus.instance.levels.listen((level) {
       if (!mounted) return;
-      setState(() {
-        _wavePeaks.add(peak / 32767.0);
-        if (_wavePeaks.length > 48) _wavePeaks.removeAt(0);
-      });
+      _waveBars.value = pushAmpBar(_waveBars.value, level);
     });
+    MicLevelBus.instance.start();
   }
 
   void _stopAmpStream() {
     _ampSub?.cancel();
     _ampSub = null;
-    if (mounted) setState(() => _wavePeaks.clear());
+    MicLevelBus.instance.stop();
+    _waveBars.value = const <double>[];
   }
 
   Duration _parseHmsSafe(String s, {bool fallbackFull = false}) {
@@ -1848,7 +1849,7 @@ class _TabWorkbenchState extends State<TabWorkbench> {
                             Expanded(
                               child: CustomPaint(
                                 size: Size(MediaQuery.of(context).size.width - 52, 88),
-                                painter: _PcmWavePainter(_wavePeaks),
+                                painter: _PcmWavePainter(_waveBars),
                               ),
                             ),
                             Padding(
@@ -3578,13 +3579,14 @@ class _TabWorkbenchState extends State<TabWorkbench> {
   }
 }
 class _PcmWavePainter extends CustomPainter {
-  final List<double> peaks;
-  _PcmWavePainter(this.peaks);
+  final ValueNotifier<List<double>> bars;
+  _PcmWavePainter(this.bars) : super(repaint: bars);
 
   static const int _maxBars = 48;
 
   @override
   void paint(Canvas canvas, Size size) {
+    final peaks = bars.value;
     final live = Paint()..color = Colors.redAccent..style = PaintingStyle.fill;
     final idle = Paint()..color = Colors.redAccent.withValues(alpha: 0.15);
     final mid = size.height / 2;
@@ -3600,5 +3602,5 @@ class _PcmWavePainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_PcmWavePainter oldDelegate) => true;
+  bool shouldRepaint(_PcmWavePainter oldDelegate) => false;
 }

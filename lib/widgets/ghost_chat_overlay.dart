@@ -596,6 +596,7 @@ class _GhostChatOverlayState extends State<GhostChatOverlay> with TickerProvider
                       key: widget.ghostKey,
                       size: 76,
                       accentColor: widget.accentColor,
+                      micLevel: _voice.micLevel,
                       onTap: _toggleCollapse,
                       onLongPress: () => widget.ghostController.glitchLaugh(),
                     ),

@@ -11,6 +11,7 @@ import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:permission_handler/permission_handler.dart';
 
+import 'mic_level.dart';
 import 'pcm_recorder.dart';
 import 'speech_to_text.dart';
 import 'speech_fallback.dart';
@@ -59,6 +60,8 @@ class VoiceInput extends ChangeNotifier {
 
   final StreamController<String> _transcriptController = StreamController<String>.broadcast();
   Stream<String> get onTranscript => _transcriptController.stream;
+
+  ValueListenable<double> get micLevel => MicLevelBus.instance.amp;
 
   VoicePhase get phase => _phase;
   String get status => _status;
@@ -155,6 +158,7 @@ class VoiceInput extends ChangeNotifier {
     _phase = VoicePhase.listening;
     _status = 'LISTENING...';
     _safeNotify();
+    MicLevelBus.instance.start();
 
     _timer?.cancel();
     _timer = Timer(maxDuration, () async {
@@ -189,6 +193,7 @@ class VoiceInput extends ChangeNotifier {
     _safeNotify();
 
     await PcmRecorder.stop();
+    MicLevelBus.instance.stop();
     try {
       await onRecordingStopped?.call();
     } catch (_) {}
@@ -302,6 +307,7 @@ class VoiceInput extends ChangeNotifier {
 
     if (_phase == VoicePhase.listening || _phase == VoicePhase.stopping) {
       await PcmRecorder.stop();
+      MicLevelBus.instance.stop();
     }
     try {
       await onRecordingStopped?.call();
@@ -380,6 +386,7 @@ class VoiceInput extends ChangeNotifier {
     _timer?.cancel();
     if (_phase == VoicePhase.listening) {
       PcmRecorder.stop();
+      MicLevelBus.instance.stop();
       onRecordingStopped?.call();
     }
     if (_pendingPath != null) {
