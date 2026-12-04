@@ -509,8 +509,10 @@ class _TabWorkbenchState extends State<TabWorkbench> {
         if (preset != null) {
           final preamp = recommendedPreampDb(preset);
           final rate = int.tryParse(_sampleRate);
+          final eqFilters = buildParametricEqFilters(preset, sampleRateHz: rate);
+          if (eqFilters.isEmpty) throw StateError("ERR: CHAIN BUILT NO FILTERS. Check op settings (all EQ at zero, no speed/reverb change).");
           if (preamp < 0) filters.add('volume=${preamp.toStringAsFixed(0)}dB');
-          filters.addAll(buildParametricEqFilters(preset, sampleRateHz: rate));
+          filters.addAll(eqFilters);
         } else {
           filters.addAll(buildEqFilter(bass: _eqBass, lowMid: _eqLowMid, mid: _eqMid, highMid: _eqHighMid, treble: _eqTreble));
         }
@@ -2671,7 +2673,7 @@ class _TabWorkbenchState extends State<TabWorkbench> {
                                     Padding(
                                       padding: const EdgeInsets.only(top: 8),
                                       child: Text(
-                                        'ACTIVE: ${active.id} · ${active.bands.where((b) => !b.bypass).length} BANDS · PREAMP ${recommendedPreampDb(active).toStringAsFixed(0)}dB',
+                                        'ACTIVE: ${active.id} · ${active.bands.where((b) => !b.bypass && b.gainDb.abs() >= 0.05).length} BANDS · PREAMP ${recommendedPreampDb(active).toStringAsFixed(0)}dB',
                                         style: const TextStyle(fontFamily: 'ShareTechMono', fontSize: 10, color: Colors.purpleAccent),
                                       ),
                                     ),
@@ -2773,13 +2775,20 @@ class _TabWorkbenchState extends State<TabWorkbench> {
                           Row(
                             children: [
                               OutlinedButton(
-                                onPressed: _isProcessing ? null : () {
-                                  SharedPreferences.getInstance().then((p) {
+                                onPressed: _isProcessing ? null : () async {
+                                  var saved = true;
+                                  String? failure;
+                                  try {
+                                    final prefs = await SharedPreferences.getInstance();
                                     for (int i = 0; i < 15; i++) {
-                                      p.setDouble('eq15_band_$i', _eq15Bands[i]);
+                                      final ok = await prefs.setDouble('eq15_band_$i', _eq15Bands[i]);
+                                      if (!ok) saved = false;
                                     }
-                                  });
-                                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('> 15-BAND EQ PRESET SAVED TO KERNEL.', style: TextStyle(fontFamily: 'ShareTechMono')), backgroundColor: Colors.black, shape: RoundedRectangleBorder(side: BorderSide(color: Colors.purpleAccent))));
+                                  } catch (e) {
+                                    failure = '$e';
+                                  }
+                                  if (!mounted) return;
+                                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(failure != null ? '> PRESET SAVE FAILED. $failure' : saved ? '> 15-BAND EQ PRESET SAVED TO KERNEL.' : '> PRESET SAVE FAILED. PREFERENCES WRITE REJECTED.', style: const TextStyle(fontFamily: 'ShareTechMono')), backgroundColor: Colors.black, shape: RoundedRectangleBorder(side: BorderSide(color: failure != null || !saved ? Colors.redAccent : Colors.purpleAccent))));
                                 },
                                 style: OutlinedButton.styleFrom(side: const BorderSide(color: Colors.purpleAccent), padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8)),
                                 child: const Text("SAVE PRESET", style: TextStyle(fontFamily: 'ShareTechMono', fontSize: 11, color: Colors.purpleAccent, fontWeight: FontWeight.bold)),

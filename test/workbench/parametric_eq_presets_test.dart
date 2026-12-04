@@ -123,6 +123,28 @@ void main() {
     });
   });
 
+  group('flat-curve guard contract', () {
+    int activeBandCount(ParametricEqPreset p) =>
+        p.bands.where((b) => !b.bypass && b.gainDb.abs() >= 0.05).length;
+
+    test('general_flat counts zero active bands under the label predicate', () {
+      final flat = findParametricEqPreset('general_flat');
+      expect(flat, isNotNull);
+      expect(activeBandCount(flat!), 0);
+      for (final p in parametricEqPresets) {
+        if (p.id == 'general_flat') continue;
+        expect(activeBandCount(p), greaterThan(0), reason: p.id);
+      }
+    });
+
+    test('flat curve yields no filters and no preamp volume sidecar', () {
+      final flat = findParametricEqPreset('general_flat');
+      expect(flat, isNotNull);
+      expect(buildParametricEqFilters(flat!, sampleRateHz: 44100), isEmpty);
+      expect(recommendedPreampDb(flat), 0);
+    });
+  });
+
   group('recommendedPreampDb', () {
     test('returns negative peak boost so positive gains do not clip', () {
       const boost = ParametricEqPreset('test_boost', 'SYNTH', 'General', [
