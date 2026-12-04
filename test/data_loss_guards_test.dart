@@ -83,7 +83,6 @@ void main() {
     store.resetForTest();
     PlaylistStore.resetForTest();
     GhostMemory.resetForTest();
-    SharedPreferences.setMockInitialValues(<String, Object>{});
     SharedPreferences.resetStatic();
     for (final name in <String>[
       SentinelStore.fileName,
