@@ -1018,10 +1018,6 @@ class StorageBridge(private val context: Context) {
         }
     }
 
-    fun scan(path: String) {
-        try { MediaScannerConnection.scanFile(context, arrayOf(path), null, null) } catch (_: Exception) {}
-    }
-
     fun exportTextToDownloads(fileName: String, mimeType: String, data: String): String? {
         return try {
             val safeName = fileName.replace(Regex("[\\\\/:*?\"<>|]"), "_").trim().ifEmpty { "sovereign_report.txt" }

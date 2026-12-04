@@ -245,10 +245,6 @@ class SentinelSummary {
   });
 
   int get openCount => byStatus[SentinelStatus.open] ?? 0;
-  int get missingArtCount => byIssue[SentinelIssue.missingArtwork] ?? 0;
-  int get missingLyricsCount => byIssue[SentinelIssue.missingLyrics] ?? 0;
-  int get badNamesCount => byIssue[SentinelIssue.nameMismatch] ?? 0;
-  int get uncompletableCount => byStatus[SentinelStatus.uncompletable] ?? 0;
 }
 
 class SentinelNamingPolicy {
@@ -272,10 +268,6 @@ class SentinelNamingPolicy {
 
   static List<String> evaluateIssues({required SentinelTagSnapshot tags, required String displayName}) {
     return SentinelPolicy.audit(_tagsOf(tags), displayName).issues;
-  }
-
-  static String computeSeverity(List<String> issues) {
-    return SentinelPolicy.severityFor(issues);
   }
 }
 

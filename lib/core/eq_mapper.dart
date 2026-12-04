@@ -8,22 +8,6 @@ import 'dart:math' as math;
 class EqMapper {
   static const List<int> bandFrequencies = [25, 40, 63, 100, 160, 250, 400, 630, 1000, 1600, 2500, 4000, 6300, 10000, 16000];
 
-  static double gainAt(List<double> gains15, double frequencyHz) {
-    if (gains15.length != bandFrequencies.length) return 0;
-    if (frequencyHz <= bandFrequencies.first) return gains15.first;
-    if (frequencyHz >= bandFrequencies.last) return gains15.last;
-    final lf = math.log(frequencyHz);
-    for (var i = 0; i < bandFrequencies.length - 1; i++) {
-      final f0 = bandFrequencies[i].toDouble();
-      final f1 = bandFrequencies[i + 1].toDouble();
-      if (frequencyHz >= f0 && frequencyHz <= f1) {
-        final t = (lf - math.log(f0)) / (math.log(f1) - math.log(f0));
-        return gains15[i] + (gains15[i + 1] - gains15[i]) * t;
-      }
-    }
-    return 0;
-  }
-
   static double parseGainDb(String? raw) {
     if (raw == null) return double.nan;
     final m = RegExp(r'[-+]?\d+(?:\.\d+)?').firstMatch(raw);

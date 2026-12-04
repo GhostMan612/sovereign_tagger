@@ -685,15 +685,6 @@ class AppGhostWorld implements GhostWorld {
   }
 
   @override
-  Future<SentinelHit?> sentinelHit(String id) async {
-    try {
-      return await SentinelStore.instance.sentinelHit(id);
-    } catch (_) {
-      return null;
-    }
-  }
-
-  @override
   Future<SentinelHit?> sentinelCurrentHit() async {
     try {
       final path = _currentPath;
