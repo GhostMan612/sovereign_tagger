@@ -1162,7 +1162,11 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     _shareSub = StorageClient.sharedUrls.listen((url) {
       SovereignState.pendingGrabberUrl.value = url;
       SovereignState.currentTab.value = 0;
-    }, onError: (_) {});
+    }, onError: (Object error, StackTrace stackTrace) {
+      debugPrint("MAIN_SHELL: share stream error: $error");
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text("ERR: Share link stream failed: $error", style: const TextStyle(fontFamily: 'ShareTechMono'))));
+    });
     SharedPreferences.getInstance().then((prefs) async {
       await GhostSettings.load(prefs);
       if (!mounted) return;
