@@ -8,6 +8,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:path_provider/path_provider.dart';
 import '../core/cloud_download.dart';
 import '../core/cloud_pcloud.dart';
 import '../core/cloud_settings.dart';
@@ -22,6 +23,7 @@ import '../core/sentinel_scanner.dart';
 import '../core/storage_client.dart';
 import '../core/tag_io.dart';
 import '../core/voice_input.dart';
+import '../core/youtube_error_hint.dart';
 import '../screens/eq_presets_screen.dart';
 import '../screens/main_shell.dart';
 import '../screens/media_inspector_screen.dart';
@@ -399,6 +401,16 @@ class AppGhostWorld implements GhostWorld {
 
 
 
+  static Future<String?> _installedCookieFile() async {
+    try {
+      final dir = await getApplicationSupportDirectory();
+      final path = '${dir.path}/cookies.txt';
+      return File(path).existsSync() ? path : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
   @override
   Future<List<GrabberSearchHit>> searchGrabber(String query, {String source = 'youtube'}) async {
     final clean = query.trim();
@@ -410,14 +422,19 @@ class AppGhostWorld implements GhostWorld {
       source: source,
       autoDownloadTopResult: false,
     );
+    final cookiePath = await _installedCookieFile();
     try {
       final raw = await _ytChannel.invokeMethod('searchMedia', {
         'query': clean,
         'source': source,
+        if (cookiePath != null) 'cookiefile': cookiePath,
       });
-      if (raw == null) return const [];
+      if (raw == null) throw StateError('Ghost search failed: no response from the grabber bridge.');
       final data = jsonDecode(raw.toString()) as Map<String, dynamic>;
-      if (data['status'] != 'success') return const [];
+      if (data['status'] != 'success') {
+        final message = (data['message'] ?? 'unknown error').toString();
+        throw StateError(youTubeBotCheckHint(message, cookiesInstalled: cookiePath != null) ?? 'Search failed: $message');
+      }
       final list = (data['results'] as List<dynamic>? ?? const []);
       final hits = <GrabberSearchHit>[];
       for (final item in list) {
@@ -442,7 +459,8 @@ class AppGhostWorld implements GhostWorld {
       return hits;
     } catch (e) {
       debugPrint('GHOST: searchGrabber failed: $e');
-      return const [];
+      if (e is StateError) rethrow;
+      throw StateError('Ghost search failed: $e');
     }
   }
 
