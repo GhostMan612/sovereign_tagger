@@ -643,6 +643,7 @@ class _TabWorkbenchState extends State<TabWorkbench> {
     _activeQueue?.cancel();
     _activeQueue = null;
     _ampSub?.cancel();
+    MicLevelBus.instance.stop();
     _waveBars.dispose();
     _waveController.dispose();
     GhostCommandBus.pendingWorkbenchCommand.removeListener(_onGhostWorkbenchCommand);
