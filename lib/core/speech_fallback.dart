@@ -11,13 +11,14 @@ class SpeechFallbackCancelled implements Exception {
 
 class SpeechFallbackUnavailable implements Exception {
   final Object primaryError;
-  const SpeechFallbackUnavailable(this.primaryError);
+  final Object fallbackError;
+  const SpeechFallbackUnavailable(this.primaryError, this.fallbackError);
 
   @override
   String toString() =>
-      'Primary speech engine failed; offline fallback is not installed. '
-      'Download the Whisper model from Settings to enable fallback. '
-      'Primary error: $primaryError';
+      'Primary speech engine failed and the offline fallback could not be prepared. '
+      'Download the Whisper model from Settings (Whisper Offline Fallback) to enable fallback. '
+      'Primary error: $primaryError Fallback error: $fallbackError';
 }
 
 class SpeechFallback {
@@ -64,16 +65,15 @@ class SpeechFallback {
     } catch (primaryError) {
       checkCancelled();
       if (secondary == null || secondary.id == primary.id) rethrow;
-      bool installed;
-      try {
-        installed = await secondary.isReady();
-      } catch (_) {
-        installed = false;
-      }
-      checkCancelled();
-      if (!installed) throw SpeechFallbackUnavailable(primaryError);
       onStatus?.call('PRIMARY SPEECH ENGINE FAILED; TRYING OFFLINE ${secondary.label}...');
-      return invoke(secondary, permitPrepare: false);
+      try {
+        return await invoke(secondary, permitPrepare: true);
+      } on SpeechFallbackCancelled {
+        rethrow;
+      } catch (fallbackError) {
+        checkCancelled();
+        throw SpeechFallbackUnavailable(primaryError, fallbackError);
+      }
     }
   }
 }

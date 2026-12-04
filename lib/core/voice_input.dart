@@ -76,17 +76,6 @@ class VoiceInput extends ChangeNotifier {
   bool get isListening => _phase == VoicePhase.listening;
   bool get micBlocked => _micBlocked;
 
-  void useEngine(String id) {
-    if (isBusy) return;
-    final next = SpeechEngines.byId(id);
-    if (next == null || identical(next, _engine)) return;
-    _engine = next;
-    _fallbackEngine = next.id == 'whistle' ? SpeechEngines.byId('whisper') : null;
-    _status = '';
-    _progress = 0.0;
-    _safeNotify();
-  }
-
   Future<String?> toggle() async {
     if (_phase == VoicePhase.listening) return _stopAndTranscribe();
     if (isBusy) {

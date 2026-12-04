@@ -14,14 +14,16 @@ class StubSpeechEngine implements SpeechEngine {
     this.failPrepare = false,
     this.failTranscribe = false,
     this.transcript = 'forge audio',
+    this.becomeReadyOnPrepare = false,
   });
 
   @override
   final String id;
-  final bool ready;
+  bool ready;
   final bool failPrepare;
   final bool failTranscribe;
   final String transcript;
+  final bool becomeReadyOnPrepare;
   int calls = 0;
   int prepares = 0;
   String? usedWavPath;
@@ -39,6 +41,7 @@ class StubSpeechEngine implements SpeechEngine {
   Future<void> prepare({void Function(String, double)? onProgress}) async {
     prepares++;
     if (failPrepare) throw StateError('cannot load engine');
+    if (becomeReadyOnPrepare) ready = true;
   }
 
   @override
@@ -98,7 +101,39 @@ void main() {
     expect(secondary.calls, 1);
   });
 
-  test('missing Whisper model is never downloaded automatically', () async {
+  test('missing Whisper model is fetched on demand during fallback', () async {
+    final primary = StubSpeechEngine(id: 'whistle', failTranscribe: true);
+    final secondary = StubSpeechEngine(id: 'whisper', ready: false, becomeReadyOnPrepare: true);
+    final result = await SpeechFallback.transcribe(
+      '/cache/wav.wav', primary: primary, secondary: secondary,
+      cancelled: () => false,
+    );
+    expect(result, 'forge audio');
+    expect(secondary.prepares, 1);
+    expect(secondary.calls, 1);
+  });
+
+  test('Whisper fetch failure reports both errors and the Settings path', () async {
+    final primary = StubSpeechEngine(id: 'whistle', failTranscribe: true);
+    final secondary = StubSpeechEngine(id: 'whisper', ready: false, failPrepare: true);
+    await expectLater(
+      SpeechFallback.transcribe(
+        '/cache/wav.wav', primary: primary, secondary: secondary,
+        cancelled: () => false,
+      ),
+      throwsA(
+        isA<SpeechFallbackUnavailable>().having(
+          (e) => e.toString(),
+          'message',
+          allOf(contains('Whisper Offline Fallback'), contains('cannot load engine')),
+        ),
+      ),
+    );
+    expect(secondary.prepares, 1);
+    expect(secondary.calls, 0);
+  });
+
+  test('Whisper still unavailable after prepare surfaces the fallback error', () async {
     final primary = StubSpeechEngine(id: 'whistle', failTranscribe: true);
     final secondary = StubSpeechEngine(id: 'whisper', ready: false);
     await expectLater(
@@ -108,7 +143,7 @@ void main() {
       ),
       throwsA(isA<SpeechFallbackUnavailable>()),
     );
-    expect(secondary.prepares, 0);
+    expect(secondary.prepares, 1);
     expect(secondary.calls, 0);
   });
 

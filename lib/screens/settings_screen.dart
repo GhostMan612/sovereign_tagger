@@ -27,6 +27,7 @@ import '../core/ghost_settings.dart';
 import '../core/feedback_settings.dart';
 import '../core/model_lifecycle.dart';
 import '../core/storage_client.dart';
+import '../core/whisper_model.dart';
 import '../screens/main_shell.dart';
 import '../services/ghost_brain.dart';
 import '../widgets/ghost_memory_reset_button.dart';
@@ -79,6 +80,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
   bool _isProbing = false;
   String _probeReport = "";
   String _provenance = "";
+  bool _whisperReady = false;
+  bool _whisperDownloading = false;
+  bool _whisperCancelRequested = false;
+  double _whisperProgress = 0.0;
+  String _whisperStatus = "NOT INSTALLED — OFFLINE FALLBACK UNAVAILABLE";
 
   bool _isBackingUp = false;
   bool _isRestoring = false;
@@ -97,6 +103,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _loadKeys();
     _loadPendingRecoveries();
     unawaited(_loadProvenance());
+    unawaited(_loadWhisperStatus());
     unawaited(_loadUpdaterStatus());
   }
 
@@ -1233,6 +1240,76 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
+  Future<void> _loadWhisperStatus() async {
+    var ready = false;
+    try {
+      ready = await WhisperModel.isReady();
+    } catch (_) {
+      ready = false;
+    }
+    if (!mounted) return;
+    setState(() {
+      _whisperReady = ready;
+      _whisperStatus = ready ? 'INSTALLED — OFFLINE FALLBACK READY' : 'NOT INSTALLED — OFFLINE FALLBACK UNAVAILABLE';
+    });
+  }
+
+  Future<void> _downloadWhisper() async {
+    TapFeedback.machineTap();
+    if (_whisperDownloading) {
+      _whisperCancelRequested = true;
+      await WhisperModel.cancelPrepare();
+      return;
+    }
+    setState(() {
+      _whisperDownloading = true;
+      _whisperProgress = 0.0;
+      _whisperStatus = 'DOWNLOADING WHISPER MODEL...';
+    });
+    var lastReported = 0.0;
+    var lastStage = '';
+    var ok = false;
+    var message = '';
+    try {
+      await WhisperModel.ensure(
+        onProgress: (stage, progress) {
+          if (!mounted) return;
+          if (stage != lastStage || (progress - lastReported).abs() >= 0.01 || progress >= 1.0) {
+            lastStage = stage;
+            lastReported = progress;
+            setState(() {
+              _whisperProgress = progress;
+              _whisperStatus = stage.toUpperCase();
+            });
+          }
+        },
+      );
+      ok = true;
+      message = 'WHISPER MODEL READY — OFFLINE FALLBACK ENABLED';
+    } catch (e) {
+      ok = false;
+      message = _whisperCancelRequested ? 'WHISPER DOWNLOAD CANCELED' : 'WHISPER DOWNLOAD FAILED: $e';
+    }
+    if (!mounted) return;
+    final wasCancel = _whisperCancelRequested;
+    setState(() {
+      _whisperDownloading = false;
+      _whisperCancelRequested = false;
+      _whisperReady = ok;
+      _whisperStatus = ok ? 'INSTALLED — OFFLINE FALLBACK READY' : message;
+      if (ok) _whisperProgress = 1.0;
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('> $message', style: const TextStyle(fontFamily: 'ShareTechMono')),
+        backgroundColor: Colors.black,
+        shape: RoundedRectangleBorder(
+          side: BorderSide(color: ok ? Colors.greenAccent : (wasCancel ? Colors.amberAccent : Colors.redAccent)),
+        ),
+      ),
+    );
+  }
+
   Future<void> _importEmbeddingFile({required bool isTokenizer}) async {
     TapFeedback.machineTap();
     final picked = await FilePicker.pickFile(type: FileType.any);
@@ -1281,6 +1358,122 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
       );
     }
+  }
+
+  Widget _buildWhisperCard() {
+    final badgeColor = _whisperReady ? Colors.greenAccent : Colors.amberAccent;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Row(
+          children: [
+            Expanded(
+              child: Text(
+                '> WHISPER OFFLINE FALLBACK [141 MB]',
+                style: TextStyle(
+                  fontFamily: 'ShareTechMono',
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.greenAccent,
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        const Text(
+          'OFFLINE SPEECH-TO-TEXT FALLBACK WHEN WHISTLE FAILS. THE 141 MB GGML-BASE.EN MODEL IS NOT BUNDLED WITH THE APK — DOWNLOAD IT HERE ONCE, OR LET THE VOICE FALLBACK FETCH IT ON DEMAND.',
+          style: TextStyle(fontFamily: 'ShareTechMono', color: Colors.white54, fontSize: 11),
+        ),
+        const SizedBox(height: 14),
+        Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: Colors.black.withValues(alpha: 0.85),
+            border: Border.all(color: Colors.greenAccent.withValues(alpha: 0.45)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  const Icon(Icons.mic, color: Colors.greenAccent, size: 18),
+                  const SizedBox(width: 8),
+                  const Expanded(
+                    child: Text(
+                      'WHISPER GGML-BASE.EN',
+                      style: TextStyle(
+                        fontFamily: 'ShareTechMono',
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: badgeColor.withValues(alpha: 0.14),
+                      border: Border.all(color: badgeColor.withValues(alpha: 0.7)),
+                    ),
+                    child: Text(
+                      _whisperReady ? 'READY' : 'NOT INSTALLED',
+                      style: TextStyle(
+                        fontFamily: 'ShareTechMono',
+                        fontSize: 10,
+                        fontWeight: FontWeight.bold,
+                        color: badgeColor,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Text(
+                '> $_whisperStatus',
+                style: const TextStyle(
+                  fontFamily: 'VT323',
+                  fontSize: 14,
+                  color: Colors.white70,
+                ),
+              ),
+              if (_whisperDownloading) ...[
+                const SizedBox(height: 8),
+                LinearProgressIndicator(
+                  value: _whisperProgress > 0 ? _whisperProgress : null,
+                  minHeight: 4,
+                  backgroundColor: Colors.white12,
+                  valueColor: const AlwaysStoppedAnimation<Color>(Colors.greenAccent),
+                ),
+              ],
+              const SizedBox(height: 12),
+              OutlinedButton.icon(
+                onPressed: _downloadWhisper,
+                icon: _whisperDownloading
+                    ? const Icon(Icons.close, color: Colors.redAccent, size: 16)
+                    : const Icon(Icons.cloud_download, color: Colors.greenAccent, size: 16),
+                label: Text(
+                  _whisperDownloading
+                      ? 'CANCEL DOWNLOAD'
+                      : (_whisperReady ? 'VERIFY WHISPER MODEL' : 'DOWNLOAD WHISPER (~141 MB)'),
+                  style: TextStyle(
+                    fontFamily: 'ShareTechMono',
+                    fontSize: 12,
+                    fontWeight: FontWeight.bold,
+                    color: _whisperDownloading ? Colors.redAccent : Colors.greenAccent,
+                  ),
+                ),
+                style: OutlinedButton.styleFrom(
+                  side: BorderSide(color: _whisperDownloading ? Colors.redAccent : Colors.greenAccent),
+                  backgroundColor: Colors.black,
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
   }
 
   Widget _buildEmbeddingGemmaCard(Color themeColor) {
@@ -2254,6 +2447,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 const SizedBox(height: 24),
 
                 _buildEmbeddingGemmaCard(themeColor),
+
+                const SizedBox(height: 24),
+                _buildWhisperCard(),
 
                 const SizedBox(height: 40),
                 const Divider(color: Colors.white24),

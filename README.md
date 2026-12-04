@@ -71,7 +71,7 @@ The application operates as a unified, multi-tiered reactive stack orchestrating
 │ - spider.py (Genius/LRCLIB)     │ - EBU R128 Two-Pass Loudnorm   │ - EmbeddingGemma-300M (256-D) │
 │ - updater.py (Scorched Earth)   │ - ReplayGain TXXX Scanner      │ - Kotlin SentencePiece BPE    │
 │ - doctor.py (Diagnostics)       │ - Lossless Container Surgery   │ - Whistle Native STT (NDK)    │
-│                                 │ - 15-Band AutoEq Real-Time DSP │ - Whisper AI (ggml-base.en)   │
+│                                 │ - 15-Band AutoEq Real-Time DSP │ - Whisper AI (fetch in app)   │
 └─────────────────────────────────┴────────────────────────────────┴───────────────────────────────┘
 ```
 
@@ -162,7 +162,7 @@ Sovereign Tagger features an offline neural intelligence suite running directly 
 │   ┌──────────────┐     offline audio     ┌────────────────────────────────────┐  │
 │   │ Voice Input  ├──────────────────────►│ Whistle Native STT (libneedle.a)   │  │
 │   │ State Machine│                       │   - 16.9 MB Cactus Compute Engine  │  │
-│   └──────┬───────┘                       │   - Fallback: Whisper ggml-base    │  │
+│   └──────┬───────┘                       │   - Fallback: Whisper (download)   │  │
 │          │ text                          └─────────────────┬──────────────────┘  │
 │          ▼                                                 │ text transcript     │
 │   ┌────────────────────────────────────────────────────────▼──────────────────┐  │
@@ -228,7 +228,7 @@ Sovereign Tagger features an offline neural intelligence suite running directly 
   - High-performance C++ JNI bridge (`sovereign_whistle.cpp`) linking precompiled `libneedle.a` on ARM64.
   - Native PCM16-to-Float32 sample normalization with domain-specific keyword biasing.
 - **Secondary: Whisper AI:**
-  - Bundled FFmpeg whisper filter linking `ggml-base.en.bin` ($141\text{ MB}$).
+  - FFmpeg whisper filter using `ggml-base.en.bin` ($141\text{ MB}$) — not bundled with the APK. Download it from Settings (Whisper Offline Fallback); the voice fallback also fetches it on demand when Whistle fails.
   - Full speech-to-text with timestamped `.srt` subtitle generation.
 - **Operator Safety Contract:** Voice transcriptions populate the query input field for explicit operator review and **never auto-execute**, preventing accidental file deletion or unintended media playback.
 
