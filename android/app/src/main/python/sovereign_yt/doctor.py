@@ -27,24 +27,24 @@ PATCH_REGISTRY = {
     "youtube_impersonate_removed": {
         "signature": ["impersonate.*unknown", "impersonate.*not supported", "generic.*impersonate"],
         "field": "generic.impersonate",
-        "current": ["generic: impersonate"],
-        "hotfix": [],
+        "current": ["no impersonate configured: zero occurrences of impersonate in bridge.py/spider.py; only extractor_args is youtube player_skip [configs] (bridge.py:467)"],
+        "hotfix": ["no impersonate configured in bridge.py/spider.py; do not add one - yt-dlp defaults apply (player_skip [configs] only)"],
         "file": "bridge.py / spider.py",
-        "lines": "extractor_args generic impersonate"
+        "lines": "bridge.py:467 extractor_args youtube player_skip [configs] only; no generic impersonate"
     },
     "youtube_403_throttle": {
         "signature": ["HTTP Error 403", "429", "Too Many Requests", "throttled"],
         "field": "youtube.throttle",
-        "current": [],
-        "hotfix": ["sleep 2s between extract_info calls", "rotate User-Agent SovereignTagger/1.x"],
+        "current": ["no throttling implemented: no sleep between extract_info calls, no yt-dlp User-Agent (USER_AGENT at bridge.py:17 is thumbnail-fetch only, bridge.py:407; the only time.sleep in the stack is spider.py:474, 0.4s artwork retry)"],
+        "hotfix": ["add a sleep between extract_info calls in bridge.py (none exists today)", "set a yt-dlp user_agent in _base_opts (none exists today; USER_AGENT is thumbnail-fetch only)"],
         "file": "bridge.py download()",
         "lines": "progress_callback + extract_info throttling"
     },
     "spider_genius_429": {
         "signature": ["genius.*429", "genius.*rate limit", "search_song.*NoneType"],
         "field": "lyricsgenius",
-        "current": ["skip_non_songs=True"],
-        "hotfix": ["add retries=2, sleep_interval=1.0 to Genius()"],
+        "current": ["skip_non_songs=True", "retries=1, no sleep_interval (spider.py:380)"],
+        "hotfix": ["raise retries=1 to retries=2 and add sleep_interval=1.0 to Genius() at spider.py:380 (currently retries=1, no sleep_interval)"],
         "file": "spider.py scrape_metadata()",
         "lines": "Genius init"
     },
