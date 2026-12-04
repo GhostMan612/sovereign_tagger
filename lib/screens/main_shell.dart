@@ -20,11 +20,14 @@ import '../core/cloud_cache.dart';
 import '../core/cloud_download.dart';
 import '../core/cloud_pcloud.dart';
 import '../core/cloud_source.dart';
+import '../core/ffmpeg_executor.dart';
 import '../core/forge_request.dart';
+import '../core/model_lifecycle.dart';
 import '../core/playback_fx.dart';
 import '../core/playlists.dart';
 import '../core/storage_client.dart';
 import '../core/tag_io.dart';
+import '../services/sentinel_store.dart';
 import '../tabs/tab_grabber.dart';
 import '../tabs/tab_forge.dart';
 import '../tabs/tab_pipeline.dart';
@@ -1151,6 +1154,10 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     PlaylistStore.load();
     AudioService.initializeGlobalListener();
     AudioService.initAudioHandler();
+    SentinelStore.isHeavyOperationActive = () =>
+        TabWorkbench.processingNotifier.value ||
+        FFmpegExecutor.isBusy ||
+        ModelLifecycle.instance.state.value.isBusy;
     SovereignState.currentTab.addListener(_onTabChanged);
     _shareSub = StorageClient.sharedUrls.listen((url) {
       SovereignState.pendingGrabberUrl.value = url;

@@ -35,6 +35,8 @@ import '../workbench/parametric_eq_presets.dart';
 class TabWorkbench extends StatefulWidget {
   const TabWorkbench({super.key});
 
+  static final ValueNotifier<bool> processingNotifier = ValueNotifier<bool>(false);
+
   @override
   State<TabWorkbench> createState() => _TabWorkbenchState();
 }
@@ -47,7 +49,12 @@ class _TabWorkbenchState extends State<TabWorkbench> {
 
   String _selectedFilePath = "";
   String _statusMessage = "System Idle. Awaiting Media Or Mic Input.";
-  bool _isProcessing = false;
+  bool _isProcessingBacking = false;
+  bool get _isProcessing => _isProcessingBacking;
+  set _isProcessing(bool value) {
+    _isProcessingBacking = value;
+    TabWorkbench.processingNotifier.value = value;
+  }
   double _opProgress = 0.0;
   bool _isRecording = false;
   StreamSubscription<double>? _ampSub;
