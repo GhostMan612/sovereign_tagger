@@ -183,6 +183,7 @@ class _TabGrabberState extends State<TabGrabber> {
   StreamSubscription? _eventSub;
 
   bool _isBusy = false;
+  String? _lookupJobId;
   String _statusMessage = "System Idle. Paste A Link, Share One From Another App, Or Hunt By Artist + Title.";
   String _searchSource = "youtube";
   String _quickVideoRes = "1080";
@@ -995,14 +996,34 @@ class _TabGrabberState extends State<TabGrabber> {
       _toast('ENTER ARTIST AND/OR TITLE TO SEARCH.');
       return;
     }
+    final jobId = _newJobId();
     setState(() {
+      _lookupJobId = jobId;
       _isBusy = true;
       _statusMessage = "Hunting On ${_searchSource.toUpperCase()}...";
     });
     try {
-      final result = await _ytChannel.invokeMethod('searchMedia', {'query': query, 'source': _searchSource, if (_cookiesInstalled && _cookiePath != null) 'cookiefile': _cookiePath!});
+      final result = await _ytChannel.invokeMethod('searchMedia', {'query': query, 'source': _searchSource, 'jobId': jobId, if (_cookiesInstalled && _cookiePath != null) 'cookiefile': _cookiePath!});
       final data = jsonDecode(result.toString());
       if (!mounted) return;
+      if (data['status'] == 'canceled') {
+        setState(() {
+          _lookupJobId = null;
+          _isBusy = false;
+          _statusMessage = "Search Canceled.";
+        });
+        return;
+      }
+      if (_lookupJobId != jobId) {
+        if (_lookupJobId == null) {
+          setState(() {
+            _isBusy = false;
+            _statusMessage = "Search Canceled.";
+          });
+        }
+        return;
+      }
+      _lookupJobId = null;
       if (data['status'] == 'success') {
         final results = data['results'] as List<dynamic>;
         setState(() {
@@ -1018,6 +1039,7 @@ class _TabGrabberState extends State<TabGrabber> {
       }
     } catch (e) {
       if (!mounted) return;
+      _lookupJobId = null;
       setState(() {
         _isBusy = false;
         _statusMessage = "ERR: Hunter Kernel Fault: $e";
@@ -1106,14 +1128,34 @@ class _TabGrabberState extends State<TabGrabber> {
     TapFeedback.machineTap();
     final url = _requireUrl();
     if (url == null) return;
+    final jobId = _newJobId();
     setState(() {
+      _lookupJobId = jobId;
       _isBusy = true;
       _statusMessage = "Analyzing Target Multiplex...";
     });
     try {
-      final result = await _ytChannel.invokeMethod('getFormats', {'url': url, if (_cookiesInstalled && _cookiePath != null) 'cookiefile': _cookiePath!});
+      final result = await _ytChannel.invokeMethod('getFormats', {'url': url, 'jobId': jobId, if (_cookiesInstalled && _cookiePath != null) 'cookiefile': _cookiePath!});
       final data = jsonDecode(result.toString());
       if (!mounted) return;
+      if (data['status'] == 'canceled') {
+        setState(() {
+          _lookupJobId = null;
+          _isBusy = false;
+          _statusMessage = "Formats Fetch Canceled.";
+        });
+        return;
+      }
+      if (_lookupJobId != jobId) {
+        if (_lookupJobId == null) {
+          setState(() {
+            _isBusy = false;
+            _statusMessage = "Formats Fetch Canceled.";
+          });
+        }
+        return;
+      }
+      _lookupJobId = null;
       if (data['status'] == 'error') {
         final raw = data['message']?.toString() ?? 'Unknown yt-dlp error';
         debugPrint("GRABBER FETCH ERROR: $raw");
@@ -1141,11 +1183,25 @@ class _TabGrabberState extends State<TabGrabber> {
       _showFormatPicker(sortGrabberFormats(formats), url, title);
     } on PlatformException catch (e) {
       if (!mounted) return;
+      _lookupJobId = null;
       setState(() {
         _isBusy = false;
         _statusMessage = "ERR: Channel Fault: ${e.message}";
       });
     }
+  }
+
+  Future<void> _cancelLookup() async {
+    final jobId = _lookupJobId;
+    if (jobId == null) return;
+    TapFeedback.machineTap();
+    setState(() {
+      _lookupJobId = null;
+      _statusMessage = "Canceling...";
+    });
+    try {
+      await _ytChannel.invokeMethod('cancelJob', {'jobId': jobId});
+    } catch (_) {}
   }
 
   void _showPlaylistDialog(String url, String title, int count) {
@@ -1697,6 +1753,15 @@ class _TabGrabberState extends State<TabGrabber> {
                 ),
                 const SizedBox(height: 8),
                 if (_isBusy) LinearProgressIndicator(minHeight: 2, backgroundColor: Colors.white12, valueColor: AlwaysStoppedAnimation<Color>(themeColor)),
+                if (_isBusy && _lookupJobId != null) ...[
+                  const SizedBox(height: 8),
+                  OutlinedButton.icon(
+                    onPressed: _cancelLookup,
+                    icon: const Icon(Icons.cancel, color: Colors.redAccent),
+                    label: const Text("CANCEL LOOKUP", style: TextStyle(fontFamily: 'ShareTechMono', color: Colors.white)),
+                    style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 14), side: const BorderSide(color: Colors.redAccent), backgroundColor: Colors.black),
+                  ),
+                ],
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                   decoration: BoxDecoration(color: Colors.black, border: Border.all(color: isErr ? Colors.redAccent : themeColor)),
