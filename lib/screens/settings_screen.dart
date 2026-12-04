@@ -23,7 +23,9 @@ import 'package:ffmpeg_kit_extended_flutter/ffmpeg_kit_extended_flutter.dart';
 import '../core/embedding_model.dart';
 import '../core/embedding_service.dart';
 import '../core/ffmpeg_executor.dart';
+import '../core/ghost_memory.dart';
 import '../core/ghost_settings.dart';
+import '../core/playlists.dart';
 import '../core/feedback_settings.dart';
 import '../core/model_lifecycle.dart';
 import '../core/storage_client.dart';
@@ -32,6 +34,7 @@ import '../screens/main_shell.dart';
 import '../services/ghost_brain.dart';
 import '../widgets/ghost_memory_reset_button.dart';
 import '../services/ghost_vector_index.dart';
+import '../services/sentinel_store.dart';
 import '../tabs/tab_library.dart';
 import '../widgets/cyber_backdrop.dart';
 import '../widgets/machine_rain.dart';
@@ -99,7 +102,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
   void initState() {
     super.initState();
     ModelLifecycle.instance.ensureInitialized();
-    unawaited(GhostVectorIndex.instance.loadFromDiskIfNeeded());
+    unawaited(GhostVectorIndex.instance.loadFromDiskIfNeeded().catchError((Object error) {
+      debugPrint('GHOST_VECTOR_INDEX: warm-up load failed: $error');
+    }));
     _loadKeys();
     _loadPendingRecoveries();
     unawaited(_loadProvenance());
@@ -602,7 +607,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       final prefs = await SharedPreferences.getInstance();
       
       final backup = <String, dynamic>{
-        'version': 1,
+        'version': 2,
         'timestamp': DateTime.now().toIso8601String(),
         'settings': {
           'acr_host': prefs.getString('acr_host') ?? "",
@@ -630,6 +635,35 @@ class _SettingsScreenState extends State<SettingsScreen> {
         if (posJson != null) queue.addAll(Map<String, dynamic>.from(jsonDecode(posJson) as Map));
         backup['playlists']['persist_queue'] = queue;
       }
+
+      final storeNotes = <String>[];
+      try {
+        await SentinelStore.instance.ensureLoaded();
+        backup['sentinel_store'] = SentinelStore.instance.exportHitsJson(SentinelStore.instance.allHits);
+      } catch (e) {
+        storeNotes.add('Sentinel index skipped: $e');
+      }
+      try {
+        final vectorBytes = await GhostVectorIndex.instance.exportIndexBytes();
+        if (vectorBytes != null) backup['ghost_vectors_b64'] = base64Encode(vectorBytes);
+      } catch (e) {
+        storeNotes.add('Vector index skipped: $e');
+      }
+      try {
+        final memoryBlob = await GhostMemory.exportBlob();
+        if (memoryBlob != null) backup['ghost_memory'] = memoryBlob;
+      } catch (e) {
+        storeNotes.add('Play history skipped: $e');
+      }
+      try {
+        await PlaylistStore.load();
+        if (PlaylistStore.loadFailed) {
+          throw StateError('Playlist library failed to load: ${PlaylistStore.loadError}');
+        }
+        backup['library'] = PlaylistStore.exportLibraryJson();
+      } catch (e) {
+        storeNotes.add('Playlists skipped: $e');
+      }
       
       final passphrase = await _promptPassphrase(
         title: 'FULL VAULT BACKUP',
@@ -648,7 +682,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
       if (!mounted) return;
       if (success == true) {
         final mode = passphrase.isNotEmpty ? 'PORTABLE PASSPHRASE' : 'ANDROID KEYSTORE';
-        setState(() => _backupStatus = "BACKUP COMPLETE ✓\nAES-256-GCM ($mode) written to Downloads.");
+        final skipped = storeNotes.isEmpty ? '' : '\nSkipped: ${storeNotes.join('; ')}';
+        setState(() => _backupStatus = "BACKUP COMPLETE ✓\nAES-256-GCM ($mode) written to Downloads.$skipped");
       } else {
         setState(() => _backupStatus = "ERR: Backup write failed.");
       }
@@ -691,7 +726,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
       final decrypted = await _decrypt(encryptedData, passphrase: passphrase);
       final backup = jsonDecode(decrypted) as Map<String, dynamic>;
       
-      if (backup['version'] != 1) {
+      final backupVersion = backup['version'];
+      if (backupVersion != 1 && backupVersion != 2) {
         if (!mounted) return;
         setState(() => _backupStatus = "ERR: Unsupported backup version.");
         return;
@@ -745,10 +781,53 @@ class _SettingsScreenState extends State<SettingsScreen> {
         await prefs.setString('persist_queue', jsonEncode({'paths': queue['paths'] ?? []}));
         await prefs.setString('persist_queue_pos', jsonEncode({'index': queue['index'] ?? 0, 'positionMs': queue['positionMs'] ?? 0}));
       }
+
+      final restoredStores = <String>[];
+      final failedStores = <String>[];
+      if (backupVersion == 2) {
+        final sentinelJson = backup['sentinel_store'];
+        if (sentinelJson is String && sentinelJson.isNotEmpty) {
+          try {
+            await SentinelStore.instance.restoreSnapshotJson(sentinelJson);
+            restoredStores.add('Sentinel index');
+          } catch (e) {
+            failedStores.add('Sentinel index: $e');
+          }
+        }
+        final vectorB64 = backup['ghost_vectors_b64'];
+        if (vectorB64 is String && vectorB64.isNotEmpty) {
+          try {
+            await GhostVectorIndex.instance.importIndexBytes(base64Decode(vectorB64));
+            restoredStores.add('Vector index');
+          } catch (e) {
+            failedStores.add('Vector index: $e');
+          }
+        }
+        final memoryBlob = backup['ghost_memory'];
+        if (memoryBlob is String && memoryBlob.isNotEmpty) {
+          try {
+            await GhostMemory.importBlob(memoryBlob);
+            restoredStores.add('Play history');
+          } catch (e) {
+            failedStores.add('Play history: $e');
+          }
+        }
+        final libraryJson = backup['library'];
+        if (libraryJson is String && libraryJson.isNotEmpty) {
+          try {
+            await PlaylistStore.importLibraryJson(libraryJson);
+            restoredStores.add('Playlists');
+          } catch (e) {
+            failedStores.add('Playlists: $e');
+          }
+        }
+      }
       
       if (!mounted) return;
       _loadKeys();
-      setState(() => _backupStatus = "RESTORE COMPLETE ✓\nSettings + EQ + Queue restored. Restart recommended.");
+      final restored = ['Settings', 'EQ', 'Queue', ...restoredStores];
+      final failed = failedStores.isEmpty ? '' : '\nFailed: ${failedStores.join('; ')}';
+      setState(() => _backupStatus = "RESTORE COMPLETE ✓\n${restored.join(' + ')} restored.$failed Restart recommended.");
     } catch (e) {
       if (!mounted) return;
       setState(() => _backupStatus = "ERR: Restore Fault: $e");

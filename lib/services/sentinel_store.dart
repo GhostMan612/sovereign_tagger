@@ -94,16 +94,26 @@ class SentinelTagSnapshot {
       };
 
   factory SentinelTagSnapshot.fromJson(Map<String, dynamic> json) {
+    for (final key in const ['TITLE', 'ARTIST', 'ALBUM_ARTIST', 'ALBUM', 'TRACK', 'YEAR', 'GENRE', 'LYRICS']) {
+      final value = json[key];
+      if (value != null && value is! String) {
+        throw FormatException('Sentinel tag snapshot $key is not a string');
+      }
+    }
+    final artwork = json['ARTWORK'];
+    if (artwork != null && artwork is! bool) {
+      throw const FormatException('Sentinel tag snapshot ARTWORK is not a bool');
+    }
     return SentinelTagSnapshot(
-      title: (json['TITLE'] ?? '').toString(),
-      artist: (json['ARTIST'] ?? '').toString(),
-      albumArtist: (json['ALBUM_ARTIST'] ?? '').toString(),
-      album: (json['ALBUM'] ?? '').toString(),
-      track: (json['TRACK'] ?? '').toString(),
-      year: (json['YEAR'] ?? '').toString(),
-      genre: (json['GENRE'] ?? '').toString(),
-      lyrics: (json['LYRICS'] ?? '').toString(),
-      artwork: json['ARTWORK'] == true,
+      title: (json['TITLE'] as String?) ?? '',
+      artist: (json['ARTIST'] as String?) ?? '',
+      albumArtist: (json['ALBUM_ARTIST'] as String?) ?? '',
+      album: (json['ALBUM'] as String?) ?? '',
+      track: (json['TRACK'] as String?) ?? '',
+      year: (json['YEAR'] as String?) ?? '',
+      genre: (json['GENRE'] as String?) ?? '',
+      lyrics: (json['LYRICS'] as String?) ?? '',
+      artwork: artwork == true,
     );
   }
 }
@@ -201,26 +211,58 @@ class SentinelHit {
       };
 
   factory SentinelHit.fromJson(Map<String, dynamic> json) {
-    final rawIssues = (json['issues'] as List?) ?? const [];
-    final rawTag = (json['tagSnapshot'] as Map?)?.cast<String, dynamic>() ?? const {};
-    final rawEvidence = (json['evidence'] as Map?)?.cast<String, dynamic>() ?? const {};
+    for (final key in const ['id', 'uri', 'path', 'displayName', 'expectedName', 'severity', 'status', 'statusReason', 'firstSeen', 'lastSeen', 'scanId']) {
+      final value = json[key];
+      if (value != null && value is! String) {
+        throw FormatException('Sentinel hit $key is not a string');
+      }
+    }
+    final size = json['size'];
+    if (size != null && size is! num) {
+      throw const FormatException('Sentinel hit size is not a number');
+    }
+    final dateAdded = json['dateAdded'];
+    if (dateAdded != null && dateAdded is! num) {
+      throw const FormatException('Sentinel hit dateAdded is not a number');
+    }
+    final rawIssues = json['issues'];
+    if (rawIssues != null && rawIssues is! List) {
+      throw const FormatException('Sentinel hit issues is not a list');
+    }
+    final issues = <String>[];
+    if (rawIssues is List) {
+      for (final item in rawIssues) {
+        if (item is! String) {
+          throw const FormatException('Sentinel hit issue is not a string');
+        }
+        issues.add(item);
+      }
+    }
+    final rawTag = json['tagSnapshot'];
+    if (rawTag != null && rawTag is! Map) {
+      throw const FormatException('Sentinel hit tagSnapshot is not an object');
+    }
+    final rawEvidence = json['evidence'];
+    if (rawEvidence != null && rawEvidence is! Map) {
+      throw const FormatException('Sentinel hit evidence is not an object');
+    }
     return SentinelHit(
-      id: (json['id'] ?? '').toString(),
-      uri: (json['uri'] ?? '').toString(),
-      path: (json['path'] ?? '').toString(),
-      size: (json['size'] is num) ? (json['size'] as num).toInt() : 0,
-      dateAdded: (json['dateAdded'] is num) ? (json['dateAdded'] as num).toInt() : 0,
-      displayName: (json['displayName'] ?? '').toString(),
-      expectedName: (json['expectedName'] ?? '').toString(),
-      issues: rawIssues.map((e) => e.toString()).toList(),
-      severity: (json['severity'] ?? 'medium').toString(),
-      tagSnapshot: SentinelTagSnapshot.fromJson(rawTag),
-      evidence: rawEvidence,
-      status: (json['status'] ?? SentinelStatus.open).toString(),
-      statusReason: (json['statusReason'] ?? '').toString(),
-      firstSeen: (json['firstSeen'] ?? '').toString(),
-      lastSeen: (json['lastSeen'] ?? '').toString(),
-      scanId: (json['scanId'] ?? '').toString(),
+      id: (json['id'] as String?) ?? '',
+      uri: (json['uri'] as String?) ?? '',
+      path: (json['path'] as String?) ?? '',
+      size: (size as num?)?.toInt() ?? 0,
+      dateAdded: (dateAdded as num?)?.toInt() ?? 0,
+      displayName: (json['displayName'] as String?) ?? '',
+      expectedName: (json['expectedName'] as String?) ?? '',
+      issues: issues,
+      severity: (json['severity'] as String?) ?? 'medium',
+      tagSnapshot: SentinelTagSnapshot.fromJson((rawTag as Map?)?.cast<String, dynamic>() ?? const {}),
+      evidence: (rawEvidence as Map?)?.cast<String, dynamic>() ?? const {},
+      status: (json['status'] as String?) ?? SentinelStatus.open,
+      statusReason: (json['statusReason'] as String?) ?? '',
+      firstSeen: (json['firstSeen'] as String?) ?? '',
+      lastSeen: (json['lastSeen'] as String?) ?? '',
+      scanId: (json['scanId'] as String?) ?? '',
     );
   }
 }
@@ -307,28 +349,52 @@ class SentinelScanProgress {
       };
 
   factory SentinelScanProgress.fromJson(Map<String, dynamic> json) {
+    for (final key in const ['scanId', 'startedAt']) {
+      final value = json[key];
+      if (value != null && value is! String) {
+        throw FormatException('Sentinel scan progress $key is not a string');
+      }
+    }
+    for (final key in const ['total', 'scanned', 'hits', 'sampled', 'sampleHits']) {
+      final value = json[key];
+      if (value != null && value is! num) {
+        throw FormatException('Sentinel scan progress $key is not a number');
+      }
+    }
     final pending = <String>[];
     final rawPending = json['pendingUris'];
+    if (rawPending != null && rawPending is! List) {
+      throw const FormatException('Sentinel scan progress pendingUris is not a list');
+    }
     if (rawPending is List) {
       for (final item in rawPending) {
-        pending.add(item.toString());
+        if (item is! String) {
+          throw const FormatException('Sentinel scan progress pendingUri is not a string');
+        }
+        pending.add(item);
       }
     }
     final sampled = <String>[];
     final rawSampled = json['sampledUris'];
+    if (rawSampled != null && rawSampled is! List) {
+      throw const FormatException('Sentinel scan progress sampledUris is not a list');
+    }
     if (rawSampled is List) {
       for (final item in rawSampled) {
-        sampled.add(item.toString());
+        if (item is! String) {
+          throw const FormatException('Sentinel scan progress sampledUri is not a string');
+        }
+        sampled.add(item);
       }
     }
     return SentinelScanProgress(
-      scanId: (json['scanId'] ?? '').toString(),
-      startedAt: (json['startedAt'] ?? '').toString(),
-      total: (json['total'] is num) ? (json['total'] as num).toInt() : 0,
-      scanned: (json['scanned'] is num) ? (json['scanned'] as num).toInt() : 0,
-      hits: (json['hits'] is num) ? (json['hits'] as num).toInt() : 0,
-      sampled: (json['sampled'] is num) ? (json['sampled'] as num).toInt() : 0,
-      sampleHits: (json['sampleHits'] is num) ? (json['sampleHits'] as num).toInt() : 0,
+      scanId: (json['scanId'] as String?) ?? '',
+      startedAt: (json['startedAt'] as String?) ?? '',
+      total: (json['total'] as num?)?.toInt() ?? 0,
+      scanned: (json['scanned'] as num?)?.toInt() ?? 0,
+      hits: (json['hits'] as num?)?.toInt() ?? 0,
+      sampled: (json['sampled'] as num?)?.toInt() ?? 0,
+      sampleHits: (json['sampleHits'] as num?)?.toInt() ?? 0,
       pendingUris: pending,
       sampledUris: sampled,
     );
@@ -341,11 +407,12 @@ class SentinelStore extends ChangeNotifier {
 
   static const int schemaVersion = 1;
   static const String fileName = 'sentinel_hits.json';
+  static const String progressFileName = 'sentinel_progress.json';
   static bool Function()? isHeavyOperationActive;
   static void Function(SentinelHit hit)? onOpenInForge;
   static Future<void> Function(List<SentinelHit> hits)? onSendToPipeline;
 
-  final List<SentinelHit> _hits = <SentinelHit>[];
+  final Map<String, SentinelHit> _hitsById = <String, SentinelHit>{};
   String? _lastScanId;
   String? _generatedAt;
   int _lastScanLibraryRevision = -1;
@@ -353,7 +420,7 @@ class SentinelStore extends ChangeNotifier {
   Future<void>? _loadFuture;
   Future<void> _pendingSave = Future<void>.value();
   bool _loadedOk = false;
-  List<SentinelHit> get allHits => List.unmodifiable(_hits);
+  List<SentinelHit> get allHits => List.unmodifiable(_hitsById.values);
   SentinelScanProgress? get scanProgress => _scanProgress;
 
   bool get libraryChangedSinceScan =>
@@ -365,6 +432,44 @@ class SentinelStore extends ChangeNotifier {
       await directory.create(recursive: true);
     }
     return File('${directory.path}/$fileName');
+  }
+
+  Future<File> _resolveProgressFile() async {
+    final directory = await getApplicationDocumentsDirectory();
+    if (!await directory.exists()) {
+      await directory.create(recursive: true);
+    }
+    return File('${directory.path}/$progressFileName');
+  }
+
+  static Map<String, dynamic> migratePayload(Map<String, dynamic> decoded) {
+    final rawVersion = decoded['schemaVersion'];
+    final fromVersion = rawVersion == null
+        ? 0
+        : rawVersion is int
+            ? rawVersion
+            : throw const FormatException('Sentinel store schemaVersion is not an integer');
+    if (fromVersion > schemaVersion) {
+      throw const FormatException('Unsupported Sentinel store schema');
+    }
+    if (fromVersion < 1) {
+      return <String, dynamic>{...decoded, 'schemaVersion': 1};
+    }
+    return decoded;
+  }
+
+  static List<SentinelHit> parseHits(Object? rawHits) {
+    if (rawHits is! List) {
+      throw const FormatException('Sentinel store hits are missing');
+    }
+    final parsed = <SentinelHit>[];
+    for (final entry in rawHits) {
+      if (entry is! Map) {
+        throw const FormatException('Sentinel store hit is not an object');
+      }
+      parsed.add(SentinelHit.fromJson(entry.cast<String, dynamic>()));
+    }
+    return parsed;
   }
 
   Future<void> ensureLoaded() => _loadFuture ??= _load();
@@ -379,7 +484,7 @@ class SentinelStore extends ChangeNotifier {
   void resetForTest() {
     _loadFuture = null;
     _loadedOk = false;
-    _hits.clear();
+    _hitsById.clear();
     _lastScanId = null;
     _generatedAt = null;
     _lastScanLibraryRevision = -1;
@@ -398,27 +503,19 @@ class SentinelStore extends ChangeNotifier {
       if (decoded is! Map<String, dynamic>) {
         throw const FormatException('Sentinel store is not an object');
       }
-      if (decoded['schemaVersion'] != schemaVersion) {
-        throw const FormatException('Unsupported Sentinel store schema');
-      }
-      final rawHits = decoded['hits'];
-      if (rawHits is! List) {
-        throw const FormatException('Sentinel store hits are missing');
-      }
-      final loadedHits = rawHits
-          .whereType<Map>()
-          .map((entry) => SentinelHit.fromJson(entry.cast<String, dynamic>()))
-          .toList();
-      _hits
+      final migrated = migratePayload(decoded);
+      final loadedHits = parseHits(migrated['hits']);
+      _hitsById
         ..clear()
-        ..addAll(loadedHits);
-      _lastScanId = decoded['scanId']?.toString();
-      _generatedAt = decoded['generatedAt']?.toString();
+        ..addEntries(loadedHits.map((hit) => MapEntry(hit.id, hit)));
+      _lastScanId = migrated['scanId']?.toString();
+      _generatedAt = migrated['generatedAt']?.toString();
       _scanProgress = null;
-      final rawProgress = decoded['progress'];
+      final rawProgress = migrated['progress'];
       if (rawProgress is Map) {
         _scanProgress = SentinelScanProgress.fromJson(rawProgress.cast<String, dynamic>());
       }
+      await _loadProgressDelta();
       _loadedOk = true;
       notifyListeners();
     } catch (error, stackTrace) {
@@ -427,6 +524,58 @@ class SentinelStore extends ChangeNotifier {
       debugPrint('SENTINEL: Failed to load $fileName: $error');
       Error.throwWithStackTrace(error, stackTrace);
     }
+  }
+
+  Future<void> _loadProgressDelta() async {
+    final file = await _resolveProgressFile();
+    if (!await file.exists()) return;
+    try {
+      final decoded = jsonDecode(await file.readAsString());
+      if (decoded is! Map<String, dynamic>) {
+        throw const FormatException('Sentinel progress delta is not an object');
+      }
+      _scanProgress = SentinelScanProgress.fromJson(decoded);
+    } catch (error) {
+      debugPrint('SENTINEL: Ignoring corrupt $progressFileName: $error');
+      try {
+        await file.delete();
+      } catch (_) {}
+    }
+  }
+
+  Future<void> _writeProgressDelta() async {
+    final progress = _scanProgress;
+    if (progress == null) return;
+    final file = await _resolveProgressFile();
+    final partFile = File('${file.path}.part');
+    await partFile.writeAsString(jsonEncode(progress.toJson()), flush: true);
+    await partFile.rename(file.path);
+  }
+
+  Future<void> restoreSnapshotJson(String json) async {
+    final decoded = jsonDecode(json);
+    if (decoded is! Map<String, dynamic>) {
+      throw const FormatException('Sentinel backup is not an object');
+    }
+    final migrated = migratePayload(decoded);
+    final restored = parseHits(migrated['hits']);
+    _hitsById
+      ..clear()
+      ..addEntries(restored.map((hit) => MapEntry(hit.id, hit)));
+    _lastScanId = migrated['scanId']?.toString();
+    _generatedAt = migrated['generatedAt']?.toString();
+    final rawProgress = migrated['progress'];
+    _scanProgress = rawProgress is Map
+        ? SentinelScanProgress.fromJson(rawProgress.cast<String, dynamic>())
+        : null;
+    _loadedOk = true;
+    _loadFuture = Future<void>.value();
+    await saveAtomically();
+    final progressFile = await _resolveProgressFile();
+    if (await progressFile.exists()) {
+      await progressFile.delete();
+    }
+    notifyListeners();
   }
 
   Future<void> saveAtomically() {
@@ -491,7 +640,7 @@ class SentinelStore extends ChangeNotifier {
     final file = await _resolveStoreFile();
     final partFile = File('${file.path}.part');
     await partFile.writeAsString(
-      const JsonEncoder.withIndent('  ').convert(_snapshotPayload(_hits)),
+      const JsonEncoder.withIndent('  ').convert(_snapshotPayload(allHits)),
       flush: true,
     );
     await partFile.rename(file.path);
@@ -502,7 +651,7 @@ class SentinelStore extends ChangeNotifier {
     final byStatus = <String, int>{};
     final byIssue = <String, int>{};
     final bySeverity = <String, int>{};
-    for (final h in _hits) {
+    for (final h in _hitsById.values) {
       byStatus[h.status] = (byStatus[h.status] ?? 0) + 1;
       if (h.status == SentinelStatus.open) {
         bySeverity[h.severity] = (bySeverity[h.severity] ?? 0) + 1;
@@ -512,7 +661,7 @@ class SentinelStore extends ChangeNotifier {
       }
     }
     return SentinelSummary(
-      totalHits: _hits.length,
+      totalHits: _hitsById.length,
       byStatus: byStatus,
       byIssue: byIssue,
       bySeverity: bySeverity,
@@ -524,7 +673,7 @@ class SentinelStore extends ChangeNotifier {
 
   Future<List<SentinelHit>> sentinelHits({String? issue, String? severity, String? status = SentinelStatus.open, int limit = 10}) async {
     await ensureLoaded();
-    final filtered = _hits.where((h) {
+    final filtered = _hitsById.values.where((h) {
       if (status != null && status.isNotEmpty && h.status != status) return false;
       if (severity != null && severity.isNotEmpty && h.severity != severity) return false;
       if (issue != null && issue.isNotEmpty && !h.issues.contains(issue)) return false;
@@ -535,21 +684,13 @@ class SentinelStore extends ChangeNotifier {
 
   Future<SentinelHit?> sentinelHit(String id) async {
     await ensureLoaded();
-    for (final h in _hits) {
-      if (h.id == id) return h;
-    }
-    return null;
+    return _hitsById[id];
   }
 
-  SentinelHit? byId(String id) {
-    for (final h in _hits) {
-      if (h.id == id) return h;
-    }
-    return null;
-  }
+  SentinelHit? byId(String id) => _hitsById[id];
 
   SentinelHit? byUri(String uri) {
-    for (final h in _hits) {
+    for (final h in _hitsById.values) {
       if (h.uri == uri) return h;
     }
     return null;
@@ -558,12 +699,7 @@ class SentinelStore extends ChangeNotifier {
   Future<void> upsertAll(List<SentinelHit> incoming) async {
     await ensureLoaded();
     for (final hit in incoming) {
-      final idx = _hits.indexWhere((h) => h.id == hit.id);
-      if (idx >= 0) {
-        _hits[idx] = hit;
-      } else {
-        _hits.add(hit);
-      }
+      _hitsById[hit.id] = hit;
     }
     await saveAtomically();
     notifyListeners();
@@ -571,9 +707,11 @@ class SentinelStore extends ChangeNotifier {
 
   Future<void> removeAll(List<String> ids) async {
     await ensureLoaded();
-    final before = _hits.length;
-    _hits.removeWhere((h) => ids.contains(h.id));
-    if (_hits.length != before) {
+    final before = _hitsById.length;
+    for (final id in ids) {
+      _hitsById.remove(id);
+    }
+    if (_hitsById.length != before) {
       await saveAtomically();
       notifyListeners();
     }
@@ -586,11 +724,11 @@ class SentinelStore extends ChangeNotifier {
     await ensureLoaded();
     var changed = false;
     final nowIso = DateTime.now().toUtc().toIso8601String();
-    for (var i = 0; i < _hits.length; i++) {
-      final hit = _hits[i];
+    for (final entry in _hitsById.entries.toList()) {
+      final hit = entry.value;
       if (hit.status == SentinelStatus.stale) continue;
       if (hit.uri.isEmpty || seenUris.contains(hit.uri)) continue;
-      _hits[i] = hit.copyWith(status: SentinelStatus.stale, statusReason: 'File no longer in MediaStore', lastSeen: nowIso);
+      _hitsById[entry.key] = hit.copyWith(status: SentinelStatus.stale, statusReason: 'File no longer in MediaStore', lastSeen: nowIso);
       changed = true;
     }
     if (changed) {
@@ -601,9 +739,9 @@ class SentinelStore extends ChangeNotifier {
 
   Future<void> pruneStale() async {
     await ensureLoaded();
-    final before = _hits.length;
-    _hits.removeWhere((h) => h.status == SentinelStatus.stale);
-    if (_hits.length != before) {
+    final before = _hitsById.length;
+    _hitsById.removeWhere((_, h) => h.status == SentinelStatus.stale);
+    if (_hitsById.length != before) {
       await saveAtomically();
       notifyListeners();
     }
@@ -621,13 +759,17 @@ class SentinelStore extends ChangeNotifier {
   Future<void> saveScanProgress(SentinelScanProgress value) async {
     _requireLoaded();
     _scanProgress = value;
-    await saveAtomically();
+    await _writeProgressDelta();
   }
 
   void notifyScanStateChanged() => notifyListeners();
 
   Future<void> clearScanProgress() async {
     _requireLoaded();
+    final progressFile = await _resolveProgressFile();
+    if (await progressFile.exists()) {
+      await progressFile.delete();
+    }
     if (_scanProgress == null) return;
     _scanProgress = null;
     await saveAtomically();
@@ -636,13 +778,12 @@ class SentinelStore extends ChangeNotifier {
 
   Future<bool> sentinelOpenInForge(String hitId) async {
     await ensureLoaded();
-    final idx = _hits.indexWhere((h) => h.id == hitId);
-    if (idx < 0 || _hits[idx].path.isEmpty) return false;
-    final hit = _hits[idx];
+    final hit = _hitsById[hitId];
+    if (hit == null || hit.path.isEmpty) return false;
     final handler = onOpenInForge;
     if (handler == null) return false;
     handler(hit);
-    _hits[idx] = hit.copyWith(status: SentinelStatus.inForge, lastSeen: DateTime.now().toUtc().toIso8601String());
+    _hitsById[hitId] = hit.copyWith(status: SentinelStatus.inForge, lastSeen: DateTime.now().toUtc().toIso8601String());
     await saveAtomically();
     notifyListeners();
     return true;
@@ -652,21 +793,25 @@ class SentinelStore extends ChangeNotifier {
     await ensureLoaded();
     final handler = onSendToPipeline;
     if (handler == null) return 0;
-    final selected = _hits.where((hit) => hitIds.contains(hit.id)).toList();
+    final selected = <SentinelHit>[];
+    for (final id in hitIds) {
+      final hit = _hitsById[id];
+      if (hit != null) selected.add(hit);
+    }
     if (selected.isEmpty) return 0;
     await handler(List<SentinelHit>.unmodifiable(selected));
     var count = 0;
     final nowIso = DateTime.now().toUtc().toIso8601String();
-    for (var i = 0; i < _hits.length; i++) {
-      if (hitIds.contains(_hits[i].id)) {
-        _hits[i] = _hits[i].copyWith(
-          status: SentinelStatus.inPipeline,
-          statusReason: 'Sent to Pipeline',
-          evidence: <String, dynamic>{..._hits[i].evidence, 'sentinelHandoff': 'pipeline', 'sentinelHandoffAt': nowIso},
-          lastSeen: nowIso,
-        );
-        count++;
-      }
+    for (final id in hitIds) {
+      final hit = _hitsById[id];
+      if (hit == null) continue;
+      _hitsById[id] = hit.copyWith(
+        status: SentinelStatus.inPipeline,
+        statusReason: 'Sent to Pipeline',
+        evidence: <String, dynamic>{...hit.evidence, 'sentinelHandoff': 'pipeline', 'sentinelHandoffAt': nowIso},
+        lastSeen: nowIso,
+      );
+      count++;
     }
     if (count > 0) {
       await saveAtomically();
@@ -683,9 +828,8 @@ class SentinelStore extends ChangeNotifier {
 
   Future<bool> recordGhostAction(String hitId, {required String action, required String source, required String reason}) async {
     await ensureLoaded();
-    final idx = _hits.indexWhere((h) => h.id == hitId);
-    if (idx < 0) return false;
-    final hit = _hits[idx];
+    final hit = _hitsById[hitId];
+    if (hit == null) return false;
     final trail = <Map<String, dynamic>>[];
     final existing = hit.evidence['ghost'];
     if (existing is List) {
@@ -699,7 +843,7 @@ class SentinelStore extends ChangeNotifier {
       'at': DateTime.now().toUtc().toIso8601String(),
       'reason': reason,
     });
-    _hits[idx] = hit.copyWith(evidence: <String, dynamic>{...hit.evidence, 'ghost': trail});
+    _hitsById[hitId] = hit.copyWith(evidence: <String, dynamic>{...hit.evidence, 'ghost': trail});
     await saveAtomically();
     notifyListeners();
     return true;
@@ -707,9 +851,9 @@ class SentinelStore extends ChangeNotifier {
 
   Future<bool> _transitionStatus(String hitId, {required String status, required String reason}) async {
     await ensureLoaded();
-    final idx = _hits.indexWhere((h) => h.id == hitId);
-    if (idx < 0) return false;
-    _hits[idx] = _hits[idx].copyWith(status: status, statusReason: reason, lastSeen: DateTime.now().toUtc().toIso8601String());
+    final hit = _hitsById[hitId];
+    if (hit == null) return false;
+    _hitsById[hitId] = hit.copyWith(status: status, statusReason: reason, lastSeen: DateTime.now().toUtc().toIso8601String());
     await saveAtomically();
     notifyListeners();
     return true;

@@ -87,6 +87,7 @@ void main() {
     SharedPreferences.resetStatic();
     for (final name in <String>[
       SentinelStore.fileName,
+      SentinelStore.progressFileName,
       'sovereign_library.json',
       'sovereign_library.json.corrupt',
     ]) {
@@ -117,11 +118,15 @@ void main() {
       await file.writeAsString('{"schemaVersion":1,"hits":[]}');
       await store.ensureLoaded();
       await store.setScanMetadata('scan-1', '2026-12-04T00:00:00Z');
+      final beforeProgress = await file.readAsString();
       await store.saveScanProgress(_progress());
-      final payload = jsonDecode(await file.readAsString()) as Map<String, dynamic>;
-      expect(payload['scanId'], 'scan-1');
-      expect((payload['progress'] as Map<String, dynamic>)['scanId'], 'scan-1');
+      expect(await file.readAsString(), beforeProgress);
+      final deltaFile = File('${sandbox.path}/${SentinelStore.progressFileName}');
+      final delta = jsonDecode(await deltaFile.readAsString()) as Map<String, dynamic>;
+      expect(delta['scanId'], 'scan-1');
+      expect(delta['scanned'], 4);
       await store.clearScanProgress();
+      expect(await deltaFile.exists(), isFalse);
       final cleared = jsonDecode(await file.readAsString()) as Map<String, dynamic>;
       expect(cleared['progress'], isNull);
     });
