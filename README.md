@@ -116,7 +116,7 @@ The application operates as a unified, multi-tiered reactive stack orchestrating
   - *Two-Pass EBU R128 Loudnorm:* Runs pass 1 JSON analysis (`loudnorm=I=-14:LRA=11:TP=-1.5:print_format=json`), extracts `measured_I`, `measured_LRA`, `measured_TP`, and `measured_thresh`, and applies linear normalization in pass 2.
   - *ReplayGain Scanner:* Analyzes tracks using `ebur128` filter and injects standard `REPLAYGAIN_TRACK_GAIN`, `REPLAYGAIN_TRACK_PEAK`, `REPLAYGAIN_ALBUM_GAIN`, and `REPLAYGAIN_ALBUM_PEAK` into ID3 `TXXX` frames.
   - *Audiophile Mastering:* SoX Resampler (`aresample=soxr`) with selectable sample rates (44.1kHz, 48kHz, 96kHz) and 16-bit / 24-bit bit-depth expansion.
-  - *15-Band Equalizer (AutoEq):* Parametric 15-band audio processing ($25\text{ Hz}$ to $16\text{ kHz}$, $Q=1.2$).
+  - *15-Band Equalizer (AutoEq):* Parametric 15-band audio processing ($25\text{ Hz}$ to $16\text{ kHz}$). The $Q=1.2$ width applies only to the Workbench FFmpeg render (`equalizer` filter); the player's live 15-band EQ mapping carries gains only, with no Q.
   - *Lossless Container Surgery:* Extracts audio streams with zero re-encoding (`-c:a copy`), optimizes MP4/M4A streaming layouts via `+faststart` (`moov` atom relocation ahead of `mdat`), and splits chapter tracks losslessly.
   - *Granular DSP:* Variable-rate pitch shifting (Varispeed, Rubberband, and Atempo algorithms), dynamic denoise (`afftdn`), de-esser, limiter, multiband compand, and DC highpass filter.
   - *Studio Audio Recorder:* Lossless 48kHz / 16-bit mono/stereo PCM recording directly to WAV via Android's low-latency `AudioRecord` API with pre-allocated direct `ByteBuffer` reuse.
