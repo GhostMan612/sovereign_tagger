@@ -354,7 +354,7 @@ class StorageBridge(private val context: Context) {
             } catch (_: Exception) {}
         }
         if (bitmap == null) {
-            bitmap = decodeSampled(uri, edge)
+            bitmap = decodeSampled(uri, edge)?.let { applyExifRotation(uri, it) }
         }
         val bmp = bitmap ?: return null
         val stream = ByteArrayOutputStream()
@@ -479,14 +479,12 @@ class StorageBridge(private val context: Context) {
             val orientation = context.contentResolver.openInputStream(uri)?.use { input ->
                 ExifInterface(input).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
             } ?: ExifInterface.ORIENTATION_NORMAL
-            val degrees = when (orientation) {
-                ExifInterface.ORIENTATION_ROTATE_90 -> 90f
-                ExifInterface.ORIENTATION_ROTATE_180 -> 180f
-                ExifInterface.ORIENTATION_ROTATE_270 -> 270f
-                else -> 0f
+            val transform = ExifOrientation.transformFor(orientation) ?: return bitmap
+            val matrix = Matrix().apply {
+                if (transform.flipH) postScale(-1f, 1f)
+                if (transform.flipV) postScale(1f, -1f)
+                if (transform.rotateDegrees != 0f) postRotate(transform.rotateDegrees)
             }
-            if (degrees == 0f) return bitmap
-            val matrix = Matrix().apply { postRotate(degrees) }
             Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
         } catch (_: Exception) {
             bitmap
