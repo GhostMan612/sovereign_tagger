@@ -904,7 +904,7 @@ class _TabGrabberState extends State<TabGrabber> {
       } else {
         setState(() {
           _isBusy = false;
-          _statusMessage = "ERR: Search Failed: ${data['message']}";
+          _statusMessage = formatGrabberError("Search Failed: ${data['message']}", cookiesInstalled: _cookiesInstalled);
         });
       }
     } catch (e) {
