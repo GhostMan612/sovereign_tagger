@@ -304,15 +304,15 @@ Sovereign Tagger incorporates a dedicated media forensics suite accessible via *
 
 ## 7. Subsystem 9: Backup & Credential Handling
 
-### 7.1 Legacy Reversible Backup (`.bin`) — NOT ENCRYPTED
+### 7.1 Authenticated Backup (`.bin`) — AES-256-GCM
 - **Payload:** Exports application preferences, EQ presets, queue/playlists, and third-party API credentials into Downloads.
-- **Current encoding:** Single-byte XOR with a fixed public byte (`0x53`), followed by Base64. This is reversible obfuscation, **not cryptographic encryption**. Anyone with the backup file can recover the credentials.
-- **Safety:** Treat exported `sovereign_config.bin` files as secrets. Do not share, upload, or sync them to untrusted destinations. Existing files remain exposed until securely destroyed or replaced.
-- **Portability:** The current backup is restorable across installations; a future authenticated-encryption format must include an explicit migration plan.
+- **Current encoding:** Authenticated AES-256-GCM (`SOV2:K` device-Keystore key, or `SOV2:P` passphrase-derived key for portable exports). Legacy single-byte XOR (`0x53`) + Base64 backups are no longer importable. Pre-existing XOR `.bin` files in Downloads remain trivially recoverable by anyone holding them until securely destroyed or replaced.
+- **Safety:** Treat exported `sovereign_config.bin` files as secrets. Do not share, upload, or sync them to untrusted destinations.
+- **Portability:** The current backup is restorable across installations on the same device Keystore, or with the passphrase for `SOV2:P` exports.
 
 ### 7.2 API Credentials Governance
-- Genius, ACRCloud, and Hugging Face credentials currently live in app-private `SharedPreferences` and are also included in user-exported, reversibly obfuscated `.bin` backups in shared Downloads.
-- No credentials should be committed to source control. SharedPreferences and legacy exports are **not** substitutes for an authenticated encrypted vault.
+- Genius, ACRCloud, pCloud, and Hugging Face credentials live in the Keystore-backed encrypted vault (`SecretStore`); any plaintext copies left in app-private `SharedPreferences` by older builds are migrated into the vault at boot and removed. Credentials are included in user-exported `.bin` backups in shared Downloads only in the authenticated-encrypted form above.
+- No credentials should be committed to source control. SharedPreferences is **not** a substitute for an authenticated encrypted vault.
 
 ---
 

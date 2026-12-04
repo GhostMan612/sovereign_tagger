@@ -4,7 +4,6 @@
 // ============================================================
 
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -254,12 +253,6 @@ class StorageClient {
       }
       return res;
     }
-    try {
-      final xorBytes = base64Decode(trimmed);
-      final bytes = xorBytes.map((b) => b ^ 0x53).toList();
-      final decoded = utf8.decode(bytes);
-      if (decoded.startsWith('{')) return decoded;
-    } catch (_) {}
     throw ArgumentError('Unrecognized backup format or corrupted payload');
   }
 

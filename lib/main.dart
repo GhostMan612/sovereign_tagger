@@ -29,6 +29,10 @@ void main() async {
   if (savedColor != null) {
     SovereignState.accentColor.value = Color(savedColor);
   }
+  final migratedSecrets = await SecretStore.migrateLegacyTokens(prefs);
+  if (migratedSecrets.isNotEmpty) {
+    debugPrint('BOOT: migrated ${migratedSecrets.length} legacy plaintext credential(s) to the encrypted vault');
+  }
 await FeedbackSettings.load(prefs);
   await CloudSettings.load(prefs);
     Sfx.init();
@@ -131,13 +135,6 @@ class _SplashScreenState extends State<SplashScreen> {
       final data = await storageChannel.invokeMethod('autoImportConfig');
       if (data != null && data.toString().isNotEmpty) {
         String jsonStr = data.toString().trim();
-        if (!jsonStr.startsWith('{')) {
-          try {
-            final decoded = base64Decode(jsonStr);
-            final decryptedBytes = decoded.map((b) => b ^ 0x53).toList();
-            jsonStr = utf8.decode(decryptedBytes);
-          } catch (_) {}
-        }
         if (jsonStr.startsWith('{')) {
           final config = jsonDecode(jsonStr);
           

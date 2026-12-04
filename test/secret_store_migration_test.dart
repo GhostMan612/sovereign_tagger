@@ -40,24 +40,45 @@ void main() {
     messenger.setMockMethodCallHandler(SecretStore.channel, null);
   });
 
-  test('legacy plaintext is migrated only after verified encrypted readback', () async {
+  test('boot sweep migrates legacy plaintext with verified encrypted readback', () async {
     SharedPreferences.setMockInitialValues({'genius_key': 'fixture-only'});
     final prefs = await SharedPreferences.getInstance();
-    expect(await SecretStore.read(prefs, 'genius_key'), 'fixture-only');
+    expect(await SecretStore.migrateLegacyTokens(prefs), ['genius_key']);
     expect(encrypted['genius_key'], 'fixture-only');
     expect(prefs.containsKey('genius_key'), isFalse);
     expect(await SecretStore.read(prefs, 'genius_key'), 'fixture-only');
   });
 
-  test('vault failure retains sole legacy copy, never reports successful migration', () async {
+  test('vault failure during sweep retains sole legacy copy, never reports migration', () async {
     SharedPreferences.setMockInitialValues({'acr_secret': 'fixture-only'});
     final prefs = await SharedPreferences.getInstance();
     denyWrite = true;
-    await expectLater(
-      SecretStore.read(prefs, 'acr_secret'),
-      throwsA(isA<PlatformException>()),
-    );
+    expect(await SecretStore.migrateLegacyTokens(prefs), isEmpty);
     expect(prefs.getString('acr_secret'), 'fixture-only');
+    expect(encrypted.containsKey('acr_secret'), isFalse);
+  });
+
+  test('sweep is a no-op when no legacy values are present', () async {
+    final prefs = await SharedPreferences.getInstance();
+    expect(await SecretStore.migrateLegacyTokens(prefs), isEmpty);
+    expect(encrypted, isEmpty);
+  });
+
+  test('already-migrated value is not re-migrated and vault value wins over stale legacy copy', () async {
+    SharedPreferences.setMockInitialValues({'genius_key': 'stale-legacy'});
+    encrypted['genius_key'] = 'vault-value';
+    final prefs = await SharedPreferences.getInstance();
+    expect(await SecretStore.migrateLegacyTokens(prefs), isEmpty);
+    expect(encrypted['genius_key'], 'vault-value');
+    expect(prefs.containsKey('genius_key'), isFalse);
+    expect(await SecretStore.read(prefs, 'genius_key'), 'vault-value');
+  });
+
+  test('read no longer migrates legacy plaintext on its own', () async {
+    SharedPreferences.setMockInitialValues({'hf_token': 'fixture-only'});
+    final prefs = await SharedPreferences.getInstance();
+    expect(await SecretStore.read(prefs, 'hf_token'), isEmpty);
+    expect(prefs.getString('hf_token'), 'fixture-only');
   });
 
   test('writes and deletes survive a fresh pref access without plaintext', () async {
