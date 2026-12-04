@@ -98,6 +98,16 @@ class _GrabCard {
       };
 }
 
+String playlistFinishedMessage(int readyCount, List<Map<String, dynamic>> errors) {
+  if (errors.isEmpty) return '$readyCount Tracks Ready Below. Nothing Is Saved Until You Say So.';
+  final titles = <String>[];
+  for (final e in errors) {
+    final title = (e['title']?.toString() ?? '').trim();
+    titles.add(title.isEmpty ? 'Untitled track' : title);
+  }
+  return '$readyCount Ready, ${errors.length} Failed. Nothing Is Saved Until You Say So.\nFailed: ${titles.join(', ')}';
+}
+
 class TabGrabber extends StatefulWidget {
   const TabGrabber({super.key});
   @override
@@ -507,6 +517,7 @@ class _TabGrabberState extends State<TabGrabber> {
       }
       if (data['isPlaylist'] == true) {
         final items = ((data['items'] as List?) ?? const []).whereType<Map>().toList();
+        final errors = ((data['errors'] as List?) ?? const []).whereType<Map>().map((e) => e.cast<String, dynamic>()).toList();
         for (var i = 0; i < items.length; i++) {
           if (!mounted) return;
           setState(() {
@@ -516,7 +527,7 @@ class _TabGrabberState extends State<TabGrabber> {
           final item = items[i].cast<String, dynamic>();
           await _processAudio(job, item['filePath'].toString(), (item['info'] as Map?)?.cast<String, dynamic>() ?? {});
         }
-        _finishJob(job, "${items.length} Tracks Ready Below. Nothing Is Saved Until You Say So.");
+        _finishJob(job, playlistFinishedMessage(items.length, errors));
         return;
       }
       final path = data['filePath']?.toString() ?? '';

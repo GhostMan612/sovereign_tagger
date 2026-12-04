@@ -283,6 +283,9 @@ class _SentinelScreenState extends State<SentinelScreen> {
       if (sent == 0) {
         setState(() => _status = 'ERR: PIPELINE HANDOFF NOT AVAILABLE — OPEN THE PIPELINE TAB ONCE, THEN RETRY');
       } else {
+        for (final hit in targets) {
+          await _store.recordGhostAction(hit.id, action: 'send_to_pipeline', source: 'sentinel/screen', reason: 'Operator sent to Pipeline from Sentinel screen');
+        }
         setState(() {
           _status = 'SENT $sent TO PIPELINE — OPEN THE PIPELINE TAB TO RUN THE BATCH';
           _selected.removeWhere((id) => targets.any((h) => h.id == id));
@@ -358,7 +361,9 @@ class _SentinelScreenState extends State<SentinelScreen> {
     final reason = await _askReason(title: 'IGNORE ${hits.length} HIT${hits.length == 1 ? '' : 'S'}', hint: 'REASON (OPTIONAL)');
     if (reason == null) return;
     for (final hit in hits) {
-      await _store.sentinelIgnore(hit.id, reason);
+      if (await _store.sentinelIgnore(hit.id, reason)) {
+        await _store.recordGhostAction(hit.id, action: 'ignore', source: 'sentinel/screen', reason: reason.trim().isEmpty ? 'OPERATOR_IGNORED' : reason.trim());
+      }
     }
     if (!mounted) return;
     setState(() {
@@ -426,7 +431,9 @@ class _SentinelScreenState extends State<SentinelScreen> {
     if (confirmed != true) return;
     final reason = note.isNotEmpty ? note : choice;
     for (final hit in hits) {
-      await _store.sentinelMarkUncompletable(hit.id, reason);
+      if (await _store.sentinelMarkUncompletable(hit.id, reason)) {
+        await _store.recordGhostAction(hit.id, action: 'mark_uncompletable', source: 'sentinel/screen', reason: reason);
+      }
     }
     if (!mounted) return;
     setState(() {
