@@ -24,10 +24,6 @@ class EqMapper {
     return 0;
   }
 
-  static List<double> mapToDevice(List<double> gains15, List<double> deviceCenters, double minDb, double maxDb) {
-    return [for (final c in deviceCenters) gainAt(gains15, c).clamp(minDb, maxDb).toDouble()];
-  }
-
   static double parseGainDb(String? raw) {
     if (raw == null) return double.nan;
     final m = RegExp(r'[-+]?\d+(?:\.\d+)?').firstMatch(raw);

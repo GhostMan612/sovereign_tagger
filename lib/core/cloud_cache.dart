@@ -95,8 +95,4 @@ class CloudCache {
     }
   }
 
-  static Future<void> evictKeeping(Set<String> protectedPaths) async {
-    final dir = await _dir();
-    await _evict(dir, protectedPaths: protectedPaths);
-  }
 }

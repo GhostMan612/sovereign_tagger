@@ -133,29 +133,6 @@ class DspOperation {
     "Fake-Lossless & DR Audit",
   ];
 
-  static const List<String> preserveOperations = [
-    "Normalize Audio (LUFS -14)",
-    "Granular Audio DSP (Speed/Reverb)",
-    "Apply Fades",
-    "Fold To Mono",
-    "Trim Silence",
-    "Trim To Silence (Precise)",
-    "AI Denoise (afftdn)",
-    "Parametric EQ",
-    "Compress Dynamics",
-    "15-Band Equalizer (AutoEq)",
-    "Insert Silence",
-    "Delete Region",
-    "Click/Pop Repair (adeclick)",
-    "De-Esser",
-    "Limiter",
-    "Multiband Compress (mcompand)",
-    "Chorus (spatial)",
-    "Compand (dynamic shaping)",
-    "Firequalizer Curve EQ",
-    "DC/Rumble Fix (highpass)"
-  ];
-
   static bool isBatchable(String op) {
     return chainableOperations.contains(op) ||
         op == "Convert Format" ||
@@ -173,8 +150,6 @@ class DspOperation {
   static bool producesAudioOutput(String op) => !producesVideoOutput(op);
 
   static bool isForensicOp(String op) => forensicOperations.contains(op);
-
-  static bool isPreserveOp(String op) => preserveOperations.contains(op);
 
   static String outputExtension(
     String inputPath,

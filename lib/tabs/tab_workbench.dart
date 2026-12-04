@@ -1217,6 +1217,11 @@ class _TabWorkbenchState extends State<TabWorkbench> {
 
         if (loudnormFilter != null) filters.insert(0, loudnormFilter);
 
+        if (filters.isEmpty) {
+          setState(() { _isProcessing = false; _statusMessage = "ERR: CHAIN BUILT NO FILTERS. Check op settings (all EQ at zero, no speed/reverb change)."; });
+          return;
+        }
+
         final filterChain = buildAudioFilterChainArg(filters);
         command = '-y -i "$_selectedFilePath" $filterChain -vn ${_audioCodecArgs(ext)} "$outPath"';
       }
@@ -1401,6 +1406,7 @@ class _TabWorkbenchState extends State<TabWorkbench> {
     if (op == "Normalize Audio (LUFS -14)") {
       filters.insert(0, buildLoudnormFilter(mode: _normMode));
     }
+    if (filters.isEmpty) throw StateError("ERR: CHAIN BUILT NO FILTERS. Check op settings (all EQ at zero, no speed/reverb change).");
     final chain = buildAudioFilterChainArg(filters);
     return '-y -i "$inputPath" $chain -vn ${_audioCodecArgs(_outputExtFor(inputPath, op))} "$outPath"';
   }

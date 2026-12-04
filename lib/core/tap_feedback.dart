@@ -24,19 +24,9 @@ class TapFeedback {
     Sfx.play(SfxId.tap);
   }
 
-  static void machineBoop() {
-    _haptic(HapticFeedback.mediumImpact);
-    Sfx.play(SfxId.message);
-  }
-
   static void machineConfirm() {
     _haptic(HapticFeedback.heavyImpact);
     Sfx.play(SfxId.confirm);
-  }
-
-  static void machineError() {
-    HapticFeedback.vibrate();
-    Sfx.play(SfxId.error);
   }
 
   static void play(SfxId id, {Future<void> Function()? haptic}) {
