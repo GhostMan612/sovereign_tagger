@@ -34,7 +34,7 @@ SentinelHit _hit(String id, {String severity = 'medium'}) {
     expectedName: '01 - Sample Artist · Track $id.mp3',
     issues: const ['MISSING_TITLE'],
     severity: severity,
-    tagSnapshot: const SentinelTagSnapshot(title: 'Track $id', artist: 'Sample Artist'),
+    tagSnapshot: SentinelTagSnapshot(title: 'Track $id', artist: 'Sample Artist'),
     firstSeen: '2026-12-04T00:00:00Z',
     lastSeen: '2026-12-04T00:00:00Z',
     scanId: 'scan-1',
