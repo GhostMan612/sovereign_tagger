@@ -59,7 +59,6 @@ class GhostMemory {
 
   static List<GhostPlayRecord> get history => List.unmodifiable(_history);
   static Map<String, int> get artistCounts => Map.unmodifiable(_artistCounts);
-  static Map<String, String> get nameFixes => Map.unmodifiable(_nameFixes);
   static String get lastSentinelSummary => _lastSentinelSummary;
 
   static Future<void> ensureLoaded() => _loadFuture ??= _load();
@@ -160,16 +159,6 @@ class GhostMemory {
     await _persist();
   });
 
-  static Future<void> recordNameCorrection(
-    String rawName,
-    String canonicalName,
-  ) => _enqueue(() async {
-    await ensureLoaded();
-    if (rawName.trim().isEmpty || canonicalName.trim().isEmpty) return;
-    _nameFixes[rawName.trim().toLowerCase()] = canonicalName.trim();
-    await _persist();
-  });
-
   static Future<void> recordSentinelSummary(String summary, {bool Function()? isCurrent}) =>
       _enqueue(() async {
     await ensureLoaded();
@@ -191,16 +180,6 @@ class GhostMemory {
       claimed = true;
     });
     return claimed;
-  }
-
-  static Future<List<GhostPlayRecord>> playedYesterday() async {
-    await ensureLoaded();
-    final now = DateTime.now();
-    final startOfToday = DateTime(now.year, now.month, now.day);
-    final startOfYesterday = DateTime(now.year, now.month, now.day - 1);
-    return _history.where((record) =>
-        record.playedAtMs >= startOfYesterday.millisecondsSinceEpoch &&
-        record.playedAtMs < startOfToday.millisecondsSinceEpoch).toList();
   }
 
   static Future<List<String>> topArtists({int limit = 5}) async {

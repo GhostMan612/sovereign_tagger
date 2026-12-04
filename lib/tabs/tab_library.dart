@@ -100,8 +100,6 @@ class LibraryArt {
     if (_cache.length > _limit) _cache.remove(_cache.keys.first);
     return f;
   }
-
-  static void evict(String uri) => _cache.remove(uri);
 }
 
 class _ArtThumb extends StatelessWidget {

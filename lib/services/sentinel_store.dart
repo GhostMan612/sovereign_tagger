@@ -360,10 +360,6 @@ class SentinelStore extends ChangeNotifier {
   SentinelScanProgress? _scanProgress;
   Future<void>? _loadFuture;
   Future<void> _pendingSave = Future<void>.value();
-  bool _scanning = false;
-  bool _cancelRequested = false;
-
-  bool get isScanning => _scanning;
   List<SentinelHit> get allHits => List.unmodifiable(_hits);
   SentinelScanProgress? get scanProgress => _scanProgress;
 
@@ -617,100 +613,6 @@ class SentinelStore extends ChangeNotifier {
     await saveAtomically();
     notifyListeners();
   }
-
-  Future<SentinelSummary> sentinelScan({Future<List<Map<String, dynamic>>> Function()? trackProvider}) async {
-    await ensureLoaded();
-    if (trackProvider == null) {
-      throw StateError('SCAN BLOCKED: A track provider is required.');
-    }
-    if (_scanning) return sentinelSummary();
-    if (isHeavyOperationActive?.call() == true) {
-      throw StateError('SCAN BLOCKED: Forge, Pipeline, or FFmpeg is currently active.');
-    }
-    _scanning = true;
-    _cancelRequested = false;
-    notifyListeners();
-    final scanId = DateTime.now().toUtc().toIso8601String();
-    final previousHits = List<SentinelHit>.of(_hits);
-    final previousScanId = _lastScanId;
-    final previousGeneratedAt = _generatedAt;
-    try {
-        final rawTracks = await trackProvider();
-        final existingById = <String, SentinelHit>{for (final h in _hits) h.id: h};
-        final nextHits = <SentinelHit>[];
-        for (var i = 0; i < rawTracks.length; i++) {
-          if (_cancelRequested || isHeavyOperationActive?.call() == true) {
-            throw StateError('SCAN CANCELLED: Existing results were preserved.');
-          }
-          if (i > 0 && i % 25 == 0) await Future<void>.delayed(const Duration(milliseconds: 8));
-          final item = rawTracks[i];
-          final path = (item['path'] ?? '').toString();
-          final uri = (item['uri'] ?? path).toString();
-          final size = (item['size'] is num) ? (item['size'] as num).toInt() : 0;
-          final dateAdded = (item['dateAdded'] is num) ? (item['dateAdded'] as num).toInt() : 0;
-          final displayName = (item['displayName'] ?? path.split(RegExp(r'[/\\]')).last).toString();
-          final id = _stableHash('$uri|$size|$dateAdded');
-          final prev = existingById[id];
-          if (prev != null && (prev.status == SentinelStatus.uncompletable || prev.status == SentinelStatus.ignored)) {
-            nextHits.add(prev.copyWith(lastSeen: scanId, scanId: scanId));
-            continue;
-          }
-          final snapshot = SentinelTagSnapshot(
-            title: (item['title'] ?? '').toString(),
-            artist: (item['artist'] ?? '').toString(),
-            albumArtist: (item['albumArtist'] ?? item['artist'] ?? '').toString(),
-            album: (item['album'] ?? '').toString(),
-            track: (item['track'] ?? '').toString(),
-            year: (item['year'] ?? '').toString(),
-            genre: (item['genre'] ?? '').toString(),
-            lyrics: (item['lyrics'] ?? '').toString(),
-            artwork: item['artwork'] == true,
-          );
-          final issues = SentinelNamingPolicy.evaluateIssues(tags: snapshot, displayName: displayName);
-          if (issues.isEmpty) continue;
-          nextHits.add(SentinelHit(
-            id: id,
-            uri: uri,
-            path: path,
-            size: size,
-            dateAdded: dateAdded,
-            displayName: displayName,
-            expectedName: SentinelNamingPolicy.formatExpectedFilename(tags: snapshot, currentFilename: displayName),
-            issues: issues,
-            severity: SentinelNamingPolicy.computeSeverity(issues),
-            tagSnapshot: snapshot,
-            evidence: {'mediaStoreTitle': snapshot.title, 'sidecarLyrics': false, 'sampled': false},
-            status: SentinelStatus.open,
-            statusReason: '',
-            firstSeen: prev?.firstSeen ?? scanId,
-            lastSeen: scanId,
-            scanId: scanId,
-          ));
-        }
-        if (_cancelRequested || isHeavyOperationActive?.call() == true) {
-          throw StateError('SCAN CANCELLED: Existing results were preserved.');
-        }
-        _hits
-          ..clear()
-          ..addAll(nextHits);
-        _lastScanId = scanId;
-        _generatedAt = scanId;
-        await saveAtomically();
-    } catch (_) {
-      _hits
-        ..clear()
-        ..addAll(previousHits);
-      _lastScanId = previousScanId;
-      _generatedAt = previousGeneratedAt;
-      rethrow;
-    } finally {
-      _scanning = false;
-      notifyListeners();
-    }
-    return sentinelSummary();
-  }
-
-  void cancelScan() => _cancelRequested = true;
 
   Future<bool> sentinelOpenInForge(String hitId) async {
     await ensureLoaded();

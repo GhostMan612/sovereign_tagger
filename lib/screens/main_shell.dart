@@ -38,7 +38,6 @@ import '../widgets/machine_rain.dart';
 import '../widgets/ghost_avatar.dart';
 import '../widgets/ghost_chat_overlay.dart';
 import '../core/sfx.dart';
-import '../core/tap_feedback.dart';
 import '../core/ghost_settings.dart';
 import '../core/ghost_memory.dart';
 import '../core/qualified_play_counter.dart';
@@ -850,15 +849,6 @@ class AudioService {
     }
   }
 
-  static Future<void> pickSingleFile() async {
-    try {
-      final file = await FilePicker.pickFile(type: FileType.any);
-      if (file != null && file.path != null) {
-        await playFiles([File(file.path!)]);
-      }
-    } catch (_) {}
-  }
-
   static Future<void> pickMultipleFiles() async {
     try {
       final pickedFiles = await FilePicker.pickFiles(type: FileType.any);
@@ -1131,7 +1121,6 @@ class AudioService {
     }
   }
 
-  static void hapticTap() => TapFeedback.machineTap();
 }
 
 class MainShell extends StatefulWidget {
