@@ -39,7 +39,8 @@ class _CountingPrefs {
     messenger.setMockMethodCallHandler(_preferences, (call) async {
       if (call.method == 'getAll') return Map<String, Object>.from(values);
       final args = call.arguments as Map<Object?, Object?>;
-      final key = args['key'] as String;
+      final rawKey = args['key'] as String;
+      final key = rawKey.startsWith('flutter.') ? rawKey.substring('flutter.'.length) : rawKey;
       if (call.method == 'remove') {
         values.remove(key);
         return true;
