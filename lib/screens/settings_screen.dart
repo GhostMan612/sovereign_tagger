@@ -23,18 +23,16 @@ import 'package:ffmpeg_kit_extended_flutter/ffmpeg_kit_extended_flutter.dart';
 import '../core/embedding_model.dart';
 import '../core/embedding_service.dart';
 import '../core/ffmpeg_executor.dart';
-import '../core/ghost_memory.dart';
 import '../core/ghost_settings.dart';
-import '../core/playlists.dart';
 import '../core/feedback_settings.dart';
 import '../core/model_lifecycle.dart';
 import '../core/storage_client.dart';
+import '../core/vault_backup.dart';
 import '../core/whisper_model.dart';
 import '../screens/main_shell.dart';
 import '../services/ghost_brain.dart';
 import '../widgets/ghost_memory_reset_button.dart';
 import '../services/ghost_vector_index.dart';
-import '../services/sentinel_store.dart';
 import '../tabs/tab_library.dart';
 import '../widgets/cyber_backdrop.dart';
 import '../widgets/machine_rain.dart';
@@ -636,34 +634,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         backup['playlists']['persist_queue'] = queue;
       }
 
-      final storeNotes = <String>[];
-      try {
-        await SentinelStore.instance.ensureLoaded();
-        backup['sentinel_store'] = SentinelStore.instance.exportHitsJson(SentinelStore.instance.allHits);
-      } catch (e) {
-        storeNotes.add('Sentinel index skipped: $e');
-      }
-      try {
-        final vectorBytes = await GhostVectorIndex.instance.exportIndexBytes();
-        if (vectorBytes != null) backup['ghost_vectors_b64'] = base64Encode(vectorBytes);
-      } catch (e) {
-        storeNotes.add('Vector index skipped: $e');
-      }
-      try {
-        final memoryBlob = await GhostMemory.exportBlob();
-        if (memoryBlob != null) backup['ghost_memory'] = memoryBlob;
-      } catch (e) {
-        storeNotes.add('Play history skipped: $e');
-      }
-      try {
-        await PlaylistStore.load();
-        if (PlaylistStore.loadFailed) {
-          throw StateError('Playlist library failed to load: ${PlaylistStore.loadError}');
-        }
-        backup['library'] = PlaylistStore.exportLibraryJson();
-      } catch (e) {
-        storeNotes.add('Playlists skipped: $e');
-      }
+      backup.addAll(await buildVaultBackupPayload());
       
       final passphrase = await _promptPassphrase(
         title: 'FULL VAULT BACKUP',
@@ -682,8 +653,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       if (!mounted) return;
       if (success == true) {
         final mode = passphrase.isNotEmpty ? 'PORTABLE PASSPHRASE' : 'ANDROID KEYSTORE';
-        final skipped = storeNotes.isEmpty ? '' : '\nSkipped: ${storeNotes.join('; ')}';
-        setState(() => _backupStatus = "BACKUP COMPLETE ✓\nAES-256-GCM ($mode) written to Downloads.$skipped");
+        setState(() => _backupStatus = "BACKUP COMPLETE ✓\nAES-256-GCM ($mode) written to Downloads.");
       } else {
         setState(() => _backupStatus = "ERR: Backup write failed.");
       }
@@ -785,42 +755,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
       final restoredStores = <String>[];
       final failedStores = <String>[];
       if (backupVersion == 2) {
-        final sentinelJson = backup['sentinel_store'];
-        if (sentinelJson is String && sentinelJson.isNotEmpty) {
-          try {
-            await SentinelStore.instance.restoreSnapshotJson(sentinelJson);
-            restoredStores.add('Sentinel index');
-          } catch (e) {
-            failedStores.add('Sentinel index: $e');
-          }
-        }
-        final vectorB64 = backup['ghost_vectors_b64'];
-        if (vectorB64 is String && vectorB64.isNotEmpty) {
-          try {
-            await GhostVectorIndex.instance.importIndexBytes(base64Decode(vectorB64));
-            restoredStores.add('Vector index');
-          } catch (e) {
-            failedStores.add('Vector index: $e');
-          }
-        }
-        final memoryBlob = backup['ghost_memory'];
-        if (memoryBlob is String && memoryBlob.isNotEmpty) {
-          try {
-            await GhostMemory.importBlob(memoryBlob);
-            restoredStores.add('Play history');
-          } catch (e) {
-            failedStores.add('Play history: $e');
-          }
-        }
-        final libraryJson = backup['library'];
-        if (libraryJson is String && libraryJson.isNotEmpty) {
-          try {
-            await PlaylistStore.importLibraryJson(libraryJson);
-            restoredStores.add('Playlists');
-          } catch (e) {
-            failedStores.add('Playlists: $e');
-          }
-        }
+        final restoreResult = await restoreVaultBackupPayload(backup);
+        restoredStores.addAll(restoreResult.restored);
+        failedStores.addAll(restoreResult.failed);
       }
       
       if (!mounted) return;
