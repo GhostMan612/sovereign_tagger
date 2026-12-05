@@ -155,6 +155,21 @@ void main() {
         .singleWhere((entry) => entry['id'] == id);
   }
 
+  Future<void> waitForScreenAudit(WidgetTester tester, String id, String action) async {
+    await tester.runAsync(() async {
+      final deadline = DateTime.now().add(const Duration(seconds: 5));
+      while (true) {
+        final trail = (persistedHit(id)['evidence'] as Map?)?['ghost'];
+        if (trail is List && trail.any((entry) => entry is Map && entry['action'] == action)) return;
+        if (DateTime.now().isAfter(deadline)) {
+          fail('Timed out waiting for $action audit entry on $id');
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+    });
+    await tester.pumpAndSettle();
+  }
+
   setUpAll(() {
     final build = Directory('build')..createSync(recursive: true);
     sandbox = build.createTempSync('sentinel_forge_handoff_').absolute;
@@ -438,10 +453,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('IGNORE 1 HIT'), findsOneWidget);
     await tester.tap(find.text('CONFIRM'));
-    await tester.runAsync(() async {
-      await Future<void>.delayed(const Duration(milliseconds: 100));
-    });
-    await tester.pumpAndSettle();
+    await waitForScreenAudit(tester, hit.id, 'ignore');
 
     final updated = store.byId(hit.id)!;
     expect(updated.status, SentinelStatus.ignored);
@@ -462,10 +474,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('MARK 1 UNCOMPLETABLE'), findsOneWidget);
     await tester.tap(find.text('CONFIRM'));
-    await tester.runAsync(() async {
-      await Future<void>.delayed(const Duration(milliseconds: 100));
-    });
-    await tester.pumpAndSettle();
+    await waitForScreenAudit(tester, hit.id, 'mark_uncompletable');
 
     final updated = store.byId(hit.id)!;
     expect(updated.status, SentinelStatus.uncompletable);
@@ -487,9 +496,8 @@ void main() {
     final control = _menuControl(tester, hit);
     await tester.runAsync(() async {
       control.onSelected!('pipeline');
-      await Future<void>.delayed(const Duration(milliseconds: 100));
     });
-    await tester.pumpAndSettle();
+    await waitForScreenAudit(tester, hit.id, 'send_to_pipeline');
 
     expect(pipelineHits, hasLength(1));
     expect(pipelineHits.single.single.id, hit.id);

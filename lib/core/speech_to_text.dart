@@ -119,6 +119,30 @@ class WhistleEngine implements SpeechEngine {
   }
 }
 
+String escapeFilterValue(String value) =>
+    "'${value.replaceAll(r'\', r'\\').replaceAll("'", r"\'")}'";
+
+String buildWhisperFilterChain({
+  required String modelPath,
+  required String language,
+  required String srtPath,
+}) =>
+    'highpass=f=80,dynaudnorm,'
+    'whisper=model=${escapeFilterValue(modelPath)}'
+    ':language=$language'
+    ':destination=${escapeFilterValue(srtPath)}'
+    ':format=srt';
+
+String buildWhisperCommand({
+  required String inputPath,
+  required String modelPath,
+  required String language,
+  required String srtPath,
+}) =>
+    '-y -i "$inputPath" -vn '
+    '-af "${buildWhisperFilterChain(modelPath: modelPath, language: language, srtPath: srtPath)}" '
+    '-f null -';
+
 class WhisperFfmpegEngine implements SpeechEngine {
   WhisperFfmpegEngine();
 
@@ -151,35 +175,51 @@ class WhisperFfmpegEngine implements SpeechEngine {
 
   @override
   Future<String> transcribe(String wavPath, {String language = 'en'}) async {
-    final model = await WhisperModel.ensure();
-    final srt = File('$wavPath.srt');
-    final description = 'voice_whisper_${DateTime.now().microsecondsSinceEpoch}';
-    _activeTranscriptionDescription = description;
-
+    final srtPath = await transcribeToSrt(wavPath, language: language);
+    final srt = File(srtPath);
     try {
-      final session = await FFmpegExecutor.execute(
-        '-y -i "$wavPath" -vn '
-        "-af \"whisper=model='${model.path}':language=$language:destination='${srt.path}':format=srt\" "
-        '-f null -',
-        description: description,
-      );
-
-      if (!ReturnCode.isSuccess(session.getReturnCode()) || !srt.existsSync()) {
-        throw StateError('whisper filter returned ${session.getReturnCode()}');
-      }
-
       final text = srtToPlainText(await srt.readAsString());
       if (text.trim().isEmpty || isLikelyHallucination(text.trim())) {
         throw StateError('no speech recognized');
       }
       return text;
     } finally {
-      if (_activeTranscriptionDescription == description) {
-        _activeTranscriptionDescription = null;
-      }
       try {
         if (srt.existsSync()) await srt.delete();
       } catch (_) {}
+    }
+  }
+
+  Future<String> transcribeToSrt(
+    String inputPath, {
+    String language = 'en',
+    String? srtPath,
+    String? description,
+    void Function(Statistics)? onStatistics,
+  }) async {
+    final model = await WhisperModel.ensure();
+    final srt = File(srtPath ?? '$inputPath.srt');
+    final desc = description ?? 'voice_whisper_${DateTime.now().microsecondsSinceEpoch}';
+    _activeTranscriptionDescription = desc;
+    try {
+      final session = await FFmpegExecutor.execute(
+        buildWhisperCommand(
+          inputPath: inputPath,
+          modelPath: model.path,
+          language: language,
+          srtPath: srt.path,
+        ),
+        description: desc,
+        onStatistics: onStatistics,
+      );
+      if (!ReturnCode.isSuccess(session.getReturnCode()) || !srt.existsSync()) {
+        throw StateError('whisper filter returned ${session.getReturnCode()}');
+      }
+      return srt.path;
+    } finally {
+      if (_activeTranscriptionDescription == desc) {
+        _activeTranscriptionDescription = null;
+      }
     }
   }
 }
