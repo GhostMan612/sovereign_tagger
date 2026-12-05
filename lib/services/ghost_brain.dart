@@ -114,7 +114,6 @@ abstract class GhostWorld {
 
   Future<SentinelSummary?> sentinelSummary() async => null;
   Future<List<SentinelHit>> sentinelHits({String? issue, String? severity, String? status, int limit = 5}) async => const [];
-  Future<SentinelHit?> sentinelHit(String id) async => null;
   Future<SentinelHit?> sentinelCurrentHit() async => null;
   Future<String?> sentinelScanStart() async => 'Sentinel is not available.';
   Future<String> sentinelScanStatus() async => 'No scan has run yet.';

@@ -22,14 +22,12 @@ class WorkbenchQueue {
   double _maxReportedOverall = 0.0;
 
   List<BatchJob> get jobs => List.unmodifiable(_jobs);
-  bool get isRunning => _isRunning;
   bool get isCancelled => _isCancelled;
   int get currentIndex => _currentIndex;
   int get totalJobs => _jobs.length;
   bool get isEmpty => _jobs.isEmpty;
   bool get isNotEmpty => _jobs.isNotEmpty;
   String? get currentJobDescription => _currentJobDescription;
-  double get maxReportedOverall => _maxReportedOverall;
 
   void addJob(String inputPath, String operation) {
     if (_isRunning) {

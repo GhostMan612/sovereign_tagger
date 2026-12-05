@@ -24,7 +24,6 @@ class Sfx {
     SfxId.deselect: 0.5,
     SfxId.confirm: 0.6,
     SfxId.back: 0.5,
-    SfxId.error: 0.6,
     SfxId.whoosh: 0.35,
     SfxId.open: 0.55,
     SfxId.close: 0.5,

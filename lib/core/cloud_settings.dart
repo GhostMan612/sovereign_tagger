@@ -40,7 +40,6 @@ class CloudSettings {
 
   static String _clientId = '';
   static String _token = '';
-  static bool _vaultUnavailable = false;
   static String _apiHost = '';
   static int _locationId = 0;
   static String _authorizeHost = authorizeHostUs;
@@ -67,7 +66,6 @@ class CloudSettings {
   static bool get dataWarned => _dataWarned;
 
   static bool get hasToken => _token.isNotEmpty;
-  static bool get vaultUnavailable => _vaultUnavailable;
 
   static Uri get authorizeUri => Uri.https(_authorizeHost, '/oauth2/authorize');
 
@@ -75,7 +73,6 @@ class CloudSettings {
     _prefs = prefs;
     _clientId = prefs.getString(_clientIdKey) ?? '';
     _token = '';
-    _vaultUnavailable = false;
     final storedHost = prefs.getString(_hostKey) ?? '';
     final storedLocation = prefs.getInt(_locationKey) ?? 0;
     _locationId = 0;
@@ -122,7 +119,6 @@ class CloudSettings {
       _apiHost = '';
       _locationId = 0;
     } on Exception {
-      _vaultUnavailable = true;
       _token = '';
       _apiHost = '';
       _locationId = 0;
@@ -175,7 +171,6 @@ class CloudSettings {
     await SecretStore.write(prefs, _tokenKey, _credentialEnvelope(token, approvedHost, locationId));
     await prefs.setString(_hostKey, approvedHost);
     await prefs.setInt(_locationKey, locationId);
-    _vaultUnavailable = false;
     _token = token;
     _apiHost = approvedHost;
     _locationId = locationId;

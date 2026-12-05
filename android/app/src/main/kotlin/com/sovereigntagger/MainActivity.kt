@@ -240,13 +240,11 @@ class MainActivity: AudioServiceActivity() {
                     runAsync(result, "THUMB_ERROR") { ytBridgeModule.callAttr("fetch_thumbnail", url, outPath).toString() }
                 }
                 "updateCore" -> runAsync(result, "UPDATE_ERROR") { CoreUpdaterBridge.execute(this, ytUpdaterModule, false) }
-                "updateFullStack" -> runAsync(result, "UPDATE_ERROR") { CoreUpdaterBridge.execute(this, ytUpdaterModule, true) }
                 "getUpdaterStatus" -> runAsync(result, "UPDATE_ERROR") { CoreUpdaterBridge.status(this, ytUpdaterModule) }
                 "runDoctor" -> {
                     val errorLog = call.argument<String>("errorLog") ?: ""
                     runAsync(result, "DOCTOR_ERROR") { doctorPythonModule.callAttr("diagnose", errorLog).toString() }
                 }
-                "getDoctorRegistry" -> runAsync(result, "DOCTOR_ERROR") { doctorPythonModule.callAttr("get_registry").toString() }
                 "downloadMedia" -> {
                     val url = call.argument<String>("url")
                     val jobId = call.argument<String>("jobId") ?: "default"
@@ -393,10 +391,6 @@ class MainActivity: AudioServiceActivity() {
                     val path = call.argument<String>("path")
                     runAsync(result, "STORAGE_ERROR") { storageBridge.resolveMediaUri(identifier, path) }
                 }
-                "describeMedia" -> {
-                    val uri = call.argument<String>("uri") ?: ""
-                    runAsync(result, "STORAGE_ERROR") { storageBridge.describe(Uri.parse(uri)) }
-                }
                 "requestWriteAccess" -> {
                     val uris = call.argument<List<String>>("uris") ?: emptyList()
                     requestWriteAccess(uris, result)
@@ -410,11 +404,6 @@ class MainActivity: AudioServiceActivity() {
                     val srcPath = call.argument<String>("srcPath") ?: ""
                     val newName = call.argument<String>("displayName")
                     runAsync(result, "STORAGE_ERROR") { storageBridge.overwriteMedia(uri, srcPath, newName) }
-                }
-                "scanFile" -> {
-                    val path = call.argument<String>("path") ?: ""
-                    storageBridge.scan(path)
-                    result.success(true)
                 }
                 "sdkInt" -> result.success(Build.VERSION.SDK_INT)
                 "encryptConfig" -> {

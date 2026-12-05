@@ -6,7 +6,7 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
 
-enum SfxId { tap, select, deselect, confirm, back, error, whoosh, open, close, type, message, success, glitch }
+enum SfxId { tap, select, deselect, confirm, back, whoosh, open, close, type, message, success, glitch }
 
 class SfxSynth {
   static const int sampleRate = 48000;
@@ -46,11 +46,6 @@ class SfxSynth {
         final out = _buffer(160);
         _mix(out, _tone(ms: 150, f0: 1400, f1: 700, tauMs: 40, wave: _Wave.triangle), 0, 0.8);
         _mix(out, _noise(ms: 10, lowHz: 2500, highHz: 7000, tauMs: 2.5, seed: 41), 0, 0.35);
-        return _finish(out, 0.7);
-      case SfxId.error:
-        final out = _buffer(300);
-        _mix(out, _buzz(ms: 120, freq: 196, tauMs: 70), 0, 0.8);
-        _mix(out, _buzz(ms: 140, freq: 185, tauMs: 80), 150, 0.8);
         return _finish(out, 0.7);
       case SfxId.whoosh:
         final out = _buffer(360);
@@ -186,21 +181,6 @@ class SfxSynth {
       out[i] = (body + shimmer) * _env(i, 1.2, tauMs);
     }
     return _release(out);
-  }
-
-  static Float64List _buzz({required double ms, required double freq, required double tauMs}) {
-    final n = _samples(ms);
-    final out = Float64List(n);
-    for (var i = 0; i < n; i++) {
-      final t = i / sampleRate;
-      var v = 0.0;
-      for (var h = 1; h <= 13; h += 2) {
-        v += math.sin(_twoPi * freq * h * t) / h;
-      }
-      final tremolo = 0.75 + 0.25 * math.sin(_twoPi * 30 * t);
-      out[i] = v * tremolo * _env(i, 3, tauMs);
-    }
-    return _release(out, ms: 18);
   }
 
   static Float64List _chirp({required double ms}) {
