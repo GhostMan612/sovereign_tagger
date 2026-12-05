@@ -11,6 +11,7 @@ import importlib.util
 import json
 from pathlib import Path
 import sys
+import time
 import types
 import unittest
 
@@ -182,6 +183,58 @@ class FFmpegKitBackendTests(unittest.TestCase):
         bridge._FFMPEGKIT["lib"] = FakeLib()
         with self.assertRaises(OSError):
             bridge._ffmpegkit_exec(["ffmpeg", "-version"])
+
+    def test_timeout_abandons_blocked_session(self):
+        class BlockingLib:
+            def ffmpeg_kit_execute(self, command):
+                time.sleep(2)
+                return 1
+
+            def ffmpeg_kit_session_get_return_code(self, handle):
+                return 0
+
+            def ffmpeg_kit_session_get_output(self, handle):
+                return b""
+
+            def ffmpeg_kit_close_session(self, handle):
+                return None
+
+        bridge._FFMPEGKIT["lib"] = BlockingLib()
+        bridge._FFMPEGKIT["error"] = ""
+        started = time.monotonic()
+        with self.assertRaises(TimeoutError):
+            bridge._ffmpegkit_exec_full(
+                ["ffmpeg", "-i", "in.m4a", "out.m4a"], timeout=0.05
+            )
+        self.assertLess(time.monotonic() - started, 1.5)
+
+    def test_timeout_passes_through_fast_session(self):
+        bridge._FFMPEGKIT["lib"] = self._fake_lib()
+        bridge._FFMPEGKIT["error"] = ""
+        out, status, rc = bridge._ffmpegkit_exec_full(
+            ["ffmpeg", "-version"], timeout=5
+        )
+        self.assertEqual(rc, 0)
+        self.assertEqual(status, 0)
+        self.assertIn("ffmpeg version 7.0", out)
+
+    def test_patched_run_passes_session_timeout(self):
+        seen = {}
+        original_exec_full = bridge._ffmpegkit_exec_full
+
+        def recording_exec_full(argv, timeout=None):
+            seen["timeout"] = timeout
+            return "", 0, 0
+
+        bridge._FFMPEGKIT["lib"] = self._fake_lib()
+        bridge._FFMPEGKIT["error"] = ""
+        self.assertTrue(bridge._install_ffmpegkit_backend())
+        bridge._ffmpegkit_exec_full = recording_exec_full
+        try:
+            bridge.yt_dlp.utils.Popen.run(["ffmpeg", "-i", "a.m4a", "b.m4a"])
+        finally:
+            bridge._ffmpegkit_exec_full = original_exec_full
+        self.assertEqual(seen["timeout"], bridge._FFMPEGKIT_SESSION_TIMEOUT)
 
 
 if __name__ == "__main__":
