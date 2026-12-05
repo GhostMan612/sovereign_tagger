@@ -234,7 +234,7 @@ class _FakeHttpClient implements HttpClient {
   Future<bool> Function(Uri url, String scheme, String? realm)? authenticate;
 
   @override
-  Future<bool> Function(Uri url, String scheme, String? realm)? authenticateProxy;
+  Future<bool> Function(String host, int port, String scheme, String? realm)? authenticateProxy;
 
   @override
   bool Function(X509Certificate cert, String host, int port)? badCertificateCallback;
