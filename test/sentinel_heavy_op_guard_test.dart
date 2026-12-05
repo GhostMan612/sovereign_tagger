@@ -3,6 +3,7 @@
 // The Future Dictates the Past and the Past is Always Present.
 // ============================================================
 
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
@@ -10,6 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sovereign_tagger/core/ffmpeg_executor.dart';
 import 'package:sovereign_tagger/core/model_lifecycle.dart';
 import 'package:sovereign_tagger/core/sentinel_scanner.dart';
+import 'package:sovereign_tagger/screens/main_shell.dart';
 import 'package:sovereign_tagger/services/ghost_world.dart';
 import 'package:sovereign_tagger/services/sentinel_store.dart';
 import 'package:sovereign_tagger/tabs/tab_workbench.dart';
@@ -23,11 +25,6 @@ void main() {
   final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
   late Directory sandbox;
   late AppGhostWorld world;
-
-  bool heavyOperationActive() =>
-      TabWorkbench.processingNotifier.value ||
-      FFmpegExecutor.isBusy ||
-      ModelLifecycle.instance.state.value.isBusy;
 
   Future<void> waitForScanEnd() async {
     for (var i = 0; i < 50 && SentinelScanner.shared.isScanning; i++) {
@@ -59,6 +56,9 @@ void main() {
     await store.ensureLoaded();
     SentinelStore.isHeavyOperationActive = null;
     TabWorkbench.processingNotifier.value = false;
+    ModelLifecycle.instance.state.value =
+        ModelLifecycle.instance.state.value.copyWith(isBusy: false);
+    FFmpegExecutor.beforeExecuteHook = null;
   });
 
   tearDown(() async {
@@ -66,6 +66,9 @@ void main() {
     await waitForScanEnd();
     SentinelStore.isHeavyOperationActive = null;
     TabWorkbench.processingNotifier.value = false;
+    ModelLifecycle.instance.state.value =
+        ModelLifecycle.instance.state.value.copyWith(isBusy: false);
+    FFmpegExecutor.beforeExecuteHook = null;
     messenger.setMockMethodCallHandler(_pathProvider, null);
     messenger.setMockMethodCallHandler(_embeddings, null);
   });
@@ -100,6 +103,44 @@ void main() {
     expect(SentinelScanner.shared.isScanning, isFalse);
 
     TabWorkbench.processingNotifier.value = false;
+    expect(await world.sentinelScanStart(), isNull);
+    expect(SentinelScanner.shared.isScanning, isTrue);
+  });
+
+  test('ffmpeg executor busy feeds the guard', () async {
+    final started = Completer<void>();
+    final release = Completer<void>();
+    FFmpegExecutor.beforeExecuteHook = () async {
+      started.complete();
+      await release.future;
+    };
+    final work = FFmpegExecutor.execute(
+      '-version',
+      description: 'audit3_q3_ffmpeg_busy',
+    );
+    final assertion = expectLater(work, throwsA(isA<StateError>()));
+    await started.future;
+    expect(FFmpegExecutor.isBusy, isTrue);
+    expect(heavyOperationActive(), isTrue);
+    FFmpegExecutor.cancelCurrent(description: 'audit3_q3_ffmpeg_busy');
+    release.complete();
+    await assertion;
+    expect(FFmpegExecutor.isBusy, isFalse);
+    expect(heavyOperationActive(), isFalse);
+  });
+
+  test('model lifecycle busy feeds the guard', () async {
+    SentinelStore.isHeavyOperationActive = heavyOperationActive;
+
+    ModelLifecycle.instance.state.value =
+        ModelLifecycle.instance.state.value.copyWith(isBusy: true);
+    expect(heavyOperationActive(), isTrue);
+    expect(await world.sentinelScanStart(), contains('busy right now'));
+    expect(SentinelScanner.shared.isScanning, isFalse);
+
+    ModelLifecycle.instance.state.value =
+        ModelLifecycle.instance.state.value.copyWith(isBusy: false);
+    expect(heavyOperationActive(), isFalse);
     expect(await world.sentinelScanStart(), isNull);
     expect(SentinelScanner.shared.isScanning, isTrue);
   });
