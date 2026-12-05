@@ -22,6 +22,7 @@ import '../core/storage_client.dart';
 import '../core/tag_io.dart';
 import '../core/title_cleaner.dart';
 import '../core/youtube_error_hint.dart';
+import '../core/ytdlp_client.dart';
 import '../screens/main_shell.dart';
 import '../core/ghost_commands.dart';
 
@@ -171,6 +172,7 @@ int grabberPlaylistTrackCount(dynamic value) => (value as num?)?.toInt() ?? 0;
 class _TabGrabberState extends State<TabGrabber> {
   static const MethodChannel _ytChannel = MethodChannel('com.sovereign.tagger/ytdlp');
   static const EventChannel _eventChannel = EventChannel('com.sovereign.tagger/ytdlp_events');
+  static const _ytdlp = YtdlpClient();
 
   final TextEditingController _urlController = TextEditingController();
   final TextEditingController _artistController = TextEditingController();
@@ -204,7 +206,7 @@ class _TabGrabberState extends State<TabGrabber> {
   @override
   void initState() {
     super.initState();
-    _eventSub = _eventChannel.receiveBroadcastStream().listen(_onEvent, onError: (_) {});
+    _eventSub = _eventChannel.receiveBroadcastStream().listen(_onEvent, onError: _onEventError);
     SovereignState.pendingGrabberUrl.addListener(_onSharedUrl);
     GhostCommandBus.pendingGrabberCommand.addListener(_onGhostGrabCommand);
     WidgetsBinding.instance.addPostFrameCallback((_) => _onSharedUrl());
@@ -212,6 +214,11 @@ class _TabGrabberState extends State<TabGrabber> {
     unawaited(_loadCapabilities());
     _urlController.addListener(_onUrlChanged);
     unawaited(_loadCookieState());
+  }
+
+  void _onEventError(Object error, StackTrace stackTrace) {
+    debugPrint("GRABBER EVENT ERROR: $error");
+    _setStatus("ERR: Download event stream failed: $error");
   }
 
   Future<void> _loadCapabilities() async {
@@ -470,19 +477,19 @@ class _TabGrabberState extends State<TabGrabber> {
       _statusMessage = "Download Started. You Can Keep Browsing — Results Appear Below.";
     });
     try {
-      final raw = await _ytChannel.invokeMethod('downloadMedia', {'url': url, 'formatId': formatId, 'jobId': jobId, 'optionsJson': jsonEncode(_downloadOptions(formatId, playlist: playlist, playlistItems: playlistItems, playlistReverse: playlistReverse))});
-      final result = jsonDecode(raw.toString()) as Map<String, dynamic>;
+      final result = await _ytdlp.downloadMedia(url: url, formatId: formatId, jobId: jobId, optionsJson: jsonEncode(_downloadOptions(formatId, playlist: playlist, playlistItems: playlistItems, playlistReverse: playlistReverse)));
       if (!mounted) return;
-      if (result['status'] == 'canceled') {
+      if (result.isCanceled) {
         setState(() => _jobs.remove(jobId));
         _setStatus("Download Canceled.");
-      } else if (result['status'] == 'error') {
-        final raw = result['message']?.toString() ?? 'Unknown yt-dlp error';
-        debugPrint("GRABBER DOWNLOAD ERROR: $raw");
+      } else if (result.isError) {
+        debugPrint("GRABBER DOWNLOAD ERROR: ${result.message}");
         setState(() {
-          job.error = formatGrabberError(raw, cookiesInstalled: _cookiesInstalled);
+          job.error = formatGrabberError(result.message, cookiesInstalled: _cookiesInstalled);
           job.stage = "FAILED";
         });
+      } else if (result.isSuccess) {
+        _armFinishedFallback(job, jobId, formatId, playlist);
       }
     } on PlatformException catch (e) {
       if (!mounted) return;
@@ -491,6 +498,43 @@ class _TabGrabberState extends State<TabGrabber> {
         job.stage = "FAILED";
       });
     }
+  }
+
+  static const Duration _finishedEventTimeout = Duration(seconds: 10);
+
+  void _armFinishedFallback(_GrabJob job, String jobId, String formatId, bool playlist) {
+    unawaited(Future.delayed(_finishedEventTimeout, () async {
+      if (!mounted) return;
+      if (_jobs.remove(jobId) == null) return;
+      try {
+        final data = await _recoverFinishedData(jobId, formatId, playlist);
+        if (data == null) {
+          setState(() {
+            job.error = "Download finished but the completion event was lost and no file for this job was found on the device.";
+            job.stage = "FAILED";
+            _jobs[jobId] = job;
+          });
+          return;
+        }
+        await _onFinished(job, jobId, data);
+        if (job.error != null && mounted) {
+          setState(() => _jobs[jobId] = job);
+        }
+      } catch (e) {
+        if (!mounted) return;
+        setState(() {
+          job.error = "Download finished but the completion event was lost: $e";
+          job.stage = "FAILED";
+          _jobs[jobId] = job;
+        });
+      }
+    }));
+  }
+
+  Future<Map<String, dynamic>?> _recoverFinishedData(String jobId, String formatId, bool playlist) async {
+    final base = await getExternalStorageDirectory();
+    if (base == null) return null;
+    return YtdlpClient.recoverFinishedData(base, jobId, formatId, playlist);
   }
 
   Future<void> _cancelJob(_GrabJob job) async {

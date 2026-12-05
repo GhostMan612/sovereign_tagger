@@ -3,6 +3,9 @@
 // The Future Dictates the Past and the Past is Always Present.
 // ============================================================
 
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 class PcmRecorder {
@@ -10,7 +13,15 @@ class PcmRecorder {
   static const EventChannel _eventChannel = EventChannel('com.sovereign.tagger/pcm_events');
 
   static Stream<int> amplitudes() {
-    return _eventChannel.receiveBroadcastStream().map((d) => (d as num).toInt());
+    return _eventChannel.receiveBroadcastStream().transform<int>(
+      StreamTransformer<dynamic, int>.fromHandlers(
+        handleData: (dynamic data, EventSink<int> sink) => sink.add((data as num).toInt()),
+        handleError: (Object error, StackTrace stackTrace, EventSink<int> sink) {
+          debugPrint('PCM: amplitude stream error: $error');
+          sink.addError(error, stackTrace);
+        },
+      ),
+    );
   }
 
   static Future<bool> hasPermission() async {

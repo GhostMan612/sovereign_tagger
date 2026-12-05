@@ -700,6 +700,10 @@ class _TabWorkbenchState extends State<TabWorkbench> {
     _ampSub = MicLevelBus.instance.levels.listen((level) {
       if (!mounted) return;
       _waveBars.value = pushAmpBar(_waveBars.value, level);
+    }, onError: (Object error, StackTrace stackTrace) {
+      debugPrint('WORKBENCH: amp stream error: $error');
+      _stopAmpStream();
+      if (mounted) setState(() => _statusMessage = 'ERR: Mic level stream failed: $error');
     });
     MicLevelBus.instance.start();
   }
