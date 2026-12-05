@@ -1,0 +1,81 @@
+{
+  "id": "UCX5DG0bBjnQbwKRCyYzxZdw",
+  "channel": "yt-dlp Viewers",
+  "channel_id": "UCX5DG0bBjnQbwKRCyYzxZdw",
+  "title": "yt-dlp Viewers - Videos",
+  "thumbnails": [
+    {
+      "url": "https://yt3.googleusercontent.com/ytc/AIdro_nM_OSVRj9wu1kPrCeX5AhVZ6XTruv6PTDtvkizS6LtNcNo8e1SLw5En_dl9oUeFemh9A=s900-c-k-c0x00ffffff-no-rj",
+      "height": 900,
+      "width": 900,
+      "id": "0",
+      "resolution": "900x900"
+    },
+    {
+      "url": "https://yt3.googleusercontent.com/ytc/AIdro_nM_OSVRj9wu1kPrCeX5AhVZ6XTruv6PTDtvkizS6LtNcNo8e1SLw5En_dl9oUeFemh9A=s0",
+      "id": "avatar_uncropped",
+      "preference": 1
+    }
+  ],
+  "uploader_id": "@yt-dlpViewers",
+  "uploader_url": "https://www.youtube.com/@yt-dlpViewers",
+  "playlist_count": 2,
+  "uploader": "yt-dlp Viewers",
+  "channel_url": "https://www.youtube.com/channel/UCX5DG0bBjnQbwKRCyYzxZdw",
+  "_type": "playlist",
+  "entries": [
+    {
+      "title": "Video Not Available [aQvGIIdgFDM]",
+      "thumbnails": [
+        {
+          "url": "https://i.ytimg.com/vi/jRMKJ5EaBzg/hqdefault.jpg?sqp=-oaymwE2COADEI4CSFXyq4qpAygIARUAAIhCGAFwAcABBvABAfgB_gSAAuYCigIMCAAQARhlIGUoZTAP&rs=AOn4CLAKloe8jtVCaeejS2gYH1B1A5nHSg",
+          "height": 270,
+          "width": 480
+        }
+      ],
+      "duration": 301,
+      "view_count": 52,
+      "timestamp": null,
+      "live_status": null,
+      "availability": null,
+      "channel_url": null,
+      "uploader_url": null,
+      "creators": null,
+      "ie_key": "Youtube",
+      "id": "jRMKJ5EaBzg",
+      "_type": "url",
+      "url": "https://www.youtube.com/watch?v=jRMKJ5EaBzg"
+    },
+    {
+      "title": "youtube-dl test video [BaW_jenozKc]",
+      "thumbnails": [
+        {
+          "url": "https://i.ytimg.com/vi/DTi8wZ1a1TA/hq720.jpg?sqp=-oaymwE2COgCEMoBSFXyq4qpAygIARUAAIhCGAFwAcABBvABAfgB_gmAAtAFigIMCAAQARhlIGUoZTAP&rs=AOn4CLChH-jLKwujRngLYmDYNnSbBbpXUA",
+          "height": 202,
+          "width": 360
+        },
+        {
+          "url": "https://i.ytimg.com/vi/DTi8wZ1a1TA/hq720.jpg?sqp=-oaymwE2CNAFEJQDSFXyq4qpAygIARUAAIhCGAFwAcABBvABAfgB_gmAAtAFigIMCAAQARhlIGUoZTAP&rs=AOn4CLDxrxAnnER55tP-Z_a5xbXiK1cK_g",
+          "height": 404,
+          "width": 720
+        }
+      ],
+      "duration": 10,
+      "view_count": 514,
+      "timestamp": null,
+      "live_status": null,
+      "availability": null,
+      "channel_url": null,
+      "uploader_url": null,
+      "creators": null,
+      "ie_key": "Youtube",
+      "id": "DTi8wZ1a1TA",
+      "_type": "url",
+      "url": "https://www.youtube.com/watch?v=DTi8wZ1a1TA"
+    }
+  ],
+  "extractor_key": "YoutubeTab",
+  "extractor": "youtube:tab",
+  "webpage_url": "https://www.youtube.com/channel/UCX5DG0bBjnQbwKRCyYzxZdw/videos",
+  "original_url": "https://www.youtube.com/channel/UCX5DG0bBjnQbwKRCyYzxZdw/videos"
+}

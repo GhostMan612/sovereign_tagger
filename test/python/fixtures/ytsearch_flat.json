@@ -1,0 +1,180 @@
+{
+  "id": "youtube-dl test video",
+  "title": "youtube-dl test video",
+  "_type": "playlist",
+  "entries": [
+    {
+      "_type": "url",
+      "ie_key": "Youtube",
+      "id": "HhUZ4MVNlDM",
+      "url": "https://www.youtube.com/watch?v=HhUZ4MVNlDM",
+      "title": "Drivers License Test • DMV Test in 5 Minutes. Fastest Free Guide for Passing the CA DMV Drive Test",
+      "description": "Will you drive happily ever after? Imagine it: You're at the DMV, waiting in line for your Behind the Wheel Drive Test. With just ...",
+      "duration": 310,
+      "channel_id": "UCotLgFu5hUNEXn_Vpbhn0hw",
+      "channel": "Drivers Ed Direct Driving School",
+      "channel_url": "https://www.youtube.com/channel/UCotLgFu5hUNEXn_Vpbhn0hw",
+      "uploader": "Drivers Ed Direct Driving School",
+      "uploader_id": "@DriversEdDirect",
+      "uploader_url": "https://www.youtube.com/@DriversEdDirect",
+      "thumbnails": [
+        {
+          "url": "https://i.ytimg.com/vi/HhUZ4MVNlDM/hq720.jpg?sqp=-oaymwEcCOgCEMoBSFXyq4qpAw4IARUAAIhCGAFwAcABBg==&rs=AOn4CLDK1dDZG8Joe1SwyoJoAj8V1rSfbg",
+          "height": 202,
+          "width": 360
+        },
+        {
+          "url": "https://i.ytimg.com/vi/HhUZ4MVNlDM/hq720.jpg?sqp=-oaymwEcCNAFEJQDSFXyq4qpAw4IARUAAIhCGAFwAcABBg==&rs=AOn4CLDPu1DrLCj8zK_fkAsp0kThlUwbuw",
+          "height": 404,
+          "width": 720
+        }
+      ],
+      "timestamp": null,
+      "release_timestamp": null,
+      "availability": null,
+      "view_count": 1425938,
+      "live_status": null,
+      "channel_is_verified": null
+    },
+    {
+      "_type": "url",
+      "ie_key": "Youtube",
+      "id": "Qw4-0GfcFYA",
+      "url": "https://www.youtube.com/watch?v=Qw4-0GfcFYA",
+      "title": "Drive Test #1: Pre-test",
+      "description": "If you don't pass the pre-test, your driving test ends before you ever get out on the road. Don't let that happen to you. Watch this ...",
+      "duration": 176,
+      "channel_id": "UCQGqpcNqG0AqzCd-G76JiiQ",
+      "channel": "Washington State Department of Licensing",
+      "channel_url": "https://www.youtube.com/channel/UCQGqpcNqG0AqzCd-G76JiiQ",
+      "uploader": "Washington State Department of Licensing",
+      "uploader_id": "@WALicensing",
+      "uploader_url": "https://www.youtube.com/@WALicensing",
+      "thumbnails": [
+        {
+          "url": "https://i.ytimg.com/vi/Qw4-0GfcFYA/hq720.jpg?sqp=-oaymwEcCOgCEMoBSFXyq4qpAw4IARUAAIhCGAFwAcABBg==&rs=AOn4CLAamt0jsf64gNI49LywDydn0z7P9w",
+          "height": 202,
+          "width": 360
+        },
+        {
+          "url": "https://i.ytimg.com/vi/Qw4-0GfcFYA/hq720.jpg?sqp=-oaymwEcCNAFEJQDSFXyq4qpAw4IARUAAIhCGAFwAcABBg==&rs=AOn4CLAt9LRFpyyzDmcEkM73koqNbiPUgg",
+          "height": 404,
+          "width": 720
+        }
+      ],
+      "timestamp": null,
+      "release_timestamp": null,
+      "availability": null,
+      "view_count": 3756855,
+      "live_status": null,
+      "channel_is_verified": null
+    },
+    {
+      "_type": "url",
+      "ie_key": "Youtube",
+      "id": "DTi8wZ1a1TA",
+      "url": "https://www.youtube.com/watch?v=DTi8wZ1a1TA",
+      "title": "youtube-dl test video [BaW_jenozKc]",
+      "description": "By Philipp Hagemeister @PhilippHagemeister https://phihag.de.",
+      "duration": 10,
+      "channel_id": "UCX5DG0bBjnQbwKRCyYzxZdw",
+      "channel": "yt-dlp Viewers",
+      "channel_url": "https://www.youtube.com/channel/UCX5DG0bBjnQbwKRCyYzxZdw",
+      "uploader": "yt-dlp Viewers",
+      "uploader_id": "@yt-dlpViewers",
+      "uploader_url": "https://www.youtube.com/@yt-dlpViewers",
+      "thumbnails": [
+        {
+          "url": "https://i.ytimg.com/vi/DTi8wZ1a1TA/hq720.jpg?sqp=-oaymwE2COgCEMoBSFXyq4qpAygIARUAAIhCGAFwAcABBvABAfgB_gmAAtAFigIMCAAQARhlIGUoZTAP&rs=AOn4CLChH-jLKwujRngLYmDYNnSbBbpXUA",
+          "height": 202,
+          "width": 360
+        },
+        {
+          "url": "https://i.ytimg.com/vi/DTi8wZ1a1TA/hq720.jpg?sqp=-oaymwE2CNAFEJQDSFXyq4qpAygIARUAAIhCGAFwAcABBvABAfgB_gmAAtAFigIMCAAQARhlIGUoZTAP&rs=AOn4CLDxrxAnnER55tP-Z_a5xbXiK1cK_g",
+          "height": 404,
+          "width": 720
+        }
+      ],
+      "timestamp": null,
+      "release_timestamp": null,
+      "availability": null,
+      "view_count": 514,
+      "live_status": null,
+      "channel_is_verified": null
+    },
+    {
+      "_type": "url",
+      "ie_key": "Youtube",
+      "id": "N7zQUrCYADI",
+      "url": "https://www.youtube.com/watch?v=N7zQUrCYADI",
+      "title": "DVS Road Test - What to Expect",
+      "description": "This video is intended to help guide Minnesota state residents through the process of preparing for and successfully passing the ...",
+      "duration": 272,
+      "channel_id": "UCtlLz5GmDkDHlAaVIPLYRnQ",
+      "channel": "Minnesota Department of Public Safety",
+      "channel_url": "https://www.youtube.com/channel/UCtlLz5GmDkDHlAaVIPLYRnQ",
+      "uploader": "Minnesota Department of Public Safety",
+      "uploader_id": "@MNDPS",
+      "uploader_url": "https://www.youtube.com/@MNDPS",
+      "thumbnails": [
+        {
+          "url": "https://i.ytimg.com/vi/N7zQUrCYADI/hq720.jpg?sqp=-oaymwE2COgCEMoBSFXyq4qpAygIARUAAIhCGAFwAcABBvABAfgB_gmAAtAFigIMCAAQARhlIGUoZTAP&rs=AOn4CLDu6o1QzfPaaKVdBWMRY1F4QwapbA",
+          "height": 202,
+          "width": 360
+        },
+        {
+          "url": "https://i.ytimg.com/vi/N7zQUrCYADI/hq720.jpg?sqp=-oaymwE2CNAFEJQDSFXyq4qpAygIARUAAIhCGAFwAcABBvABAfgB_gmAAtAFigIMCAAQARhlIGUoZTAP&rs=AOn4CLA1MY-jKMBEvw7wNlyxFQRPXdYIfQ",
+          "height": 404,
+          "width": 720
+        }
+      ],
+      "timestamp": null,
+      "release_timestamp": null,
+      "availability": null,
+      "view_count": 160678,
+      "live_status": null,
+      "channel_is_verified": true
+    },
+    {
+      "_type": "url",
+      "ie_key": "Youtube",
+      "id": "iFCMBXsAluk",
+      "url": "https://www.youtube.com/watch?v=iFCMBXsAluk",
+      "title": "What to Expect on the Driving Test - Road Test Tips",
+      "description": "Driving instructor Jacqueline shares expert tips on how to pass the DMV driving test, what to expect, and how to prepare ...",
+      "duration": 906,
+      "channel_id": "UCaNycZiNY1X7T44Pipi7V4A",
+      "channel": "Zutobi Drivers Ed",
+      "channel_url": "https://www.youtube.com/channel/UCaNycZiNY1X7T44Pipi7V4A",
+      "uploader": "Zutobi Drivers Ed",
+      "uploader_id": "@Zutobi_US",
+      "uploader_url": "https://www.youtube.com/@Zutobi_US",
+      "thumbnails": [
+        {
+          "url": "https://i.ytimg.com/vi/iFCMBXsAluk/hq720.jpg?sqp=-oaymwEcCOgCEMoBSFXyq4qpAw4IARUAAIhCGAFwAcABBg==&rs=AOn4CLAPSFXdzgHDmlkxSun5EMevi_NhcA",
+          "height": 202,
+          "width": 360
+        },
+        {
+          "url": "https://i.ytimg.com/vi/iFCMBXsAluk/hq720.jpg?sqp=-oaymwEcCNAFEJQDSFXyq4qpAw4IARUAAIhCGAFwAcABBg==&rs=AOn4CLD9a-a1TizNCOnE_3wfNaZrBFSrYA",
+          "height": 404,
+          "width": 720
+        }
+      ],
+      "timestamp": null,
+      "release_timestamp": null,
+      "availability": null,
+      "view_count": 1190790,
+      "live_status": null,
+      "channel_is_verified": null
+    }
+  ],
+  "webpage_url": "ytsearch5:youtube-dl test video",
+  "original_url": "ytsearch5:youtube-dl test video",
+  "webpage_url_basename": "youtube-dl test video",
+  "webpage_url_domain": null,
+  "extractor": "youtube:search",
+  "extractor_key": "YoutubeSearch",
+  "release_year": null,
+  "playlist_count": 5
+}
