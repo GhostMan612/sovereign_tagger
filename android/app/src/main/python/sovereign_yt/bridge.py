@@ -10,7 +10,9 @@ import os
 import re
 import shlex
 import shutil
+import threading
 import urllib.request
+import uuid
 
 active_jobs = {}
 
@@ -333,7 +335,43 @@ def identify_url(url):
         return json.dumps({"status": "error", "message": str(e)})
 
 
-def search_media(query, source, limit=15, cookiefile=None):
+def _run_cancellable(job_id, work):
+    outcome = {}
+
+    def target():
+        try:
+            outcome["value"] = work()
+        except BaseException as exc:
+            outcome["error"] = exc
+
+    worker = threading.Thread(target=target, daemon=True)
+    worker.start()
+    while worker.is_alive():
+        worker.join(timeout=0.2)
+        if not active_jobs.get(job_id, False):
+            return None
+    if not active_jobs.get(job_id, False):
+        return None
+    if "error" in outcome:
+        raise outcome["error"]
+    if "value" not in outcome:
+        raise RuntimeError("cancellable worker exited without a result")
+    return outcome["value"]
+
+
+def search_media(query, source, limit=15, cookiefile=None, job_id=None):
+    job_id = job_id or uuid.uuid4().hex
+    active_jobs[job_id] = True
+    try:
+        result = _run_cancellable(job_id, lambda: _search_media_impl(query, source, limit, cookiefile))
+        if result is None:
+            return json.dumps({"status": "canceled", "jobId": job_id})
+        return result
+    finally:
+        active_jobs.pop(job_id, None)
+
+
+def _search_media_impl(query, source, limit=15, cookiefile=None):
     try:
         opts = _base_opts(cookiefile)
         opts["extract_flat"] = True
@@ -369,7 +407,19 @@ def search_media(query, source, limit=15, cookiefile=None):
         return json.dumps({"status": "error", "message": str(e)})
 
 
-def get_available_formats(url, cookiefile=None):
+def get_available_formats(url, cookiefile=None, job_id=None):
+    job_id = job_id or uuid.uuid4().hex
+    active_jobs[job_id] = True
+    try:
+        result = _run_cancellable(job_id, lambda: _get_available_formats_impl(url, cookiefile))
+        if result is None:
+            return json.dumps({"status": "canceled", "jobId": job_id})
+        return result
+    finally:
+        active_jobs.pop(job_id, None)
+
+
+def _get_available_formats_impl(url, cookiefile=None):
     try:
         opts = _base_opts(cookiefile)
         opts["extract_flat"] = "in_playlist"

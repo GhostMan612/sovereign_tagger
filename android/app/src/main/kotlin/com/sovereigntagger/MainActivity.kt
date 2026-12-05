@@ -216,12 +216,14 @@ class MainActivity: AudioServiceActivity() {
                     val query = call.argument<String>("query") ?: ""
                     val source = call.argument<String>("source") ?: "youtube"
                     val cookiefile = call.argument<String>("cookiefile")
-                    runAsync(result, "PYTHON_ERROR") { ytBridgeModule.callAttr("search_media", query, source, 15, cookiefile).toString() }
+                    val jobId = call.argument<String>("jobId") ?: java.util.UUID.randomUUID().toString()
+                    runAsync(result, "PYTHON_ERROR") { ytBridgeModule.callAttr("search_media", query, source, 15, cookiefile, jobId).toString() }
                 }
                 "getFormats" -> {
                     val url = call.argument<String>("url")
                     val cookiefile = call.argument<String>("cookiefile")
-                    runAsync(result, "PYTHON_ERROR") { ytBridgeModule.callAttr("get_available_formats", url, cookiefile).toString() }
+                    val jobId = call.argument<String>("jobId") ?: java.util.UUID.randomUUID().toString()
+                    runAsync(result, "PYTHON_ERROR") { ytBridgeModule.callAttr("get_available_formats", url, cookiefile, jobId).toString() }
                 }
                 "identifyUrl" -> {
                     val url = call.argument<String>("url") ?: ""
@@ -231,6 +233,10 @@ class MainActivity: AudioServiceActivity() {
                     runAsync(result, "PYTHON_ERROR") { ytBridgeModule.callAttr("capabilities").toString() }
                 }
                 "cancelDownload" -> {
+                    val jobId = call.argument<String>("jobId") ?: "default"
+                    runAsync(result, "CANCEL_ERROR") { ytBridgeModule.callAttr("cancel", jobId).toString() }
+                }
+                "cancelJob" -> {
                     val jobId = call.argument<String>("jobId") ?: "default"
                     runAsync(result, "CANCEL_ERROR") { ytBridgeModule.callAttr("cancel", jobId).toString() }
                 }
