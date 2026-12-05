@@ -8,6 +8,7 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'package:ffmpeg_kit_extended_flutter/ffmpeg_kit_extended_flutter.dart';
+import 'package:flutter/foundation.dart';
 import 'ffmpeg_executor.dart';
 import 'media_probe.dart';
 import 'storage_client.dart';
@@ -447,7 +448,22 @@ class MediaInspectionReport {
   }
 }
 
+class AuditSessionOutcome {
+  final int? returnCode;
+  final String output;
+
+  const AuditSessionOutcome({required this.returnCode, required this.output});
+}
+
+typedef AuditSessionRunner = Future<AuditSessionOutcome> Function(
+  String command, {
+  String? description,
+});
+
 class MediaForensics {
+  @visibleForTesting
+  static AuditSessionRunner? auditSessionRunner;
+
   static bool isLosslessCodec(String codec) {
     final c = codec.toLowerCase();
     return c == 'flac' ||
@@ -700,6 +716,54 @@ class MediaForensics {
     );
   }
 
+  static Future<AuditSessionOutcome> _runAuditSession(
+    String command, {
+    int? durationMs,
+    void Function(Statistics)? onStatistics,
+    String? description,
+  }) async {
+    final runner = auditSessionRunner;
+    if (runner != null) {
+      return runner(command, description: description);
+    }
+    final session = await FFmpegExecutor.execute(
+      command,
+      durationMs: durationMs,
+      onStatistics: onStatistics,
+      description: description,
+    );
+    return AuditSessionOutcome(
+      returnCode: session.getReturnCode(),
+      output: session.getOutput() ?? '',
+    );
+  }
+
+  static ForensicAuditReport _failedAuditReport(
+    String detail,
+    List<String> decodeErrors,
+    int elapsedMs,
+  ) {
+    return ForensicAuditReport(
+      verdict: ForensicVerdict.unknown,
+      verdictLabel: 'AUDIT FAILED',
+      verdictDetail: detail,
+      integratedLufs: null,
+      loudnessRangeLu: null,
+      truePeakDbtp: null,
+      rmsLevelDb: null,
+      peakLevelDb: null,
+      dynamicRangeDb: null,
+      dcOffset: null,
+      effectiveBitDepth: 'N/A',
+      band16kRmsDb: null,
+      band19k5RmsDb: null,
+      flatFactor: null,
+      nanInfCount: 0,
+      decodeErrors: decodeErrors,
+      elapsedMs: elapsedMs,
+    );
+  }
+
   static Future<ForensicAuditReport> runDeepAudioAudit(
     MediaInspectionReport report, {
     void Function(String stage)? onStage,
@@ -730,12 +794,18 @@ class MediaForensics {
     }
 
     onStage?.call('PASS 1/2: FULL BITSTREAM INTEGRITY + EBU R128 + ASTATS...');
-    final mainSession = await FFmpegExecutor.execute(
+    final mainPass = await _runAuditSession(
       '-hide_banner -nostats -i "$path" -map 0:a:0 -af "astats=metadata=0:reset=0,ebur128=peak=true" -f null -',
       durationMs: report.durationSeconds > 0 ? (report.durationSeconds * 1000).round() : null,
       description: 'forensics_main',
     );
-    final mainOut = mainSession.getOutput() ?? '';
+    final mainOut = mainPass.output;
+    if (!ReturnCode.isSuccess(mainPass.returnCode)) {
+      sw.stop();
+      final errors = <String>['FFmpeg audit pass failed, rc=${mainPass.returnCode}'];
+      errors.addAll(_extractDecodeErrors(mainOut));
+      return _failedAuditReport(errors.first, errors, sw.elapsedMilliseconds);
+    }
 
     final decodeErrors = _extractDecodeErrors(mainOut);
     final rmsDb = _lastDoubleMatch(RegExp(r'RMS level dB:\s*(-?\d+(?:\.\d+)?)'), mainOut);
@@ -762,17 +832,29 @@ class MediaForensics {
       onStage?.call('PASS 2/2: HIGH-FREQUENCY BRICKWALL SHELF PROBE (16.2 / 19.5 KHZ)...');
       final seekSec = report.durationSeconds > 60.0 ? 15 : 0;
       final seekArg = seekSec > 0 ? '-ss $seekSec ' : '';
-      final s16 = await FFmpegExecutor.execute(
+      final s16Pass = await _runAuditSession(
         '-hide_banner -nostats $seekArg-t 30 -i "$path" -map 0:a:0 -af "highpass=f=16200,highpass=f=16200,astats=metadata=0:reset=0" -f null -',
         description: 'forensics_hf16',
       );
-      band16k = _lastDoubleMatch(RegExp(r'RMS level dB:\s*(-?\d+(?:\.\d+)?)'), s16.getOutput() ?? '') ?? -120.0;
+      if (!ReturnCode.isSuccess(s16Pass.returnCode)) {
+        sw.stop();
+        final errors = <String>['FFmpeg audit pass failed, rc=${s16Pass.returnCode}'];
+        errors.addAll(_extractDecodeErrors(s16Pass.output));
+        return _failedAuditReport(errors.first, errors, sw.elapsedMilliseconds);
+      }
+      band16k = _lastDoubleMatch(RegExp(r'RMS level dB:\s*(-?\d+(?:\.\d+)?)'), s16Pass.output) ?? -120.0;
 
-      final s19 = await FFmpegExecutor.execute(
+      final s19Pass = await _runAuditSession(
         '-hide_banner -nostats $seekArg-t 30 -i "$path" -map 0:a:0 -af "highpass=f=19500,highpass=f=19500,astats=metadata=0:reset=0" -f null -',
         description: 'forensics_hf19',
       );
-      band19k5 = _lastDoubleMatch(RegExp(r'RMS level dB:\s*(-?\d+(?:\.\d+)?)'), s19.getOutput() ?? '') ?? -120.0;
+      if (!ReturnCode.isSuccess(s19Pass.returnCode)) {
+        sw.stop();
+        final errors = <String>['FFmpeg audit pass failed, rc=${s19Pass.returnCode}'];
+        errors.addAll(_extractDecodeErrors(s19Pass.output));
+        return _failedAuditReport(errors.first, errors, sw.elapsedMilliseconds);
+      }
+      band19k5 = _lastDoubleMatch(RegExp(r'RMS level dB:\s*(-?\d+(?:\.\d+)?)'), s19Pass.output) ?? -120.0;
     }
 
     final (verdict, label, detail) = _classifyVerdict(
