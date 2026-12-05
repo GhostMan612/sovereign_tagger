@@ -435,6 +435,10 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
     expect(find.text('CANCEL DOWNLOAD'), findsOneWidget);
     expect(find.byType(LinearProgressIndicator), findsOneWidget);
+    for (var i = 0; i < 20 && client.requestedUris.isEmpty; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+      await tester.pump();
+    }
     expect(client.requestedUris, <Uri>[Uri.parse(WhisperModel.downloadUrl)]);
     expect(
       client.request?.headers.value(HttpHeaders.userAgentHeader),
@@ -462,6 +466,7 @@ void main() {
     response.addChunk(chunks[3]);
     await response.closeStream();
     for (var i = 0; i < 20 && find.text('READY').evaluate().isEmpty; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
       await tester.pump(const Duration(milliseconds: 100));
     }
     expect(find.text('READY'), findsOneWidget);
@@ -474,10 +479,12 @@ void main() {
     expect(client.closed, isTrue);
 
     final installed = File('${sandbox.path}/whisper_model/${WhisperModel.fileName}');
-    expect(await installed.exists(), isTrue);
-    expect(await installed.length(), fixture.length);
-    expect(await installed.readAsBytes(), fixture);
-    expect(await File('${installed.path}.part').exists(), isFalse);
-    expect(await WhisperModel.isReady(), isTrue);
+    await tester.runAsync(() async {
+      expect(await installed.exists(), isTrue);
+      expect(await installed.length(), fixture.length);
+      expect(await installed.readAsBytes(), fixture);
+      expect(await File('${installed.path}.part').exists(), isFalse);
+      expect(await WhisperModel.isReady(), isTrue);
+    });
   });
 }
