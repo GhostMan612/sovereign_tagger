@@ -15,6 +15,7 @@ import '../core/secret_store.dart';
 import '../core/cloud_pcloud.dart';
 import '../core/cloud_settings.dart';
 import '../core/cloud_source.dart';
+import '../core/doctor_state.dart';
 import '../core/cyber_tap_feedback.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter_colorpicker/flutter_colorpicker.dart';
@@ -65,8 +66,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   bool _isUpdating = false;
   String _cacheStatus = "System Ready.";
   String _updateStatus = "Core Engine Is Ready.";
-  bool _isDoctorRunning = false;
-  String _doctorReport = "";
+  DoctorState? _doctorState;
   String _bundledYtDlpVersion = "";
   String _activeYtDlpVersion = "";
   String _activeYtDlpSource = "";
@@ -1106,8 +1106,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Future<void> _runDoctor() async {
     TapFeedback.machineTap();
     setState(() {
-      _isDoctorRunning = true;
-      _doctorReport = "Running on-board python doctor...";
+      _doctorState = const DoctorChecking();
     });
     try {
       const yc = MethodChannel('com.sovereign.tagger/ytdlp');
@@ -1117,18 +1116,43 @@ class _SettingsScreenState extends State<SettingsScreen> {
       final data = jsonDecode(result.toString());
       if (!mounted) return;
       if (data['status'] == 'success') {
-        final hits = (data['hits'] as List).map((h) => "- ${h['patch_id']} (${h['file']}): ${h['hotfix']}").join("\n");
-        final inv = (data['inventory'] as List).map((e) => "${e['file']} ${e['bytes']}b").join(", ");
-        setState(() => _doctorReport = "yt-dlp ${data['ytdlp_version']}\nRegistry ${data['registry_size']} rules\nHits:\n${hits.isEmpty ? "(none — core likely current)" : hits}\nInventory: $inv\n\nHint: ${data['hint']}");
+        final hits = (data['hits'] as List).cast<Map<String, dynamic>>();
+        for (final hit in hits) {
+          DoctorPatchId.fromValue(hit['patch_id'] as String);
+        }
+        final inventory = (data['inventory'] as List)
+            .map<String>((e) => "${e['file']} ${e['bytes']}b")
+            .toList();
+        setState(
+          () => _doctorState = DoctorReady(
+            hits: hits,
+            ytdlpVersion: data['ytdlp_version'] as String,
+            registrySize: data['registry_size'] as int,
+            inventory: inventory,
+            hint: data['hint'] as String?,
+          ),
+        );
       } else {
-        setState(() => _doctorReport = "ERR: ${data['message']}");
+        setState(
+          () => _doctorState = DoctorFailed(
+            msg: (data['message'] as String?) ?? 'Unknown doctor error',
+          ),
+        );
       }
     } catch (e) {
       if (!mounted) return;
-      setState(() => _doctorReport = "ERR: Doctor Fault: $e");
-    } finally {
-      if (mounted) setState(() => _isDoctorRunning = false);
+      setState(() => _doctorState = DoctorFailed(msg: 'Doctor Fault: $e'));
     }
+  }
+
+  String _doctorHitsText(List<Map<String, dynamic>> hits) {
+    if (hits.isEmpty) return "(none — core likely current)";
+    return hits
+        .map(
+          (hit) =>
+              "- ${DoctorPatchId.fromValue(hit['patch_id'] as String).label} (${hit['file']}): ${hit['hotfix']}",
+        )
+        .join("\n");
   }
 
   void _pickColor(BuildContext context, Color currentColor) {
@@ -2093,20 +2117,35 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             const SizedBox(width: 8),
                             const Expanded(child: Text("ON-BOARD PYTHON DOCTOR", style: TextStyle(fontFamily: 'ShareTechMono', fontWeight: FontWeight.bold, color: Colors.cyanAccent))),
                             OutlinedButton(
-                              onPressed: _isDoctorRunning ? null : _runDoctor,
+                              onPressed: _doctorState is DoctorChecking ? null : _runDoctor,
                               style: OutlinedButton.styleFrom(side: const BorderSide(color: Colors.cyanAccent), padding: const EdgeInsets.symmetric(horizontal: 12)),
-                              child: _isDoctorRunning
-                                  ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.cyanAccent))
-                                  : const Text("DIAGNOSE", style: TextStyle(fontFamily: 'ShareTechMono', fontSize: 11, color: Colors.cyanAccent)),
+                              child: switch (_doctorState) {
+                                DoctorChecking() => const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.cyanAccent)),
+                                _ => const Text("DIAGNOSE", style: TextStyle(fontFamily: 'ShareTechMono', fontSize: 11, color: Colors.cyanAccent)),
+                              },
                             ),
                           ],
                         ),
                       ),
-                      if (_doctorReport.isNotEmpty) ...[
+                      if (_doctorState case final DoctorState state) ...[
                         const Divider(color: Colors.white12, height: 1),
                         Padding(
                           padding: const EdgeInsets.all(12.0),
-                          child: Text(_doctorReport, style: const TextStyle(fontFamily: 'ShareTechMono', fontSize: 11, color: Colors.white70, height: 1.4)),
+                          child: Text(
+                            switch (state) {
+                              DoctorChecking() => "Running on-board python doctor...",
+                              DoctorReady(
+                                :final hits,
+                                :final ytdlpVersion,
+                                :final registrySize,
+                                :final inventory,
+                                :final hint,
+                              ) =>
+                                "yt-dlp $ytdlpVersion\nRegistry $registrySize rules\nHits:\n${_doctorHitsText(hits)}\nInventory: ${inventory.join(", ")}\n\nHint: $hint",
+                              DoctorFailed(:final msg) => "ERR: $msg",
+                            },
+                            style: const TextStyle(fontFamily: 'ShareTechMono', fontSize: 11, color: Colors.white70, height: 1.4),
+                          ),
                         ),
                       ],
                     ],
