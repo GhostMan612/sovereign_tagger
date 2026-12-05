@@ -22,6 +22,8 @@ String buildVideoCodecArgs(String container) {
   switch (container.toLowerCase()) {
     case 'webm':
       return '-c:v libvpx-vp9 -crf 30 -b:v 0 -pix_fmt yuv420p -c:a libopus -b:a 192k';
+    case 'mp4':
+      return '-c:v libx264 -preset veryfast -crf 23 -pix_fmt yuv420p -c:a aac -b:a 192k -movflags +faststart';
     default:
       return '-c:v libx264 -preset veryfast -crf 23 -pix_fmt yuv420p -c:a aac -b:a 192k';
   }
@@ -179,7 +181,7 @@ String buildVideoCommand({
       return '-y -i "$inputPath" -vf "scale=-2:$h" -map 0:v:0 -map 0:a? $vcodecs "$outPath"';
     case "Video Crop (Center)":
       final crop = buildVideoCropFilter(cropAspect);
-      return '-y -i "$inputPath" -vf "$crop" -map 0:v:0 -map 0:a? $vcodecs "$outPath"';
+      return '-y -i "$inputPath" -vf "$crop,scale=trunc(iw/2)*2:trunc(ih/2)*2" -map 0:v:0 -map 0:a? $vcodecs "$outPath"';
     case "Mute Video (Drop Audio)":
       return '-y -i "$inputPath" -map 0:v:0 -c:v copy "$outPath"';
     case "Extract Audio (Video to M4A)":

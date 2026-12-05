@@ -746,7 +746,13 @@ class _TabWorkbenchState extends State<TabWorkbench> {
       final tempDir = await _storageChannel.invokeMethod('getTempDirectory');
       final outPath = "$tempDir/tone_${DateTime.now().millisecondsSinceEpoch}.wav";
       final cmd = buildToneArgs(toneType: _toneType, freq: _toneFreq, durationSec: _toneDurSec, outPath: outPath);
-      await FFmpegExecutor.execute(cmd);
+      final session = await FFmpegExecutor.execute(cmd);
+      final renderError = toneRenderError(returnCode: session.getReturnCode(), fileExists: await File(outPath).exists());
+      if (renderError != null) {
+        if (!mounted) return;
+        setState(() => _statusMessage = renderError);
+        return;
+      }
       String note = "Tone Generated + Mounted For DSP.";
       try {
         await _storageChannel.invokeMethod('addToMediaStore', {'filePath': outPath, 'title': 'Machine Tone ${_toneFreq.round()}Hz'});

@@ -467,6 +467,12 @@ String buildToneArgs({
   return '-y -f lavfi -i "$input" -c:a pcm_s16le "$outPath"';
 }
 
+String? toneRenderError({required int? returnCode, required bool fileExists}) {
+  if (returnCode != 0) return 'ERR: Tone render failed (rc=$returnCode)';
+  if (!fileExists) return 'ERR: Tone render failed (rc=$returnCode): output file missing.';
+  return null;
+}
+
 String buildSpectrogramArgs({
   required String inputPath,
   required String outPath,

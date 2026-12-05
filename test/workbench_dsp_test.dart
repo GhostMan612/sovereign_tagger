@@ -433,6 +433,70 @@ silence_start: 25.0
       expect(buildVideoAudioCodecArgs('webm'), equals('-c:a libopus -b:a 192k'));
     });
 
+    test('buildVideoCodecArgs appends +faststart for mp4 only', () {
+      expect(buildVideoCodecArgs('mp4'), contains('-movflags +faststart'));
+      expect(buildVideoCodecArgs('MP4'), contains('-movflags +faststart'));
+      expect(buildVideoCodecArgs('mkv'), isNot(contains('movflags')));
+      expect(buildVideoCodecArgs('webm'), isNot(contains('movflags')));
+      expect(buildVideoCodecArgs('avi'), isNot(contains('movflags')));
+    });
+
+    test('buildVideoCommand appends +faststart on mp4 re-encodes, never on mkv/webm or copy ops', () {
+      final trimMp4 = buildVideoCommand(
+        op: 'Video Trim (Re-Encode)',
+        inputPath: '/in.mp4',
+        outPath: '/out.mp4',
+        startHms: '00:00:00',
+        endHms: '00:00:05',
+      );
+      expect(trimMp4, contains('-movflags +faststart'));
+
+      final trimMkv = buildVideoCommand(
+        op: 'Video Trim (Re-Encode)',
+        inputPath: '/in.mkv',
+        outPath: '/out.mkv',
+        startHms: '00:00:00',
+        endHms: '00:00:05',
+      );
+      expect(trimMkv, isNot(contains('movflags')));
+
+      final rotMp4 = buildVideoCommand(op: 'Video Rotate / Flip', inputPath: '/in.mp4', outPath: '/out.mp4', rotate: '90 CW');
+      expect(rotMp4, contains('-movflags +faststart'));
+
+      final rotWebm = buildVideoCommand(op: 'Video Rotate / Flip', inputPath: '/in.webm', outPath: '/out.webm', rotate: '90 CW');
+      expect(rotWebm, isNot(contains('movflags')));
+
+      final scaleMp4 = buildVideoCommand(op: 'Video Scale / Resize', inputPath: '/in.mp4', outPath: '/out.mp4', scale: '720p');
+      expect(scaleMp4, contains('-movflags +faststart'));
+
+      final convMp4 = buildVideoCommand(
+        op: 'Video Convert (Container)',
+        inputPath: '/in.mkv',
+        outPath: '/out.mp4',
+        targetVideoFormat: 'mp4',
+      );
+      expect(convMp4, contains('-movflags +faststart'));
+
+      final convWebm = buildVideoCommand(
+        op: 'Video Convert (Container)',
+        inputPath: '/in.mp4',
+        outPath: '/out.webm',
+        targetVideoFormat: 'webm',
+      );
+      expect(convWebm, isNot(contains('movflags')));
+
+      final muteMp4 = buildVideoCommand(op: 'Mute Video (Drop Audio)', inputPath: '/in.mp4', outPath: '/out.mp4');
+      expect(muteMp4, isNot(contains('movflags')));
+
+      final muxMp4 = buildVideoCommand(
+        op: 'Mux Video + Audio',
+        inputPath: '/in.mp4',
+        outPath: '/out.mp4',
+        secondFilePath: '/audio.m4a',
+      );
+      expect(muxMp4, isNot(contains('movflags')));
+    });
+
     test('buildVideoRotateFilter builds valid transpose chains', () {
       expect(buildVideoRotateFilter(rotate: 'NONE'), isEmpty);
       expect(buildVideoRotateFilter(rotate: '90 CW'), equals('transpose=1'));
@@ -519,6 +583,17 @@ silence_start: 25.0
         secondFilePath: '/audio.m4a',
       );
       expect(muxCmd, contains('-i "/in.mp4" -i "/audio.m4a" -map 0:v:0 -map 1:a:0 -c:v copy -c:a aac -b:a 192k -shortest'));
+    });
+
+    test('buildVideoCommand crop chain rounds dimensions even for libx264 yuv420p', () {
+      final cropCmd = buildVideoCommand(
+        op: 'Video Crop (Center)',
+        inputPath: '/in.mp4',
+        outPath: '/out.mp4',
+        cropAspect: '1:1',
+      );
+      expect(cropCmd, contains("crop='min(iw,ih)':'min(iw,ih)',scale=trunc(iw/2)*2:trunc(ih/2)*2"));
+      expect(cropCmd, contains('-movflags +faststart'));
     });
 
     test('buildClipVideoArgs generates stream-copy trim commands and rejects invalid bounds', () {
