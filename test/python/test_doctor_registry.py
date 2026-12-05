@@ -12,6 +12,7 @@ stale entry fails the suite instead of misleading the user.
 """
 
 import importlib.util
+import json
 from pathlib import Path
 import unittest
 
@@ -31,6 +32,9 @@ def _load_doctor():
 doctor = _load_doctor()
 BRIDGE_SRC = (PY_DIR / "bridge.py").read_text(encoding="utf-8")
 SPIDER_SRC = (PY_DIR / "spider.py").read_text(encoding="utf-8")
+SECRET_STORE_SRC = (
+    Path(__file__).resolve().parents[2] / "lib/core/secret_store.dart"
+).read_text(encoding="utf-8")
 
 
 class DoctorRegistryTruthTests(unittest.TestCase):
@@ -65,6 +69,33 @@ class DoctorRegistryTruthTests(unittest.TestCase):
         self.assertIn("retries=1", current)
         self.assertIn("no sleep_interval", current)
         self.assertIn("currently retries=1, no sleep_interval", hotfix)
+
+    def test_secret_store_sweep_entry_matches_code(self):
+        entry = doctor.PATCH_REGISTRY["secret_store_boot_sweep_failed"]
+        self.assertEqual(entry["field"], "secret_store.boot_sweep")
+        self.assertEqual(entry["file"], "lib/core/secret_store.dart")
+        signature = entry["signature"][0]
+        self.assertIn(signature, SECRET_STORE_SRC)
+        self.assertIn("debugPrint", SECRET_STORE_SRC)
+        current = " ".join(entry["current"])
+        self.assertIn("debugPrint only", current)
+        self.assertIn("stays plaintext in SharedPreferences", current)
+        self.assertIn("retries it on every boot", current)
+        self.assertIn("migrateLegacyTokens", SECRET_STORE_SRC)
+        log = (
+            "SecretStore: legacy migration failed for pcloud_token, "
+            "plaintext left in place: StateError"
+        )
+        hits = json.loads(doctor.diagnose(log))["hits"]
+        hit_ids = [h["patch_id"] for h in hits]
+        self.assertIn("secret_store_boot_sweep_failed", hit_ids)
+        clean = json.loads(
+            doctor.diagnose("BOOT: migrated 2 legacy plaintext credential(s)")
+        )
+        self.assertNotIn(
+            "secret_store_boot_sweep_failed",
+            [h["patch_id"] for h in clean["hits"]],
+        )
 
 
 if __name__ == "__main__":
