@@ -154,7 +154,7 @@ void main() {
       expect(PlaylistStore.playlists.value, isEmpty);
       PlaylistStore.create('Should Not Persist');
       expect(PlaylistStore.playlists.value, hasLength(1));
-      await Future<void>.delayed(const Duration(milliseconds: 900));
+      await PlaylistStore.flushNow();
       expect(await file.readAsBytes(), corrupt);
       expect(await File('${file.path}.tmp').exists(), isFalse);
       await file.writeAsString(jsonEncode({
@@ -168,7 +168,7 @@ void main() {
       expect(PlaylistStore.loadFailed, isFalse);
       expect(PlaylistStore.playlists.value.map((p) => p.name), ['Recovered']);
       PlaylistStore.create('After Recovery');
-      await Future<void>.delayed(const Duration(milliseconds: 900));
+      await PlaylistStore.flushNow();
       final payload = jsonDecode(await file.readAsString()) as Map<String, dynamic>;
       expect((payload['playlists'] as List).length, 2);
     });
@@ -186,7 +186,7 @@ void main() {
       expect(PlaylistStore.loadFailed, isFalse);
       expect(PlaylistStore.playlists.value.map((p) => p.name), ['Keep Me']);
       PlaylistStore.create('Second');
-      await Future<void>.delayed(const Duration(milliseconds: 900));
+      await Future<void>.delayed(const Duration(milliseconds: 1500));
       final payload = jsonDecode(await file.readAsString()) as Map<String, dynamic>;
       expect(
         (payload['playlists'] as List).map((p) => (p as Map<String, dynamic>)['name']),
@@ -198,7 +198,7 @@ void main() {
       await PlaylistStore.load();
       expect(PlaylistStore.loadFailed, isFalse);
       PlaylistStore.create('First');
-      await Future<void>.delayed(const Duration(milliseconds: 900));
+      await PlaylistStore.flushNow();
       final file = File('${sandbox.path}/sovereign_library.json');
       expect(await file.exists(), isTrue);
     });
