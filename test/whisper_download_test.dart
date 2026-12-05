@@ -140,9 +140,6 @@ class _FakeHttpClientRequest implements HttpClientRequest {
   String get method => 'GET';
 
   @override
-  Uri get requestedUri => _uri;
-
-  @override
   Uri get uri => _uri;
 
   @override
