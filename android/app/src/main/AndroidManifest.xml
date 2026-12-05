@@ -28,6 +28,8 @@ The Future Dictates the Past and the Past is Always Present.
         android:icon="@mipmap/ic_launcher"
         android:requestLegacyExternalStorage="true"
         android:allowBackup="false"
+        android:networkSecurityConfig="@xml/network_security_config"
+        android:usesCleartextTraffic="false"
         android:fullBackupContent="@xml/sovereign_backup_rules"
         android:dataExtractionRules="@xml/sovereign_data_extraction_rules">
 
