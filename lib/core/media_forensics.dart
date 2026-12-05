@@ -800,7 +800,7 @@ class MediaForensics {
       description: 'forensics_main',
     );
     final mainOut = mainPass.output;
-    if (!ReturnCode.isSuccess(mainPass.returnCode)) {
+    if (!ReturnCode.isSuccess(mainPass.returnCode ?? -1)) {
       sw.stop();
       final errors = <String>['FFmpeg audit pass failed, rc=${mainPass.returnCode}'];
       errors.addAll(_extractDecodeErrors(mainOut));
@@ -836,7 +836,7 @@ class MediaForensics {
         '-hide_banner -nostats $seekArg-t 30 -i "$path" -map 0:a:0 -af "highpass=f=16200,highpass=f=16200,astats=metadata=0:reset=0" -f null -',
         description: 'forensics_hf16',
       );
-      if (!ReturnCode.isSuccess(s16Pass.returnCode)) {
+      if (!ReturnCode.isSuccess(s16Pass.returnCode ?? -1)) {
         sw.stop();
         final errors = <String>['FFmpeg audit pass failed, rc=${s16Pass.returnCode}'];
         errors.addAll(_extractDecodeErrors(s16Pass.output));
@@ -848,7 +848,7 @@ class MediaForensics {
         '-hide_banner -nostats $seekArg-t 30 -i "$path" -map 0:a:0 -af "highpass=f=19500,highpass=f=19500,astats=metadata=0:reset=0" -f null -',
         description: 'forensics_hf19',
       );
-      if (!ReturnCode.isSuccess(s19Pass.returnCode)) {
+      if (!ReturnCode.isSuccess(s19Pass.returnCode ?? -1)) {
         sw.stop();
         final errors = <String>['FFmpeg audit pass failed, rc=${s19Pass.returnCode}'];
         errors.addAll(_extractDecodeErrors(s19Pass.output));
