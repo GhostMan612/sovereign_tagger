@@ -88,6 +88,8 @@ def _ffmpegkit_args(argv, *, is_ffprobe=False):
     args = [str(part) for part in argv[1:]]
     if is_ffprobe and "-print_format" in args and "json" in args:
         args = ["-v", "quiet"] + args
+    if not is_ffprobe:
+        args = ["-nostdin", "-hide_banner"] + args
     return args
 
 

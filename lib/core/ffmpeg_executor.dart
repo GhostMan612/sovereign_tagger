@@ -18,6 +18,11 @@ class FFmpegExecutor {
   static final Set<String> _canceledDescriptions = <String>{};
   static Future<void> Function()? beforeExecuteHook;
 
+  static String normalizeCommand(String command) {
+    if (command.trimLeft().startsWith('-nostdin')) return command;
+    return '-nostdin -hide_banner $command';
+  }
+
   static Future<FFmpegSession> execute(
     String command, {
     int? durationMs,
@@ -26,7 +31,7 @@ class FFmpegExecutor {
     String? description,
   }) async {
     final completer = Completer<FFmpegSession>();
-    _queue.add(_Job(command, durationMs, onProgress, onStatistics, description, completer));
+    _queue.add(_Job(normalizeCommand(command), durationMs, onProgress, onStatistics, description, completer));
     unawaited(_drain());
     return completer.future;
   }
