@@ -121,9 +121,9 @@ String buildClipVideoArgs({
     String two(int n) => n.toString().padLeft(2, '0');
     final diff = end - start;
     final diffFmt = "${two(diff.inHours)}:${two(diff.inMinutes.remainder(60))}:${two(diff.inSeconds.remainder(60))}";
-    return '-y -ss $startHms -i "$inputPath" -t $diffFmt -c copy -avoid_negative_ts make_zero "$outPath"';
+    return '-y -ss $startHms -i "${escapeFfmpegPath(inputPath)}" -t $diffFmt -c copy -avoid_negative_ts make_zero "${escapeFfmpegPath(outPath)}"';
   } else {
-    return '-y -i "$inputPath" -to $endHms -c copy -avoid_negative_ts make_zero "$outPath"';
+    return '-y -i "${escapeFfmpegPath(inputPath)}" -to $endHms -c copy -avoid_negative_ts make_zero "${escapeFfmpegPath(outPath)}"';
   }
 }
 
@@ -167,28 +167,28 @@ String buildVideoCommand({
         final fmt = "${two(dur.inHours)}:${two(dur.inMinutes.remainder(60))}:${two(dur.inSeconds.remainder(60))}";
         throw StateError("ERR: END Exceeds Source Duration ($fmt).");
       }
-      return '-y -i "$inputPath" -ss $startText -to $endText -map 0:v:0 -map 0:a? $vcodecs "$outPath"';
+      return '-y -i "${escapeFfmpegPath(inputPath)}" -ss $startText -to $endText -map 0:v:0 -map 0:a? $vcodecs "${escapeFfmpegPath(outPath)}"';
     }
     case "Video Rotate / Flip": {
       final chain = buildVideoRotateFilter(rotate: rotate, flipH: flipH, flipV: flipV);
       if (chain.isEmpty) {
         throw StateError("ERR: NOTHING TO ROTATE OR FLIP. Pick a rotation or a flip first.");
       }
-      return '-y -i "$inputPath" -vf "$chain" -map 0:v:0 -map 0:a? $vcodecs "$outPath"';
+      return '-y -i "${escapeFfmpegPath(inputPath)}" -vf "$chain" -map 0:v:0 -map 0:a? $vcodecs "${escapeFfmpegPath(outPath)}"';
     }
     case "Video Scale / Resize":
       final h = buildVideoScaleHeight(scale);
-      return '-y -i "$inputPath" -vf "scale=-2:$h" -map 0:v:0 -map 0:a? $vcodecs "$outPath"';
+      return '-y -i "${escapeFfmpegPath(inputPath)}" -vf "scale=-2:$h" -map 0:v:0 -map 0:a? $vcodecs "${escapeFfmpegPath(outPath)}"';
     case "Video Crop (Center)":
       final crop = buildVideoCropFilter(cropAspect);
-      return '-y -i "$inputPath" -vf "$crop,scale=trunc(iw/2)*2:trunc(ih/2)*2" -map 0:v:0 -map 0:a? $vcodecs "$outPath"';
+      return '-y -i "${escapeFfmpegPath(inputPath)}" -vf "$crop,scale=trunc(iw/2)*2:trunc(ih/2)*2" -map 0:v:0 -map 0:a? $vcodecs "${escapeFfmpegPath(outPath)}"';
     case "Mute Video (Drop Audio)":
-      return '-y -i "$inputPath" -map 0:v:0 -c:v copy "$outPath"';
+      return '-y -i "${escapeFfmpegPath(inputPath)}" -map 0:v:0 -c:v copy "${escapeFfmpegPath(outPath)}"';
     case "Extract Audio (Video to M4A)":
-      return '-y -i "$inputPath" -vn -c:a aac -b:a 256k "$outPath"';
+      return '-y -i "${escapeFfmpegPath(inputPath)}" -vn -c:a aac -b:a 256k "${escapeFfmpegPath(outPath)}"';
     case "Video Convert (Container)": {
       final targetCodecs = buildVideoCodecArgs(targetVideoFormat);
-      return '-y -i "$inputPath" -map 0:v:0 -map 0:a? $targetCodecs "$outPath"';
+      return '-y -i "${escapeFfmpegPath(inputPath)}" -map 0:v:0 -map 0:a? $targetCodecs "${escapeFfmpegPath(outPath)}"';
     }
     case "Mux Video + Audio": {
       if (secondFilePath == null || secondFilePath.isEmpty) {
@@ -196,7 +196,7 @@ String buildVideoCommand({
       }
       validateMediaPath(secondFilePath, name: 'secondary audio path');
       final acodec = buildVideoAudioCodecArgs(container);
-      return '-y -i "$inputPath" -i "$secondFilePath" -map 0:v:0 -map 1:a:0 -c:v copy $acodec -shortest "$outPath"';
+      return '-y -i "${escapeFfmpegPath(inputPath)}" -i "${escapeFfmpegPath(secondFilePath)}" -map 0:v:0 -map 1:a:0 -c:v copy $acodec -shortest "${escapeFfmpegPath(outPath)}"';
     }
     default:
       throw StateError("ERR: OP '$op' HAS NO VIDEO CHAIN.");

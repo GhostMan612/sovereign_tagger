@@ -22,6 +22,8 @@ void validateMediaPath(String path, {String name = 'media path'}) {
   }
 }
 
+String escapeFfmpegPath(String path) => path.replaceAll('"', r'\"');
+
 void validateTimeHms(String hms, {String name = 'time code'}) {
   final trimmed = hms.trim();
   final timeFmt = RegExp(r'^\d{1,2}:\d{2}:\d{2}$');

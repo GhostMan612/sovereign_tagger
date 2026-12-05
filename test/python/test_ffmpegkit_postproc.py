@@ -70,10 +70,22 @@ class FfmpegKitArgsTests(unittest.TestCase):
 
     def test_program_token_is_dropped_before_native_execution(self):
         args = self.bridge._ffmpegkit_args(FIXUP_ARGV)
-        self.assertEqual(args, FIXUP_ARGV[1:])
-        self.assertEqual(args[0], "-y")
+        self.assertEqual(args, ["-nostdin", "-hide_banner", *FIXUP_ARGV[1:]])
+        self.assertEqual(args[0], "-nostdin")
+        self.assertEqual(args[1], "-hide_banner")
         self.assertNotIn("ffmpeg", args)
         self.assertEqual(FIXUP_ARGV[0], "ffmpeg")
+
+    def test_ffmpeg_argv_gains_nostdin_hide_banner_first(self):
+        args = self.bridge._ffmpegkit_args(FIXUP_ARGV)
+        self.assertEqual(args[:2], ["-nostdin", "-hide_banner"])
+        self.assertEqual(args[2:], FIXUP_ARGV[1:])
+
+    def test_ffprobe_argv_is_not_given_nostdin_hide_banner(self):
+        self.assertEqual(
+            self.bridge._ffmpegkit_args(["ffprobe", "-version"], is_ffprobe=True),
+            ["-version"],
+        )
 
     def test_fixup_m4a_keeps_file_urls_temp_output_and_faststart(self):
         args = self.bridge._ffmpegkit_args(FIXUP_ARGV)
@@ -119,7 +131,7 @@ class FfmpegKitArgsTests(unittest.TestCase):
             self.bridge._FFMPEGKIT.clear()
             self.bridge._FFMPEGKIT.update(original)
         self.assertEqual(returncode, 0)
-        self.assertEqual(captured["args"], EMOJI_ARGV[1:])
+        self.assertEqual(captured["args"], ["-nostdin", "-hide_banner", *EMOJI_ARGV[1:]])
         self.assertEqual(captured["executed"], 1)
 
     def test_string_fallback_does_not_include_program(self):
@@ -137,7 +149,7 @@ class FfmpegKitArgsTests(unittest.TestCase):
         finally:
             self.bridge._FFMPEGKIT.clear()
             self.bridge._FFMPEGKIT.update(original)
-        self.assertTrue(captured["command"].startswith(b"-y "))
+        self.assertTrue(captured["command"].startswith(b"-nostdin -hide_banner -y "))
         self.assertNotIn(b"ffmpeg ", captured["command"][:20])
 
 
@@ -211,7 +223,7 @@ class NativePostprocessorTests(unittest.TestCase):
 
     def test_fixup_m4a_command_reaches_native_argv_without_program(self):
         self.bridge._ffmpegkit_exec(FIXUP_ARGV)
-        self.assertEqual(self.created_args(), FIXUP_ARGV[1:])
+        self.assertEqual(self.created_args(), ["-nostdin", "-hide_banner", *FIXUP_ARGV[1:]])
         self.assertEqual([call[:2] for call in self.lib.calls],
                          [("create", "ffmpeg"), ("execute", "ffmpeg"), ("close", "ffmpeg")])
 
@@ -222,7 +234,7 @@ class NativePostprocessorTests(unittest.TestCase):
             "-movflags", "+faststart", "file:/data/SAMPLE ANCESTOR A.m4a",
         ]
         self.bridge._ffmpegkit_exec(argv)
-        self.assertEqual(self.created_args(), argv[1:])
+        self.assertEqual(self.created_args(), ["-nostdin", "-hide_banner", *argv[1:]])
 
     def test_merger_preserves_both_inputs_stream_maps_and_temp_output(self):
         argv = [
@@ -232,13 +244,13 @@ class NativePostprocessorTests(unittest.TestCase):
             "file:/data/SAMPLE MERGED.temp.mp4",
         ]
         self.bridge._ffmpegkit_exec(argv)
-        self.assertEqual(self.created_args(), argv[1:])
+        self.assertEqual(self.created_args(), ["-nostdin", "-hide_banner", *argv[1:]])
 
     def test_quotes_backslashes_and_emoji_are_passed_as_single_utf8_arguments(self):
         source = 'file:/data/SAMPLE ANCESTOR A "quoted" \'apostrophe\' \\ literal 😂.m4a'
         argv = ["ffmpeg", "-i", source, "-c", "copy", source.replace(".m4a", ".temp.m4a")]
         self.bridge._ffmpegkit_exec(argv)
-        self.assertEqual(self.created_args(), argv[1:])
+        self.assertEqual(self.created_args(), ["-nostdin", "-hide_banner", *argv[1:]])
 
     def test_ffprobe_json_uses_probe_create_execute_and_close(self):
         self.lib.output = b'{"streams": []}'
@@ -292,7 +304,7 @@ class NativePostprocessorTests(unittest.TestCase):
         self.assertIsNone(bridge._FFMPEGKIT["argvApi"])
         bridge._ffmpegkit_exec(FIXUP_ARGV)
         self.assertEqual(self.lib.calls[0], ("string", "ffmpeg",
-                         bridge._ffmpegkit_command(FIXUP_ARGV[1:]).encode("utf-8")))
+                         bridge._ffmpegkit_command(["-nostdin", "-hide_banner", *FIXUP_ARGV[1:]]).encode("utf-8")))
         self.assertEqual(self.lib.calls[-1], ("close", "ffmpeg", 101))
 
 
