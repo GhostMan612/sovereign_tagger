@@ -1,0 +1,205 @@
+{
+  "id": "DTi8wZ1a1TA",
+  "title": "youtube-dl test video [BaW_jenozKc]",
+  "formats": [
+    {
+      "format_id": "sb0",
+      "format_note": "storyboard",
+      "ext": "mhtml",
+      "acodec": "none",
+      "vcodec": "none",
+      "vbr": 0,
+      "abr": 0,
+      "resolution": "48x27",
+      "filesize_approx": null
+    },
+    {
+      "format_id": "233",
+      "format_note": "Default, low",
+      "ext": "mp4",
+      "vcodec": "none",
+      "vbr": 0,
+      "abr": null,
+      "resolution": "audio only"
+    },
+    {
+      "format_id": "234",
+      "format_note": "Default, high",
+      "ext": "mp4",
+      "vcodec": "none",
+      "vbr": 0,
+      "abr": null,
+      "resolution": "audio only"
+    },
+    {
+      "filesize": 62046,
+      "format_id": "139",
+      "format_note": "low",
+      "filesize_approx": 62045,
+      "ext": "m4a",
+      "vcodec": "none",
+      "acodec": "mp4a.40.5",
+      "vbr": 0,
+      "abr": 49.483,
+      "resolution": "audio only"
+    },
+    {
+      "filesize": 161593,
+      "format_id": "140",
+      "format_note": "medium",
+      "filesize_approx": 161591,
+      "ext": "m4a",
+      "vcodec": "none",
+      "acodec": "mp4a.40.2",
+      "vbr": 0,
+      "abr": 130.08,
+      "resolution": "audio only"
+    },
+    {
+      "filesize": 148319,
+      "format_id": "251",
+      "format_note": "medium",
+      "filesize_approx": 148318,
+      "ext": "webm",
+      "vcodec": "none",
+      "acodec": "opus",
+      "vbr": 0,
+      "abr": 119.841,
+      "resolution": "audio only"
+    },
+    {
+      "format_id": "269",
+      "ext": "mp4",
+      "vcodec": "avc1.4D400C",
+      "acodec": "none",
+      "abr": 0,
+      "vbr": 76.984,
+      "resolution": "256x144"
+    },
+    {
+      "filesize": 26022,
+      "format_id": "160",
+      "format_note": "144p",
+      "filesize_approx": 26020,
+      "ext": "mp4",
+      "vcodec": "avc1.4D400C",
+      "acodec": "none",
+      "abr": 0,
+      "vbr": 21.027,
+      "resolution": "256x144"
+    },
+    {
+      "format_id": "230",
+      "ext": "mp4",
+      "vcodec": "avc1.4D401E",
+      "acodec": "none",
+      "abr": 0,
+      "vbr": 203.288,
+      "resolution": "640x360"
+    },
+    {
+      "filesize": 72837,
+      "format_id": "134",
+      "format_note": "360p",
+      "filesize_approx": 72836,
+      "ext": "mp4",
+      "vcodec": "avc1.4D401E",
+      "acodec": "none",
+      "abr": 0,
+      "vbr": 58.858,
+      "resolution": "640x360"
+    },
+    {
+      "format_id": "605",
+      "ext": "mp4",
+      "vcodec": "vp09.00.21.08",
+      "acodec": "none",
+      "abr": 0,
+      "vbr": 185.243,
+      "resolution": "640x360"
+    },
+    {
+      "filesize": 46036,
+      "format_id": "243",
+      "format_note": "360p",
+      "filesize_approx": 46035,
+      "ext": "webm",
+      "vcodec": "vp9",
+      "acodec": "none",
+      "abr": 0,
+      "vbr": 37.2,
+      "resolution": "640x360"
+    },
+    {
+      "format_id": "232",
+      "ext": "mp4",
+      "vcodec": "avc1.64001F",
+      "acodec": "none",
+      "abr": 0,
+      "vbr": 298.706,
+      "resolution": "1280x720"
+    },
+    {
+      "filesize": 175254,
+      "format_id": "136",
+      "format_note": "720p",
+      "filesize_approx": 175253,
+      "ext": "mp4",
+      "vcodec": "avc1.64001F",
+      "acodec": "none",
+      "abr": 0,
+      "vbr": 141.619,
+      "resolution": "1280x720"
+    },
+    {
+      "format_id": "270",
+      "ext": "mp4",
+      "vcodec": "avc1.640028",
+      "acodec": "none",
+      "abr": 0,
+      "vbr": 504.626,
+      "resolution": "1920x1080"
+    },
+    {
+      "filesize": 399994,
+      "format_id": "137",
+      "format_note": "1080p",
+      "filesize_approx": 399993,
+      "ext": "mp4",
+      "vcodec": "avc1.640028",
+      "acodec": "none",
+      "abr": 0,
+      "vbr": 323.227,
+      "resolution": "1920x1080"
+    }
+  ],
+  "thumbnails": [
+    {
+      "url": "https://i.ytimg.com/vi/DTi8wZ1a1TA/3.jpg",
+      "preference": -37,
+      "id": "0"
+    },
+    {
+      "url": "https://i.ytimg.com/vi_webp/DTi8wZ1a1TA/3.webp",
+      "preference": -36,
+      "id": "1"
+    }
+  ],
+  "thumbnail": "https://i.ytimg.com/vi/DTi8wZ1a1TA/maxresdefault.jpg",
+  "channel_id": "UCX5DG0bBjnQbwKRCyYzxZdw",
+  "channel_url": "https://www.youtube.com/channel/UCX5DG0bBjnQbwKRCyYzxZdw",
+  "duration": 10,
+  "view_count": 514,
+  "webpage_url": "https://www.youtube.com/watch?v=DTi8wZ1a1TA",
+  "channel": "yt-dlp Viewers",
+  "uploader": "yt-dlp Viewers",
+  "uploader_id": "@yt-dlpViewers",
+  "uploader_url": "https://www.youtube.com/@yt-dlpViewers",
+  "upload_date": "20241216",
+  "original_url": "https://www.youtube.com/watch?v=DTi8wZ1a1TA",
+  "extractor": "youtube",
+  "extractor_key": "Youtube",
+  "fulltitle": "youtube-dl test video [BaW_jenozKc]",
+  "duration_string": "10",
+  "release_year": null
+}

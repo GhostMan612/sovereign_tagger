@@ -479,6 +479,18 @@ void main() {
       expect(target.state.value.indexedCount, 1);
       expect(await File('${root.path}/restored.bin').exists(), isTrue);
     });
+
+    test('golden vectors.bin fixture validates and loads with both records', () async {
+      final bytes = await File('test/resources/vectors.bin').readAsBytes();
+      GhostVectorIndex.validateIndexBytes(bytes);
+      final file = File('${root.path}/vectors.bin');
+      await file.writeAsBytes(bytes);
+      await index.loadFromDiskIfNeeded();
+      expect(index.state.value.indexedCount, 2);
+      final exported = await index.exportIndexBytes();
+      expect(exported, isNotNull);
+      GhostVectorIndex.validateIndexBytes(exported!);
+    });
   });
 
   group('D6 store round-trips', () {
