@@ -181,9 +181,11 @@ class _WaveformStudioState extends State<WaveformStudio> {
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                CustomPaint(
-                  size: const Size(double.infinity, 34),
-                  painter: _RulerPainter(viewStart: _viewStart, viewEnd: _viewEnd, durationMs: total),
+                RepaintBoundary(
+                  child: CustomPaint(
+                    size: const Size(double.infinity, 34),
+                    painter: _RulerPainter(viewStart: _viewStart, viewEnd: _viewEnd, durationMs: total),
+                  ),
                 ),
                 GestureDetector(
                   behavior: HitTestBehavior.opaque,
@@ -198,9 +200,11 @@ class _WaveformStudioState extends State<WaveformStudio> {
                     height: 96,
                     child: _peaks == null
                         ? const Center(child: SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.cyanAccent)))
-                        : CustomPaint(
-                            size: Size(w, 96),
-                            painter: _WavePainter(peaks: _peaks!, viewStart: _viewStart, viewEnd: _viewEnd, selIn: _selIn, selOut: _selOut),
+                        : RepaintBoundary(
+                            child: CustomPaint(
+                              size: Size(w, 96),
+                              painter: _WavePainter(peaks: _peaks!, viewStart: _viewStart, viewEnd: _viewEnd, selIn: _selIn, selOut: _selOut),
+                            ),
                           ),
                   ),
                 ),
