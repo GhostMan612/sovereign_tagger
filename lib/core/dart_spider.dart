@@ -8,6 +8,8 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+import 'secure_redirect.dart';
+
 class DartSpider {
   static const String _userAgent = 'SovereignTagger/2.0 (https://github.com/GhostMan612/sovereign_tagger)';
   static const int _timeoutSeconds = 10;
@@ -274,14 +276,24 @@ class DartSpider {
     return s.length >= 4 ? s.substring(0, 4) : s;
   }
 
-  static Future<List<int>> _getBytes(Uri uri, {required String accept, int timeoutSeconds = _timeoutSeconds, int? limit, Map<String, String>? extraHeaders}) async {
+  static Future<List<int>> _getBytes(Uri uri, {required String accept, int timeoutSeconds = _timeoutSeconds, int? limit, Map<String, String>? extraHeaders, RedirectHostAllowlist? isAllowedRedirectHost}) async {
+    final isAllowed = isAllowedRedirectHost ?? (String host) => host.toLowerCase() == uri.host.toLowerCase();
     final client = HttpClient()..connectionTimeout = Duration(seconds: timeoutSeconds);
     try {
-      final request = await client.getUrl(uri);
-      request.headers.set(HttpHeaders.userAgentHeader, _userAgent);
-      request.headers.set(HttpHeaders.acceptHeader, accept);
-      extraHeaders?.forEach((k, v) => request.headers.set(k, v));
-      final response = await request.close().timeout(Duration(seconds: timeoutSeconds));
+      final response = await openFollowingSecureRedirects(
+        client,
+        uri,
+        isAllowedHost: isAllowed,
+        headersFor: (hopUri) {
+          final headers = <String, String>{
+            HttpHeaders.userAgentHeader: _userAgent,
+            HttpHeaders.acceptHeader: accept,
+          };
+          final extra = extraHeaders;
+          if (extra != null && isAllowed(hopUri.host)) headers.addAll(extra);
+          return headers;
+        },
+      ).timeout(Duration(seconds: timeoutSeconds));
       if (response.statusCode != 200) {
         await response.drain<void>();
         throw HttpException('HTTP ${response.statusCode} from $uri');
@@ -299,13 +311,13 @@ class DartSpider {
     }
   }
 
-  static Future<dynamic> _getJson(Uri uri, {int timeoutSeconds = _timeoutSeconds, Map<String, String>? extraHeaders}) async {
-    final bytes = await _getBytes(uri, accept: 'application/json', timeoutSeconds: timeoutSeconds, extraHeaders: extraHeaders);
+  static Future<dynamic> _getJson(Uri uri, {int timeoutSeconds = _timeoutSeconds, Map<String, String>? extraHeaders, RedirectHostAllowlist? isAllowedRedirectHost}) async {
+    final bytes = await _getBytes(uri, accept: 'application/json', timeoutSeconds: timeoutSeconds, extraHeaders: extraHeaders, isAllowedRedirectHost: isAllowedRedirectHost);
     return jsonDecode(utf8.decode(bytes));
   }
 
-  static Future<String> _getText(Uri uri, {int timeoutSeconds = _timeoutSeconds}) async {
-    final bytes = await _getBytes(uri, accept: 'text/html,application/xhtml+xml', timeoutSeconds: timeoutSeconds);
+  static Future<String> _getText(Uri uri, {int timeoutSeconds = _timeoutSeconds, RedirectHostAllowlist? isAllowedRedirectHost}) async {
+    final bytes = await _getBytes(uri, accept: 'text/html,application/xhtml+xml', timeoutSeconds: timeoutSeconds, isAllowedRedirectHost: isAllowedRedirectHost);
     return utf8.decode(bytes, allowMalformed: true);
   }
 
@@ -629,6 +641,7 @@ class DartSpider {
       final data = await _getJson(
         Uri.parse('https://api.genius.com/search?q=${Uri.encodeQueryComponent(searchForm(title))}'),
         extraHeaders: {'Authorization': 'Bearer $token'},
+        isAllowedRedirectHost: isGeniusHost,
       );
       final hits = (((data as Map?)?['response'] as Map?)?['hits'] as List?) ?? const [];
       for (final h in hits) {
@@ -640,7 +653,8 @@ class DartSpider {
         if (artist.isNotEmpty && similarity(songArtist, artist) < 0.6) continue;
         final url = result['url']?.toString() ?? '';
         if (url.isEmpty) return '';
-        final html = await _getText(Uri.parse(url));
+        final pageUri = requireSecureRedirectUri(Uri.parse(url), isGeniusHost);
+        final html = await _getText(pageUri, isAllowedRedirectHost: isGeniusHost);
         return _cleanGenius(_extractLyricsHtml(html));
       }
       return '';
