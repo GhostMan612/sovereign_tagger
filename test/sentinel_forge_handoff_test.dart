@@ -101,6 +101,26 @@ void _expectAudit(SentinelHit hit, String source) {
   expect(DateTime.tryParse(audit['at'] as String)?.isUtc, isTrue);
 }
 
+void _expectScreenAudit(SentinelHit hit, String action, String reason) {
+  final audit = (hit.evidence['ghost'] as List).single as Map;
+  expect(audit['action'], action);
+  expect(audit['source'], 'sentinel/screen');
+  expect(audit['reason'], reason);
+  expect(DateTime.tryParse(audit['at'] as String)?.isUtc, isTrue);
+}
+
+PopupMenuButton<String> _menuControl(WidgetTester tester, SentinelHit hit) {
+  final row = find.ancestor(
+    of: find.text(hit.displayName),
+    matching: find.byType(Row),
+  ).first;
+  final menu = find.descendant(
+    of: row,
+    matching: find.byWidgetPredicate((widget) => widget is PopupMenuButton<String>),
+  );
+  return tester.widget<PopupMenuButton<String>>(menu);
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   final store = SentinelStore.instance;
@@ -407,5 +427,76 @@ void main() {
     _expectAudit(store.byId(localHit.id)!, 'ghost/text');
     expect(File(localHit.path).readAsBytesSync(), _syntheticMedia);
     expectNoMediaMutation();
+  });
+
+  testWidgets('screen IGNORE menu action records a sentinel/screen audit entry', (tester) async {
+    await _openScreen(tester);
+    final control = _menuControl(tester, hit);
+    await tester.runAsync(() async {
+      control.onSelected!('ignore');
+    });
+    await tester.pumpAndSettle();
+    expect(find.text('IGNORE 1 HIT'), findsOneWidget);
+    await tester.tap(find.text('CONFIRM'));
+    await tester.runAsync(() async {
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    });
+    await tester.pumpAndSettle();
+
+    final updated = store.byId(hit.id)!;
+    expect(updated.status, SentinelStatus.ignored);
+    expect(updated.statusReason, 'OPERATOR_IGNORED');
+    _expectScreenAudit(updated, 'ignore', 'OPERATOR_IGNORED');
+    _expectScreenAudit(SentinelHit.fromJson(persistedHit(hit.id)), 'ignore', 'OPERATOR_IGNORED');
+    expectNoMediaMutation();
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('screen MARK UNCOMPLETABLE menu action records a sentinel/screen audit entry', (tester) async {
+    await _openScreen(tester);
+    final control = _menuControl(tester, hit);
+    await tester.runAsync(() async {
+      control.onSelected!('uncompletable');
+    });
+    await tester.pumpAndSettle();
+    expect(find.text('MARK 1 UNCOMPLETABLE'), findsOneWidget);
+    await tester.tap(find.text('CONFIRM'));
+    await tester.runAsync(() async {
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    });
+    await tester.pumpAndSettle();
+
+    final updated = store.byId(hit.id)!;
+    expect(updated.status, SentinelStatus.uncompletable);
+    expect(updated.statusReason, SentinelUncompletableReason.noCatalogMatch);
+    _expectScreenAudit(updated, 'mark_uncompletable', SentinelUncompletableReason.noCatalogMatch);
+    _expectScreenAudit(SentinelHit.fromJson(persistedHit(hit.id)), 'mark_uncompletable', SentinelUncompletableReason.noCatalogMatch);
+    expectNoMediaMutation();
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('screen SEND TO PIPELINE menu action records a sentinel/screen audit entry', (tester) async {
+    final pipelineHits = <List<SentinelHit>>[];
+    SentinelStore.onSendToPipeline = (hits) async {
+      pipelineHits.add(hits);
+    };
+    addTearDown(() => SentinelStore.onSendToPipeline = null);
+    await _openScreen(tester);
+    final control = _menuControl(tester, hit);
+    await tester.runAsync(() async {
+      control.onSelected!('pipeline');
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    });
+    await tester.pumpAndSettle();
+
+    expect(pipelineHits, hasLength(1));
+    expect(pipelineHits.single.single.id, hit.id);
+    final updated = store.byId(hit.id)!;
+    expect(updated.status, SentinelStatus.inPipeline);
+    expect(updated.statusReason, 'Sent to Pipeline');
+    _expectScreenAudit(updated, 'send_to_pipeline', 'Operator sent to Pipeline from Sentinel screen');
+    _expectScreenAudit(SentinelHit.fromJson(persistedHit(hit.id)), 'send_to_pipeline', 'Operator sent to Pipeline from Sentinel screen');
+    expectNoMediaMutation();
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 }

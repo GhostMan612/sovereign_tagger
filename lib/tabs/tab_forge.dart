@@ -42,6 +42,28 @@ class TabForge extends StatefulWidget {
 
   const TabForge({super.key, this.ghostProposalSearch, this.ghostIndexWarm, this.tagReader});
 
+  static Map<String, String> filterMountPrefill({
+    required Map<String, String> prefill,
+    required Map<String, String> current,
+    required Map<String, int> revisions,
+    required Map<String, int> baseline,
+  }) {
+    final fields = <String, String>{};
+    for (final e in prefill.entries) {
+      final key = e.key;
+      final value = e.value.trim();
+      if (value.isEmpty) continue;
+      if (!current.containsKey(key)) continue;
+      if (revisions[key] != baseline[key]) continue;
+      if (key == 'TITLE' || key == 'ARTIST') {
+        if (SentinelPolicy.isUnusableName(current[key])) fields[key] = value;
+      } else if ((current[key] ?? '').trim().isEmpty) {
+        fields[key] = value;
+      }
+    }
+    return fields;
+  }
+
   @override
   State<TabForge> createState() => _TabForgeState();
 }
@@ -208,6 +230,7 @@ class _TabForgeState extends State<TabForge> {
       return null;
     }
     final generation = ++_mountGeneration;
+    final mountRevisions = Map<String, int>.of(_fieldRevisions);
     _ghostGeneration++;
     setState(() {
       _isProcessing = true;
@@ -252,16 +275,24 @@ class _TabForgeState extends State<TabForge> {
           _ctrl[k]!.text = tags[k] ?? "";
         }
         _setCover(tags['ARTWORK_BASE64'] ?? "");
-        for (final e in req.prefill.entries) {
-          if (e.key == 'ARTWORK_BASE64') {
-            _setCover(e.value);
-          } else if (_ctrl.containsKey(e.key)) {
-            _ctrl[e.key]!.text = e.value;
-          }
+        final prefill = TabForge.filterMountPrefill(
+          prefill: req.prefill,
+          current: {for (final (k, _) in _fieldSpec) k: _v(k)},
+          revisions: _fieldRevisions,
+          baseline: mountRevisions,
+        );
+        for (final e in prefill.entries) {
+          _ctrl[e.key]!.text = e.value;
+        }
+        var prefillApplied = prefill.isNotEmpty;
+        final coverPrefill = (req.prefill['ARTWORK_BASE64'] ?? '').trim();
+        if (_coverArtBase64.isEmpty && coverPrefill.isNotEmpty) {
+          _setCover(req.prefill['ARTWORK_BASE64']!);
+          prefillApplied = true;
         }
         _fileNameCtrl.text = req.suggestedFileName ?? _originalDisplayName;
         _fileNameTouched = req.suggestedFileName != null;
-        _dirty = req.prefill.isNotEmpty;
+        _dirty = prefillApplied;
         _isProcessing = false;
         _statusMessage = "Mounted: $_originalDisplayName\n${_originLabel()} • ${TitleCleaner.extensionOf(working).toUpperCase()}${TagIO.canWrite(working) ? '' : ' • TAGS NOT SUPPORTED FOR THIS FORMAT'}";
       });
