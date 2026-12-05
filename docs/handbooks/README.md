@@ -14,3 +14,13 @@ New in the 10-pack: yt-dlp Packs 4–6 (grabber format discipline — PR #90's -
 Working notes (tuned to this repo): `~/workspace/research_notes/ffmpeg-master-handbook-notes.md` (1,343 lines) and `~/workspace/research_notes/qa-master-handbook-notes.md` on Phoenix's side.
 
 Note: the Git/CI-CD handbook set lives on sibling branch `docs/handbooks-git-cicd-2026-12-04` (PR #116) — if both land, the two README.md files need a one-line merge.
+
+## Update — Testing / QA 10-Pack (Dec 2026)
+
+The QA 4-pack PDF has been swapped for the Testing / QA Master Complete 10-Pack Masterbook (`testing_qa_master_complete_masterbook_4_u7fo.pdf`, 21 pp). The Media/FFmpeg/yt-dlp 10-Pack PDF is untouched. Packs 1–3 reproduced verbatim; Packs 4–9 new (Property-Based Testing, Fuzzing & Mutation Testing; Snapshot, Visual Regression & Golden-File Testing; Async, Concurrency, Race-Condition & Stress Testing; AI, RAG & Agent Evaluation: Golden Sets & Recall@K; Performance, Load & Soak Testing; Flaky-Test Triage, Coverage Strategy & Quality CI); Pack 10 revised (20-row superset decoder — all 13 original rows preserved + 7 new; the 4-pack's Top 8 Golden Rules and Templates A–C are NOT reprinted — retained in the notes §10.5/§10.6, still valid).
+
+Fit here: Pack 6 §1 is the pre-written M1/M4 race test (barrier-forced two-contender test — exactly one "accepted", one "busy"; guard.try_run(tag) is the book's own invented example API — the shape transfers, not the name). Pack 5 (Flutter goldens, Linux-only font trap). Pack 2 (Fake-first for D3/D4). Pack 4 (adoption everywhere — zero PBT/mutation tooling in any repo; highest ROI: Tagger Sentinel path invariant; mutation audit first on critical guards). Pack 7 (B1 eval harness). Pack 9 (flake triage + SHA CI).
+
+Corrections: internal contradiction resolved in favor of Pack 9 (Pack 3 §4 CI starter is tag-pinned @v4 while Pack 9 §2 template is SHA-pinned — both Pack 9 pins VERIFIED real: checkout v4.2.2, upload-artifact v4.6.2 19 Mar 2025; first CI template in any handbook SHA-pinned as printed; caveats: v4.6.2 predates the Dec 2025 punycode fix — v7 exists; template assumes uv while the hub has no uv.lock; no paths: filter, no concurrency:). Tagger Python suite count discrepancy FLAGGED, not resolved (4-pack notes 86/86; audit-2 64/64; grep counted 116 def test_ across 12 files; no pytest config at root; system python3 has no pytest — do not cite any of the three numbers as current truth until the suite runs in its venv). Zero PBT/mutation tooling exists in any repo (verified). TSan does not catch A-M2 (TCS) — only detection remains the TCS Pack 6 §6.4 dummy-buffer drive test.
+
+Working notes: ~/workspace/research_notes/qa-master-handbook-notes.md (627 → 1,611 lines) on Phoenix's side.
