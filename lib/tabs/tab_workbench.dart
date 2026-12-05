@@ -23,6 +23,7 @@ import '../core/cyber_tap_feedback.dart';
 import '../screens/main_shell.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../widgets/waveform_studio.dart';
+import '../core/speech_to_text.dart';
 import '../core/whisper_model.dart';
 import '../core/ghost_commands.dart';
 import '../workbench/dsp_builders.dart';
@@ -126,6 +127,7 @@ class _TabWorkbenchState extends State<TabWorkbench> {
   String _lufsReport = "";
   String _whisperReport = "";
   String _whisperLanguage = "en";
+  WhisperFfmpegEngine? _whisperEngine;
   String _replayGainReport = "";
   final List<double> _eq15Bands = List.filled(15, 0.0);
   static const List<int> _eq15Freqs = [25, 40, 63, 100, 160, 250, 400, 630, 1000, 1600, 2500, 4000, 6300, 10000, 16000];
@@ -919,9 +921,8 @@ class _TabWorkbenchState extends State<TabWorkbench> {
       setState(() { _isProcessing = true; _statusMessage = "Whisper: Locating Model Payload..."; _opProgress = 0.0; });
 
       final tempDir = await _storageChannel.invokeMethod('getTempDirectory');
-      File modelFile;
       try {
-        modelFile = await WhisperModel.ensure(onProgress: (stage, p) {
+        await WhisperModel.ensure(onProgress: (stage, p) {
           if (!mounted) return;
           setState(() {
             _opProgress = p;
@@ -940,16 +941,27 @@ class _TabWorkbenchState extends State<TabWorkbench> {
       final durationMs = await probeDurationMs(_selectedFilePath);
       if (!mounted) return;
 
-      final session = await FFmpegExecutor.execute(
-        '-y -i "$_selectedFilePath" -vn -af "whisper=model=${modelFile.path}:language=$_whisperLanguage:destination=$srtPath:format=srt" -f null -',
-        onStatistics: (stats) {
-          if (durationMs == null || durationMs <= 0 || !mounted) return;
-          setState(() => _opProgress = (stats.time / durationMs).clamp(0.0, 1.0));
-        },
-      );
+      _whisperEngine = WhisperFfmpegEngine();
+      final description = 'workbench_whisper_${DateTime.now().millisecondsSinceEpoch}';
+      String? transcribedSrtPath;
+      try {
+        transcribedSrtPath = await _whisperEngine!.transcribeToSrt(
+          _selectedFilePath,
+          language: _whisperLanguage,
+          srtPath: srtPath,
+          description: description,
+          onStatistics: (stats) {
+            if (durationMs == null || durationMs <= 0 || !mounted) return;
+            setState(() => _opProgress = (stats.time / durationMs).clamp(0.0, 1.0));
+          },
+        );
+      } catch (_) {
+        transcribedSrtPath = null;
+      }
+      _whisperEngine = null;
 
-      if (ReturnCode.isSuccess(session.getReturnCode()) && File(srtPath).existsSync()) {
-        final srtText = await File(srtPath).readAsString();
+      if (transcribedSrtPath != null && File(transcribedSrtPath).existsSync()) {
+        final srtText = await File(transcribedSrtPath).readAsString();
         final preview = srtText.length > 220 ? "${srtText.substring(0, 220)}..." : srtText;
 
         final srcParts = _selectedFilePath.split('/');
