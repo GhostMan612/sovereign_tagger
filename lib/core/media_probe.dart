@@ -46,3 +46,35 @@ Future<String?> probeAudioCodec(String path) async {
     return null;
   }
 }
+
+class AudioFormat {
+  const AudioFormat({required this.sampleRateHz, required this.channels});
+  final int? sampleRateHz;
+  final int? channels;
+  bool get isKnown => sampleRateHz != null && channels != null;
+}
+
+bool audioFormatsMatch(AudioFormat a, AudioFormat b) {
+  if (!a.isKnown || !b.isKnown) return false;
+  return a.sampleRateHz == b.sampleRateHz && a.channels == b.channels;
+}
+
+Future<AudioFormat?> probeAudioFormat(String path) async {
+  try {
+    final session = await FFprobeKit.getMediaInformationAsync(path);
+    final info = session.getMediaInformation();
+    if (info == null) return null;
+    for (final s in info.streams) {
+      if (s.type == 'audio') {
+        final props = s.allProperties ?? s.toJson();
+        return AudioFormat(
+          sampleRateHz: int.tryParse(s.sampleRate ?? props['sample_rate']?.toString() ?? ''),
+          channels: int.tryParse(props['channels']?.toString() ?? ''),
+        );
+      }
+    }
+    return null;
+  } catch (_) {
+    return null;
+  }
+}

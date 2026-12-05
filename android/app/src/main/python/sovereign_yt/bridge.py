@@ -81,6 +81,8 @@ def _base_opts(cookiefile=None):
 
 _FFMPEGKIT = {"lib": None, "version": "", "error": "", "patched": False, "argvApi": None}
 
+_FFMPEGKIT_SESSION_TIMEOUT = 300
+
 _FFMPEGKIT_LIB_NAMES = ("libffmpegkit.so", "ffmpegkit.so")
 
 
@@ -168,7 +170,7 @@ def _ffmpegkit_command(argv):
     return " ".join(shlex.quote(str(a)) for a in argv)
 
 
-def _ffmpegkit_exec_full(argv):
+def _ffmpegkit_exec_once(argv):
     lib = _load_ffmpegkit_library()
     if lib is None:
         raise OSError(
@@ -209,8 +211,33 @@ def _ffmpegkit_exec_full(argv):
             pass
 
 
-def _ffmpegkit_exec(argv):
-    output, status, _rc = _ffmpegkit_exec_full(argv)
+def _ffmpegkit_exec_full(argv, timeout=None):
+    if timeout is None:
+        return _ffmpegkit_exec_once(argv)
+    result = {}
+
+    def _run():
+        try:
+            result["value"] = _ffmpegkit_exec_once(argv)
+        except BaseException as exc:
+            result["error"] = exc
+
+    worker = threading.Thread(target=_run, daemon=True)
+    worker.start()
+    worker.join(timeout)
+    if worker.is_alive():
+        raise TimeoutError(
+            "FFmpegKit session timed out after %s seconds; session abandoned "
+            "(FFmpegKit has no async-cancel from the ctypes side, so the "
+            "in-process session cannot be killed)" % timeout
+        )
+    if "error" in result:
+        raise result["error"]
+    return result["value"]
+
+
+def _ffmpegkit_exec(argv, timeout=None):
+    output, status, _rc = _ffmpegkit_exec_full(argv, timeout=timeout)
     return output, status
 
 
@@ -241,7 +268,9 @@ def _install_ffmpegkit_backend():
                     or kwargs.get("errors")
                     or kwargs.get("universal_newlines")
                 )
-                out, _status, rc = _ffmpegkit_exec_full([str(c) for c in cmd])
+                out, _status, rc = _ffmpegkit_exec_full(
+                    [str(c) for c in cmd], timeout=_FFMPEGKIT_SESSION_TIMEOUT
+                )
                 if text_mode:
                     return out, out, rc
                 encoded = out.encode("utf-8", "replace")
@@ -534,6 +563,12 @@ def download(url, options_json, job_id, out_dir, progress_callback):
                     progress_callback.invoke(json.dumps(payload))
             return hook
 
+        def _note_postprocess_cancel():
+            if active_jobs.get(job_id) is False:
+                notes.append(
+                    "cancel requested during postprocessing — finishing current file op."
+                )
+
         def opts(fmt, template, label):
             o = _base_opts()
             o.update({
@@ -584,10 +619,12 @@ def download(url, options_json, job_id, out_dir, progress_callback):
             vid_fmt, aud_fmt = format_id.split("+", 1)
             with yt_dlp.YoutubeDL(opts(vid_fmt, f"{job_id}_v.%(ext)s", "video")) as ydl:
                 info_v = ydl.extract_info(url, download=True)
+                _note_postprocess_cancel()
                 video_file = _requested_path(ydl, info_v)
             try:
                 with yt_dlp.YoutubeDL(opts(aud_fmt, f"{job_id}_a.%(ext)s", "audio")) as ydl:
                     info_a = ydl.extract_info(url, download=True)
+                    _note_postprocess_cancel()
                     audio_file = _requested_path(ydl, info_a)
             except Exception:
                 if video_file and os.path.exists(video_file):
@@ -610,6 +647,7 @@ def download(url, options_json, job_id, out_dir, progress_callback):
             template = f"{job_id}_%(playlist_index|0)s_%(id)s.%(ext)s"
             with yt_dlp.YoutubeDL(opts(format_id, template, "single")) as ydl:
                 info = ydl.extract_info(url, download=True)
+                _note_postprocess_cancel()
                 entries = [e for e in (info.get("entries") or []) if e] if (info.get("_type") == "playlist" or "entries" in info) else None
                 if entries is not None:
                     items = []

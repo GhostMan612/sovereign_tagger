@@ -12,6 +12,7 @@ import '../core/tap_feedback.dart';
 import '../core/ffmpeg_executor.dart';
 import '../core/cyber_tap_feedback.dart';
 import '../core/forge_request.dart';
+import '../core/media_probe.dart';
 import '../core/metadata_sources.dart';
 import '../core/sentinel_policy.dart';
 import '../core/storage_client.dart';
@@ -409,12 +410,41 @@ class _TabPipelineState extends State<TabPipeline> {
       _setStatus("ERR: Mixtape Join Needs 2+ PROCESSED MP3 Tracks.");
       return;
     }
-    _setStatus("Mixtape Join: Assembling ${mp3Items.length} Tracks Losslessly...");
+    _setStatus("Mixtape Join: Probing ${mp3Items.length} Tracks...");
+    final formats = <BatchItem, AudioFormat?>{};
+    for (final item in mp3Items) {
+      formats[item] = await probeAudioFormat(item.path);
+    }
+    if (!mounted) return;
+    final reference = formats.values.firstWhere((f) => f != null && f.isKnown, orElse: () => null);
+    if (reference == null) {
+      _setStatus("ERR: Mixtape Join Aborted: Could Not Probe Any Track Format.");
+      return;
+    }
+    final included = <BatchItem>[];
+    final excluded = <String>[];
+    setState(() {
+      for (final item in mp3Items) {
+        final format = formats[item];
+        if (format != null && audioFormatsMatch(reference, format)) {
+          included.add(item);
+        } else {
+          final detail = format == null || !format.isKnown ? "unprobed" : "${format.sampleRateHz} Hz / ${format.channels}ch";
+          excluded.add("${item.filename} ($detail)");
+          item.log = "Excluded From Mixtape: $detail vs ${reference.sampleRateHz} Hz / ${reference.channels}ch.";
+        }
+      }
+    });
+    if (included.length < 2) {
+      _setStatus("ERR: Mixtape Join Aborted: Only ${included.length} Track(s) Share ${reference.sampleRateHz} Hz / ${reference.channels}ch. Excluded: ${excluded.join(', ')}.");
+      return;
+    }
+    _setStatus("Mixtape Join: Assembling ${included.length} Tracks Losslessly...");
     try {
       final tempDir = await StorageClient.tempDir();
       final listFile = File("$tempDir/mixtape_${DateTime.now().millisecondsSinceEpoch}.txt");
       final buffer = StringBuffer();
-      for (final item in mp3Items) {
+      for (final item in included) {
         buffer.writeln("file '${item.path.replaceAll("'", r"'\''")}'");
       }
       await listFile.writeAsString(buffer.toString());
@@ -431,7 +461,7 @@ class _TabPipelineState extends State<TabPipeline> {
       try {
         File(outPath).deleteSync();
       } catch (_) {}
-      _setStatus("Mixtape Saved: ${result.displayName} (${mp3Items.length} Tracks).");
+      _setStatus("Mixtape Saved: ${result.displayName} (${included.length} Tracks${excluded.isEmpty ? '' : '; Excluded: ${excluded.join(', ')}'}).");
     } catch (e) {
       _setStatus("ERR: Mixtape Fault: $e");
     }
