@@ -607,8 +607,10 @@ class _TabGrabberState extends State<TabGrabber> {
     final rawExt = TitleCleaner.extensionOf(rawPath);
     Future<String> run(String args, String outExt, String label) async {
       final out = "$dir/${base}_x.$outExt";
+      final escapedIn = rawPath.replaceAll('"', r'\"');
+      final escapedOut = out.replaceAll('"', r'\"');
       final durationMs = await probeDurationMs(rawPath);
-      final session = await FFmpegExecutor.execute('-y -i "$rawPath" $args "$out"', onStatistics: (stats) {
+      final session = await FFmpegExecutor.execute('-y -i "$escapedIn" $args "$escapedOut"', onStatistics: (stats) {
         if (durationMs == null || durationMs <= 0 || !mounted) return;
         setState(() => job.stage = "$label ${((stats.time / durationMs).clamp(0.0, 1.0) * 100).toStringAsFixed(0)}%");
       });
@@ -628,7 +630,11 @@ class _TabGrabberState extends State<TabGrabber> {
       case _ExportMode.original:
         if (rawExt == 'm4a') return run('-vn -c:a copy -movflags +faststart', 'm4a', 'REMUX');
         if (rawExt != 'webm' && rawExt != 'mkv') return rawPath;
-        final codec = await probeAudioCodec(rawPath);
+        final summary = await probeSummary(rawPath);
+        if (summary != null && summary.isH264Yuv420pAac) {
+          return run('-map 0 -c copy -movflags +faststart', 'mp4', 'REMUX');
+        }
+        final codec = summary?.audioCodec ?? await probeAudioCodec(rawPath);
         if (codec == 'opus') return run('-vn -c:a copy', 'opus', 'REMUX');
         if (codec == 'vorbis') return run('-vn -c:a copy', 'ogg', 'REMUX');
         if (codec == 'aac') return run('-vn -c:a copy -movflags +faststart', 'm4a', 'REMUX');
