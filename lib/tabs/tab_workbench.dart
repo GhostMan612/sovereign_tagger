@@ -1244,7 +1244,7 @@ class _TabWorkbenchState extends State<TabWorkbench> {
         }
 
         final filterChain = buildAudioFilterChainArg(filters);
-        command = '-y -i "$_selectedFilePath" $filterChain -vn ${_audioCodecArgs(ext)} "$outPath"';
+        command = '-y -i "${escapeFfmpegPath(_selectedFilePath)}" $filterChain -vn ${_audioCodecArgs(ext)} "${escapeFfmpegPath(outPath)}"';
       }
 
       if (command.isEmpty) {

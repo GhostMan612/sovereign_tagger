@@ -622,6 +622,46 @@ silence_start: 25.0
         throwsArgumentError,
       );
     });
+
+    test('escapeFfmpegPath escapes double quotes and leaves other characters alone', () {
+      expect(escapeFfmpegPath('/in"quote.mp4'), equals(r'/in\"quote.mp4'));
+      expect(escapeFfmpegPath('/plain/path.mp4'), equals('/plain/path.mp4'));
+      expect(escapeFfmpegPath(''), equals(''));
+    });
+
+    test('validateMediaPath accepts double quotes: they are escaped at build sites, not rejected', () {
+      expect(() => validateMediaPath('/path/with"quote.mp4'), returnsNormally);
+    });
+
+    test('buildVideoCommand escapes double quotes in input, output, and second file paths', () {
+      final scaleCmd = buildVideoCommand(
+        op: 'Video Scale / Resize',
+        inputPath: '/in"quote.mp4',
+        outPath: '/out"quote.mp4',
+        scale: '720p',
+      );
+      expect(scaleCmd, contains(r'-i "/in\"quote.mp4"'));
+      expect(scaleCmd, contains(r'"/out\"quote.mp4"'));
+
+      final muxCmd = buildVideoCommand(
+        op: 'Mux Video + Audio',
+        inputPath: '/in"quote.mp4',
+        outPath: '/out"quote.mp4',
+        secondFilePath: '/audio"track.m4a',
+      );
+      expect(muxCmd, contains(r'-i "/audio\"track.m4a"'));
+      expect(muxCmd, contains(r'-shortest "/out\"quote.mp4"'));
+    });
+
+    test('buildClipVideoArgs escapes double quotes in input and output paths', () {
+      final cmd = buildClipVideoArgs(
+        inputPath: '/in"quote.mp4',
+        outPath: '/out"quote.mp4',
+        startHms: '00:00:00',
+        endHms: '00:00:45',
+      );
+      expect(cmd, equals(r'-y -i "/in\"quote.mp4" -to 00:00:45 -c copy -avoid_negative_ts make_zero "/out\"quote.mp4"'));
+    });
   });
 
   group('Realistic Synthetic Media & Probe Integration Fixtures', () {
