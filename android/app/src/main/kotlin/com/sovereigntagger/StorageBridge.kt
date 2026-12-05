@@ -108,7 +108,11 @@ class StorageBridge(private val context: Context) {
     private fun derivePassphraseKey(passphrase: String, salt: ByteArray, iterations: Int = DEFAULT_PBKDF2_ITERATIONS): SecretKey {
         val factory = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
         val spec = PBEKeySpec(passphrase.toCharArray(), salt, iterations, 256)
-        return SecretKeySpec(factory.generateSecret(spec).encoded, "AES")
+        try {
+            return SecretKeySpec(factory.generateSecret(spec).encoded, "AES")
+        } finally {
+            spec.clearPassword()
+        }
     }
 
     private fun computeSha256(file: File): String {

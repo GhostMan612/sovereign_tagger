@@ -394,7 +394,7 @@ Session-end law: update rows 2–4 every session (+ row 5 when a new gotcha is l
    - Implemented `StorageBridge.runNativeSecuritySelfTest()` exercising envelope format, roundtrip decryption, tamper rejection, iteration bounds, legacy Phase 38 fallback, traversal rejection, and atomic discard.
    - Expanded `test/backup_crypto_test.dart` to 47 unit tests covering self-test integration, `COMMITTED_PRE_CLEANUP` state preservation, and traversal bubbling.
 6. **Security Documentation Synchronized**:
-   - Updated `SECURITY.md` Section 3 with full documentation of AES-256-GCM authenticated storage, KDF bounding, StrongBox/TEE Keystore mode, the migration role and plaintext caveat of `LEGACY_PHASE38_SECRET`, and the `sov_recovery` safety model.
+   - Updated `SECURITY.md` Section 3 with full documentation of AES-256-GCM authenticated storage, KDF bounding, StrongBox/TEE Keystore mode, the migration role and plaintext caveat of `LEGACY_PHASE38_SECRET` (removed by PR-L, audit-2; no fallback remains), and the `sov_recovery` safety model.
 
 ## What shipped — Phase 38.2: Reliability & Vault Verification Closeout (2026-11-12)
 
@@ -408,7 +408,7 @@ Session-end law: update rows 2–4 every session (+ row 5 when a new gotcha is l
    - Restore fallback asserts both byte length and `restoredSha == bakSha` before marking restore verified and purging backup files.
 3. **Legacy Phase 38 SOV2 Migration Compatibility**:
    - Added seamless decryption support for intermediate Phase 38 `SOV2:<salt>:<iv>:<cipher>` envelopes in `StorageBridge.decryptConfig`.
-   - Automatically falls back to `LEGACY_PHASE38_SECRET` (`"SovereignVault::KernelMasterKey::v2"`) if user passphrase is omitted or fails.
+   - Automatically falls back to `LEGACY_PHASE38_SECRET` (`"SovereignVault::KernelMasterKey::v2"`) if user passphrase is omitted or fails. (Removed by PR-L, audit-2 — no fallback remains; Phase 38 envelopes without a passphrase are no longer decryptable.)
 4. **Stronger Key Stretching & Explicit KDF Envelope**:
    - Upgraded default PBKDF2 iterations to 250,000 for portable passphrase backups.
    - Parameterized format as `SOV2:P:<iterations>:<salt>:<iv>:<cipher>` with backward compatibility for legacy 10,000-iteration envelopes (`SOV2:P:<salt>:<iv>:<cipher>`).

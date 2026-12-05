@@ -48,6 +48,14 @@ PATCH_REGISTRY = {
         "file": "spider.py scrape_metadata()",
         "lines": "Genius init"
     },
+    "secret_store_boot_sweep_failed": {
+        "signature": ["SecretStore: legacy migration failed"],
+        "field": "secret_store.boot_sweep",
+        "current": ["migrateLegacyTokens (lib/core/secret_store.dart:37-57) logs each per-key failure with debugPrint only (secret_store.dart:52-54); a failed key stays plaintext in SharedPreferences and the sweep retries it on every boot"],
+        "hotfix": ["restart the app to re-run the boot sweep and check logcat for the failing key; if the same key fails on every boot, the encrypted-vault write for that key is failing - delete the legacy plaintext value for that key from SharedPreferences and re-enter the credential in Settings so it lands in the encrypted vault"],
+        "file": "lib/core/secret_store.dart",
+        "lines": "migrateLegacyTokens per-key catch (secret_store.dart:52-54)"
+    },
     "ytdlp_outdated_extractor": {
         "signature": ["ExtractorError", "Unsupported URL", "Unable to extract", "yt-dlp.*outdated"],
         "field": "yt-dlp version",
