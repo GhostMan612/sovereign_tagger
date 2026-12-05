@@ -41,6 +41,9 @@ class MicLevelBus {
       final level = micPeakToAmp(peak);
       amp.value = level;
       _levelsController.add(level);
+    }, onError: (Object error, StackTrace stackTrace) {
+      amp.value = 0.0;
+      _levelsController.addError(error, stackTrace);
     });
   }
 
