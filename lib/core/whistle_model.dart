@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'model_digest.dart';
+import 'secure_redirect.dart';
 
 class WhistleModel {
   static const String fileName = 'whistle.cact';
@@ -60,9 +61,15 @@ class WhistleModel {
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 25);
     _activeClient = client;
     try {
-      final request = await client.getUrl(Uri.parse(downloadUrl));
-      request.headers.set(HttpHeaders.userAgentHeader, 'SovereignTagger/2.0');
-      final response = await request.close();
+      final response = await openFollowingSecureRedirects(
+        client,
+        Uri.parse(downloadUrl),
+        isAllowedHost: isHuggingFaceAuthHost,
+        headersFor: (uri) => <String, String>{HttpHeaders.userAgentHeader: 'SovereignTagger/2.0'},
+        checkCancelled: () {
+          if (_prepareCanceled) throw const HttpException('Model preparation canceled');
+        },
+      );
       if (response.statusCode != 200) {
         throw HttpException('Whistle model download failed: HTTP ${response.statusCode}');
       }

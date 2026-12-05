@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'model_digest.dart';
+import 'secure_redirect.dart';
 
 class WhisperModel {
   static const String fileName = 'ggml-base.en.bin';
@@ -20,6 +21,13 @@ class WhisperModel {
   static HttpClient? _activeClient;
   static Future<File>? _pendingEnsure;
 
+  static HttpClient Function()? httpClientFactoryForTest;
+  static int? expectedBytesForTest;
+  static String? expectedSha256ForTest;
+
+  static int get _effectiveExpectedBytes => expectedBytesForTest ?? expectedBytes;
+  static String get _effectiveExpectedSha256 => expectedSha256ForTest ?? expectedSha256;
+
   static Future<File> file() async {
     final dir = Directory('${(await getApplicationSupportDirectory()).path}/whisper_model');
     if (!dir.existsSync()) dir.createSync(recursive: true);
@@ -28,7 +36,7 @@ class WhisperModel {
 
   static Future<bool> isReady() async {
     final f = await file();
-    return ModelDigest.matches(f, bytes: expectedBytes, sha256Hex: expectedSha256);
+    return ModelDigest.matches(f, bytes: _effectiveExpectedBytes, sha256Hex: _effectiveExpectedSha256);
   }
 
   static Future<File> ensure({void Function(String stage, double progress)? onProgress}) {
@@ -37,7 +45,7 @@ class WhisperModel {
 
   static Future<File> _ensureOnce(void Function(String stage, double progress)? onProgress) async {
     final target = await file();
-    if (await ModelDigest.matches(target, bytes: expectedBytes, sha256Hex: expectedSha256)) return target;
+    if (await ModelDigest.matches(target, bytes: _effectiveExpectedBytes, sha256Hex: _effectiveExpectedSha256)) return target;
     _prepareCanceled = false;
 
     try {
@@ -57,12 +65,18 @@ class WhisperModel {
     }
 
     final part = File('${target.path}.part');
-    final client = HttpClient()..connectionTimeout = const Duration(seconds: 20);
+    final client = (httpClientFactoryForTest?.call() ?? HttpClient())..connectionTimeout = const Duration(seconds: 20);
     _activeClient = client;
     try {
-      final request = await client.getUrl(Uri.parse(downloadUrl));
-      request.headers.set(HttpHeaders.userAgentHeader, 'SovereignTagger/2.0');
-      final response = await request.close();
+      final response = await openFollowingSecureRedirects(
+        client,
+        Uri.parse(downloadUrl),
+        isAllowedHost: isHuggingFaceAuthHost,
+        headersFor: (uri) => <String, String>{HttpHeaders.userAgentHeader: 'SovereignTagger/2.0'},
+        checkCancelled: () {
+          if (_prepareCanceled) throw const HttpException('Model preparation canceled');
+        },
+      );
       if (response.statusCode != 200) throw HttpException('Model download failed: HTTP ${response.statusCode}');
       final total = response.contentLength;
       var received = 0;
@@ -81,8 +95,8 @@ class WhisperModel {
       await ModelDigest.installVerifiedPart(
         target,
         part,
-        expectedBytes: expectedBytes,
-        sha256Hex: expectedSha256,
+        expectedBytes: _effectiveExpectedBytes,
+        sha256Hex: _effectiveExpectedSha256,
       );
       _prepareCanceled = false;
       return target;

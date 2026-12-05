@@ -181,6 +181,9 @@ class PCloudProvider implements CloudSource {
         uri.port != 443) {
       throw const PCloudException('PCLOUD DOWNLOAD REDIRECT WAS NOT A SAFE HTTPS URL.');
     }
+    if (host != 'pcloud.com' && !host.endsWith('.pcloud.com')) {
+      throw const PCloudException('PCLOUD DOWNLOAD REDIRECT TARGETED AN UNAPPROVED HOST.');
+    }
     final address = InternetAddress.tryParse(host);
     if (address != null && (address.isLoopback || address.isLinkLocal)) {
       throw const PCloudException('PCLOUD DOWNLOAD REDIRECT TARGETED A LOCAL NETWORK ADDRESS.');

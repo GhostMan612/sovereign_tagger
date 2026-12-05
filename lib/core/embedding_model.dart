@@ -8,6 +8,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 
+import 'secure_redirect.dart';
+
 class _DownloadCandidate {
   final String sourceName;
   final String url;
@@ -82,11 +84,6 @@ class EmbeddingModel {
       t = t.substring(7).trim();
     }
     return t;
-  }
-
-  static bool _isHuggingFaceAuthHost(String host) {
-    final h = host.toLowerCase();
-    return h == 'huggingface.co' || h.endsWith('.huggingface.co');
   }
 
   static Future<Directory> directory() async {
@@ -334,32 +331,25 @@ class EmbeddingModel {
     Uri initialUri,
     String cleanToken,
   ) async {
-    var currentUri = initialUri;
-    for (var hop = 0; hop < 10; hop++) {
-      if (_downloadCanceled) {
-        throw const HttpException('Model download canceled');
-      }
-      final req = await client.getUrl(currentUri);
-      req.followRedirects = false;
-      req.headers.set(HttpHeaders.userAgentHeader, 'SovereignTagger/2.0 (Android; LiteRT)');
-      req.headers.set(HttpHeaders.acceptHeader, '*/*');
-      if (cleanToken.isNotEmpty && _isHuggingFaceAuthHost(currentUri.host)) {
-        req.headers.set(HttpHeaders.authorizationHeader, 'Bearer $cleanToken');
-      }
-      final resp = await req.close();
-      final code = resp.statusCode;
-      if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
-        final location = resp.headers.value(HttpHeaders.locationHeader);
-        await resp.drain<void>();
-        if (location == null || location.isEmpty) {
-          throw HttpException('Redirect HTTP $code missing Location header');
+    return openFollowingSecureRedirects(
+      client,
+      initialUri,
+      isAllowedHost: isEmbeddingDownloadHost,
+      headersFor: (uri) {
+        final headers = <String, String>{
+          HttpHeaders.userAgentHeader: 'SovereignTagger/2.0 (Android; LiteRT)',
+          HttpHeaders.acceptHeader: '*/*',
+        };
+        final bearer = bearerTokenForHost(cleanToken, uri.host, isHuggingFaceAuthHost);
+        if (bearer != null) headers[HttpHeaders.authorizationHeader] = bearer;
+        return headers;
+      },
+      checkCancelled: () {
+        if (_downloadCanceled) {
+          throw const HttpException('Model download canceled');
         }
-        currentUri = currentUri.resolve(location);
-        continue;
-      }
-      return resp;
-    }
-    throw const HttpException('Too many HTTP redirects while resolving model download');
+      },
+    );
   }
 
   static Future<void> _downloadSingleFile({
