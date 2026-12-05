@@ -38,6 +38,7 @@ enum DoctorPatchId {
   youtubeImpersonateRemoved('youtube_impersonate_removed'),
   youtube403Throttle('youtube_403_throttle'),
   spiderGenius429('spider_genius_429'),
+  secretStoreBootSweepFailed('secret_store_boot_sweep_failed'),
   ytdlpOutdatedExtractor('ytdlp_outdated_extractor');
 
   const DoctorPatchId(this.value);
@@ -58,6 +59,7 @@ enum DoctorPatchId {
         youtubeImpersonateRemoved => 'YouTube impersonate removed',
         youtube403Throttle => 'YouTube 403 throttle',
         spiderGenius429 => 'Spider Genius 429',
+        secretStoreBootSweepFailed => 'Secret Store boot sweep failed',
         ytdlpOutdatedExtractor => 'yt-dlp outdated extractor',
       };
 }
