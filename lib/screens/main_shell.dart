@@ -70,6 +70,11 @@ class SovereignState {
   }
 }
 
+bool heavyOperationActive() =>
+    TabWorkbench.processingNotifier.value ||
+    FFmpegExecutor.isBusy ||
+    ModelLifecycle.instance.state.value.isBusy;
+
 enum PlaybackRepeat { off, all, one }
 
 class TrackInfo {
@@ -1154,10 +1159,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     PlaylistStore.load();
     AudioService.initializeGlobalListener();
     AudioService.initAudioHandler();
-    SentinelStore.isHeavyOperationActive = () =>
-        TabWorkbench.processingNotifier.value ||
-        FFmpegExecutor.isBusy ||
-        ModelLifecycle.instance.state.value.isBusy;
+    SentinelStore.isHeavyOperationActive = heavyOperationActive;
     SovereignState.currentTab.addListener(_onTabChanged);
     _shareSub = StorageClient.sharedUrls.listen((url) {
       SovereignState.pendingGrabberUrl.value = url;
