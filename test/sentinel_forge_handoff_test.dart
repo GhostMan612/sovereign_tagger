@@ -447,6 +447,7 @@ void main() {
     expect(updated.status, SentinelStatus.ignored);
     expect(updated.statusReason, 'OPERATOR_IGNORED');
     _expectScreenAudit(updated, 'ignore', 'OPERATOR_IGNORED');
+    await tester.runAsync(() => store.saveAtomically());
     _expectScreenAudit(SentinelHit.fromJson(persistedHit(hit.id)), 'ignore', 'OPERATOR_IGNORED');
     expectNoMediaMutation();
     await tester.pumpWidget(const SizedBox.shrink());
@@ -470,6 +471,7 @@ void main() {
     expect(updated.status, SentinelStatus.uncompletable);
     expect(updated.statusReason, SentinelUncompletableReason.noCatalogMatch);
     _expectScreenAudit(updated, 'mark_uncompletable', SentinelUncompletableReason.noCatalogMatch);
+    await tester.runAsync(() => store.saveAtomically());
     _expectScreenAudit(SentinelHit.fromJson(persistedHit(hit.id)), 'mark_uncompletable', SentinelUncompletableReason.noCatalogMatch);
     expectNoMediaMutation();
     await tester.pumpWidget(const SizedBox.shrink());
@@ -495,6 +497,7 @@ void main() {
     expect(updated.status, SentinelStatus.inPipeline);
     expect(updated.statusReason, 'Sent to Pipeline');
     _expectScreenAudit(updated, 'send_to_pipeline', 'Operator sent to Pipeline from Sentinel screen');
+    await tester.runAsync(() => store.saveAtomically());
     _expectScreenAudit(SentinelHit.fromJson(persistedHit(hit.id)), 'send_to_pipeline', 'Operator sent to Pipeline from Sentinel screen');
     expectNoMediaMutation();
     await tester.pumpWidget(const SizedBox.shrink());
