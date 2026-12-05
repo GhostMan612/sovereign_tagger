@@ -40,6 +40,7 @@ class GhostPlayRecord {
 }
 
 class GhostMemory {
+  static const String _blobKey = 'ghost_memory_blob_v1';
   static const String _playHistoryKey = 'ghost_memory_play_history_v1';
   static const String _artistCountsKey = 'ghost_memory_artist_counts_v1';
   static const String _nameFixesKey = 'ghost_memory_name_fixes_v1';
@@ -63,47 +64,82 @@ class GhostMemory {
 
   static Future<void> ensureLoaded() => _loadFuture ??= _load();
 
+  @visibleForTesting
+  static void resetForTest() {
+    _loadFuture = null;
+    _history.clear();
+    _artistCounts.clear();
+    _nameFixes.clear();
+    _lastSentinelSummary = '';
+    _revision = 0;
+    _forgetting = 0;
+  }
+
   static Future<void> _load() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-
       final loadedHistory = <GhostPlayRecord>[];
-      final rawHistory = prefs.getString(_playHistoryKey);
-      if (rawHistory != null && rawHistory.isNotEmpty) {
-        final decoded = jsonDecode(rawHistory);
-        if (decoded is! List) {
-          throw const FormatException('Invalid Ghost play history');
-        }
-        loadedHistory.addAll(decoded.whereType<Map>().map(
-          (record) => GhostPlayRecord.fromJson(record.cast<String, dynamic>()),
-        ));
-      }
-
       final loadedCounts = <String, int>{};
-      final rawCounts = prefs.getString(_artistCountsKey);
-      if (rawCounts != null && rawCounts.isNotEmpty) {
-        final decoded = jsonDecode(rawCounts);
-        if (decoded is! Map) {
-          throw const FormatException('Invalid Ghost artist counts');
-        }
-        decoded.forEach((key, value) {
-          if (value is num) loadedCounts[key.toString()] = value.toInt();
-        });
-      }
-
       final loadedNameFixes = <String, String>{};
-      final rawFixes = prefs.getString(_nameFixesKey);
-      if (rawFixes != null && rawFixes.isNotEmpty) {
-        final decoded = jsonDecode(rawFixes);
+      var loadedSummary = '';
+      final rawBlob = prefs.getString(_blobKey);
+      if (rawBlob != null && rawBlob.isNotEmpty) {
+        final decoded = jsonDecode(rawBlob);
         if (decoded is! Map) {
-          throw const FormatException('Invalid Ghost name corrections');
+          throw const FormatException('Invalid Ghost memory blob');
         }
-        decoded.forEach((key, value) {
-          loadedNameFixes[key.toString()] = value.toString();
-        });
+        final rawHistory = decoded['history'];
+        if (rawHistory is List) {
+          loadedHistory.addAll(rawHistory.whereType<Map>().map(
+            (record) => GhostPlayRecord.fromJson(record.cast<String, dynamic>()),
+          ));
+        }
+        final rawCounts = decoded['artistCounts'];
+        if (rawCounts is Map) {
+          rawCounts.forEach((key, value) {
+            if (value is num) loadedCounts[key.toString()] = value.toInt();
+          });
+        }
+        final rawFixes = decoded['nameFixes'];
+        if (rawFixes is Map) {
+          rawFixes.forEach((key, value) {
+            loadedNameFixes[key.toString()] = value.toString();
+          });
+        }
+        loadedSummary = (decoded['lastSentinelSummary'] ?? '').toString();
+      } else {
+        final rawHistory = prefs.getString(_playHistoryKey);
+        if (rawHistory != null && rawHistory.isNotEmpty) {
+          final decoded = jsonDecode(rawHistory);
+          if (decoded is! List) {
+            throw const FormatException('Invalid Ghost play history');
+          }
+          loadedHistory.addAll(decoded.whereType<Map>().map(
+            (record) => GhostPlayRecord.fromJson(record.cast<String, dynamic>()),
+          ));
+        }
+        final rawCounts = prefs.getString(_artistCountsKey);
+        if (rawCounts != null && rawCounts.isNotEmpty) {
+          final decoded = jsonDecode(rawCounts);
+          if (decoded is! Map) {
+            throw const FormatException('Invalid Ghost artist counts');
+          }
+          decoded.forEach((key, value) {
+            if (value is num) loadedCounts[key.toString()] = value.toInt();
+          });
+        }
+        final rawFixes = prefs.getString(_nameFixesKey);
+        if (rawFixes != null && rawFixes.isNotEmpty) {
+          final decoded = jsonDecode(rawFixes);
+          if (decoded is! Map) {
+            throw const FormatException('Invalid Ghost name corrections');
+          }
+          decoded.forEach((key, value) {
+            loadedNameFixes[key.toString()] = value.toString();
+          });
+        }
+        loadedSummary = prefs.getString(_lastSentinelSummaryKey) ?? '';
       }
-
-      final loadedSummary = prefs.getString(_lastSentinelSummaryKey) ?? '';
       _history
         ..clear()
         ..addAll(loadedHistory.take(_maxHistory));
@@ -163,20 +199,18 @@ class GhostMemory {
       _enqueue(() async {
     await ensureLoaded();
     if (isCurrent != null && !isCurrent()) return;
-    final prefs = await SharedPreferences.getInstance();
     if (isCurrent != null && !isCurrent()) return;
-    await prefs.setString(_lastSentinelSummaryKey, summary);
     _lastSentinelSummary = summary;
+    await _persist();
   });
 
   static Future<bool> claimSentinelSummary(String summary, {required bool Function() isCurrent}) async {
     var claimed = false;
     await _enqueue(() async {
       await ensureLoaded();
-      final prefs = await SharedPreferences.getInstance();
       if (!isCurrent() || _lastSentinelSummary.split('|').first == summary.split('|').first) return;
-      await prefs.setString(_lastSentinelSummaryKey, summary);
       _lastSentinelSummary = summary;
+      await _persist();
       claimed = true;
     });
     return claimed;
@@ -201,6 +235,7 @@ class GhostMemory {
       debugPrint('GHOST_MEMORY: proceeding with reset after load error: $error');
     }
     final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_blobKey);
     await prefs.remove(_playHistoryKey);
     await prefs.remove(_artistCountsKey);
     await prefs.remove(_nameFixesKey);
@@ -215,11 +250,14 @@ class GhostMemory {
 
   static Future<void> _persist() async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(
-      _playHistoryKey,
-      jsonEncode(_history.map((record) => record.toJson()).toList()),
-    );
-    await prefs.setString(_artistCountsKey, jsonEncode(_artistCounts));
-    await prefs.setString(_nameFixesKey, jsonEncode(_nameFixes));
+    final blob = jsonEncode(<String, dynamic>{
+      'history': _history.map((record) => record.toJson()).toList(),
+      'artistCounts': _artistCounts,
+      'nameFixes': _nameFixes,
+      'lastSentinelSummary': _lastSentinelSummary,
+    });
+    if (!await prefs.setString(_blobKey, blob)) {
+      throw StateError('GhostMemory persist failed');
+    }
   }
 }
