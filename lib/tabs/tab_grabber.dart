@@ -104,6 +104,60 @@ class TabGrabber extends StatefulWidget {
   State<TabGrabber> createState() => _TabGrabberState();
 }
 
+int _grabberAudioCodecRank(dynamic codec) => switch (codec?.toString()) {
+      'opus' => 0,
+      'aac' => 1,
+      'vorbis' => 2,
+      'mp3' => 3,
+      _ => 4,
+    };
+
+int _grabberHeightOf(Map<String, dynamic> f) {
+  final res = f['resolution']?.toString() ?? '';
+  return int.tryParse(res.split('x').last) ?? 0;
+}
+
+int _compareGrabberFormats(Map<String, dynamic> a, Map<String, dynamic> b) {
+  final aAudio = a['resolution'] == 'audio only';
+  final bAudio = b['resolution'] == 'audio only';
+  if (aAudio != bAudio) return aAudio ? -1 : 1;
+  if (aAudio) {
+    final abr = ((b['abr'] as num?) ?? 0).compareTo((a['abr'] as num?) ?? 0);
+    if (abr != 0) return abr;
+    return _grabberAudioCodecRank(a['acodec']) - _grabberAudioCodecRank(b['acodec']);
+  }
+  final height = _grabberHeightOf(b).compareTo(_grabberHeightOf(a));
+  if (height != 0) return height;
+  return ((b['filesize'] as num?) ?? 0).compareTo((a['filesize'] as num?) ?? 0);
+}
+
+List<Map<String, dynamic>> sortGrabberFormats(List<Map<String, dynamic>> formats) {
+  final byId = <String, Map<String, dynamic>>{};
+  for (var i = 0; i < formats.length; i++) {
+    final f = formats[i];
+    final rawId = f['format_id'];
+    final id = rawId == null ? 'null-$i' : rawId.toString();
+    final prev = byId[id];
+    if (prev == null || ((f['filesize'] as num?) ?? 0) > ((prev['filesize'] as num?) ?? 0)) byId[id] = f;
+  }
+  final out = byId.values.where((f) => f['vcodec'] != 'none' || f['acodec'] != 'none').toList();
+  out.sort(_compareGrabberFormats);
+  return out;
+}
+
+List<Map<String, dynamic>> parseGrabberFormats(List? raw) {
+  final formats = <Map<String, dynamic>>[];
+  for (final f in (raw ?? const [])) {
+    if (f is! Map) continue;
+    final m = f.cast<String, dynamic>();
+    if (m['resolution'] == 'unknown' || m['ext'] == 'mhtml') continue;
+    formats.add(m);
+  }
+  return formats;
+}
+
+int grabberPlaylistTrackCount(dynamic value) => (value as num?)?.toInt() ?? 0;
+
 class _TabGrabberState extends State<TabGrabber> {
   static const MethodChannel _ytChannel = MethodChannel('com.sovereign.tagger/ytdlp');
   static const EventChannel _eventChannel = EventChannel('com.sovereign.tagger/ytdlp_events');
@@ -993,45 +1047,6 @@ class _TabGrabberState extends State<TabGrabber> {
     _startDownload(url, "bestvideo[height<=$_quickVideoRes]+bestaudio/best[height<=$_quickVideoRes]/best", isVideo: true);
   }
 
-  int _audioCodecRank(dynamic codec) => switch (codec?.toString()) {
-        'opus' => 0,
-        'aac' => 1,
-        'vorbis' => 2,
-        'mp3' => 3,
-        _ => 4,
-      };
-
-  int _heightOf(Map<String, dynamic> f) {
-    final res = f['resolution']?.toString() ?? '';
-    return int.tryParse(res.split('x').last) ?? 0;
-  }
-
-  int _compareFormats(Map<String, dynamic> a, Map<String, dynamic> b) {
-    final aAudio = a['resolution'] == 'audio only';
-    final bAudio = b['resolution'] == 'audio only';
-    if (aAudio != bAudio) return aAudio ? -1 : 1;
-    if (aAudio) {
-      final abr = ((b['abr'] as num?) ?? 0).compareTo((a['abr'] as num?) ?? 0);
-      if (abr != 0) return abr;
-      return _audioCodecRank(a['acodec']) - _audioCodecRank(b['acodec']);
-    }
-    final height = _heightOf(b).compareTo(_heightOf(a));
-    if (height != 0) return height;
-    return ((b['filesize'] as num?) ?? 0).compareTo((a['filesize'] as num?) ?? 0);
-  }
-
-  List<Map<String, dynamic>> _sortFormats(List<Map<String, dynamic>> formats) {
-    final byId = <String, Map<String, dynamic>>{};
-    for (final f in formats) {
-      final id = f['format_id'].toString();
-      final prev = byId[id];
-      if (prev == null || ((f['filesize'] as num?) ?? 0) > ((prev['filesize'] as num?) ?? 0)) byId[id] = f;
-    }
-    final out = byId.values.where((f) => f['vcodec'] != 'none' || f['acodec'] != 'none').toList();
-    out.sort(_compareFormats);
-    return out;
-  }
-
   Future<void> _fetchAvailableFormats() async {
     TapFeedback.machineTap();
     final url = _requireUrl();
@@ -1054,25 +1069,21 @@ class _TabGrabberState extends State<TabGrabber> {
         return;
       }
       if (data['is_playlist'] == true) {
+        final trackCount = grabberPlaylistTrackCount(data['track_count']);
         setState(() {
           _isBusy = false;
-          _statusMessage = "Playlist Detected: ${data['track_count']} Tracks.";
+          _statusMessage = "Playlist Detected: $trackCount Tracks.";
         });
-        _showPlaylistDialog(url, data['title'].toString(), (data['track_count'] as num).toInt());
+        _showPlaylistDialog(url, data['title'].toString(), trackCount);
         return;
       }
       final title = data['title']?.toString() ?? 'UNKNOWN MEDIA';
-      final formats = <Map<String, dynamic>>[];
-      for (final f in (data['formats'] as List? ?? const [])) {
-        final m = (f as Map).cast<String, dynamic>();
-        if (m['resolution'] == 'unknown' || m['ext'] == 'mhtml') continue;
-        formats.add(m);
-      }
+      final formats = parseGrabberFormats(data['formats'] as List?);
       setState(() {
         _isBusy = false;
         _statusMessage = "Formats Decrypted: $title";
       });
-      _showFormatPicker(_sortFormats(formats), url, title);
+      _showFormatPicker(sortGrabberFormats(formats), url, title);
     } on PlatformException catch (e) {
       if (!mounted) return;
       setState(() {
