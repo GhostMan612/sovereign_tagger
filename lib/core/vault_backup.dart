@@ -1,0 +1,193 @@
+// ============================================================
+// As Above, So Below. As Within, So Without.
+// The Future Dictates the Past and the Past is Always Present.
+// ============================================================
+
+import 'dart:convert';
+
+import 'package:sovereign_tagger/core/ghost_memory.dart';
+import 'package:sovereign_tagger/core/playlists.dart';
+import 'package:sovereign_tagger/services/ghost_vector_index.dart';
+import 'package:sovereign_tagger/services/sentinel_store.dart';
+
+const String vaultBackupSentinelKey = 'sentinel_store';
+const String vaultBackupVectorsKey = 'ghost_vectors_b64';
+const String vaultBackupMemoryKey = 'ghost_memory';
+const String vaultBackupLibraryKey = 'library';
+
+const String _sentinelLabel = 'Sentinel index';
+const String _vectorsLabel = 'Vector index';
+const String _memoryLabel = 'Play history';
+const String _libraryLabel = 'Playlists';
+
+class VaultBackupFailure implements Exception {
+  const VaultBackupFailure(this.store, this.error);
+
+  final String store;
+  final Object error;
+
+  @override
+  String toString() => 'Vault backup failed at $store: $error';
+}
+
+class VaultRestoreResult {
+  const VaultRestoreResult({required this.restored, required this.failed});
+
+  final List<String> restored;
+  final List<String> failed;
+
+  bool get hasFailures => failed.isNotEmpty;
+}
+
+class VaultBackupStores {
+  const VaultBackupStores({
+    required this.exportSentinel,
+    required this.exportVectors,
+    required this.exportMemory,
+    required this.exportLibrary,
+    required this.restoreSentinel,
+    required this.restoreVectors,
+    required this.restoreMemory,
+    required this.restoreLibrary,
+  });
+
+  factory VaultBackupStores.defaults() => VaultBackupStores(
+        exportSentinel: () async {
+          await SentinelStore.instance.ensureLoaded();
+          return SentinelStore.instance
+              .exportHitsJson(SentinelStore.instance.allHits);
+        },
+        exportVectors: () async {
+          final bytes = await GhostVectorIndex.instance.exportIndexBytes();
+          return bytes == null ? null : base64Encode(bytes);
+        },
+        exportMemory: () => GhostMemory.exportBlob(),
+        exportLibrary: () async {
+          await PlaylistStore.load();
+          if (PlaylistStore.loadFailed) {
+            throw StateError(
+                'Playlist library failed to load: ${PlaylistStore.loadError}');
+          }
+          return PlaylistStore.exportLibraryJson();
+        },
+        restoreSentinel: (json) =>
+            SentinelStore.instance.restoreSnapshotJson(json),
+        restoreVectors: (encoded) async => GhostVectorIndex.instance
+            .importIndexBytes(base64Decode(encoded)),
+        restoreMemory: (blob) => GhostMemory.importBlob(blob),
+        restoreLibrary: (json) => PlaylistStore.importLibraryJson(json),
+      );
+
+  final Future<String?> Function() exportSentinel;
+  final Future<String?> Function() exportVectors;
+  final Future<String?> Function() exportMemory;
+  final Future<String?> Function() exportLibrary;
+  final Future<void> Function(String json) restoreSentinel;
+  final Future<void> Function(String encoded) restoreVectors;
+  final Future<void> Function(String blob) restoreMemory;
+  final Future<void> Function(String json) restoreLibrary;
+
+  VaultBackupStores copyWith({
+    Future<String?> Function()? exportSentinel,
+    Future<String?> Function()? exportVectors,
+    Future<String?> Function()? exportMemory,
+    Future<String?> Function()? exportLibrary,
+    Future<void> Function(String json)? restoreSentinel,
+    Future<void> Function(String encoded)? restoreVectors,
+    Future<void> Function(String blob)? restoreMemory,
+    Future<void> Function(String json)? restoreLibrary,
+  }) {
+    return VaultBackupStores(
+      exportSentinel: exportSentinel ?? this.exportSentinel,
+      exportVectors: exportVectors ?? this.exportVectors,
+      exportMemory: exportMemory ?? this.exportMemory,
+      exportLibrary: exportLibrary ?? this.exportLibrary,
+      restoreSentinel: restoreSentinel ?? this.restoreSentinel,
+      restoreVectors: restoreVectors ?? this.restoreVectors,
+      restoreMemory: restoreMemory ?? this.restoreMemory,
+      restoreLibrary: restoreLibrary ?? this.restoreLibrary,
+    );
+  }
+}
+
+Future<String?> _exportOrThrow(
+  Future<String?> Function() export,
+  String store,
+) async {
+  try {
+    return await export();
+  } catch (e) {
+    throw VaultBackupFailure(store, e);
+  }
+}
+
+Future<Map<String, dynamic>> buildVaultBackupPayload({
+  VaultBackupStores? stores,
+}) async {
+  final active = stores ?? VaultBackupStores.defaults();
+  final payload = <String, dynamic>{};
+  final sentinel =
+      await _exportOrThrow(active.exportSentinel, _sentinelLabel);
+  if (sentinel != null) {
+    payload[vaultBackupSentinelKey] = sentinel;
+  }
+  final vectors = await _exportOrThrow(active.exportVectors, _vectorsLabel);
+  if (vectors != null) {
+    payload[vaultBackupVectorsKey] = vectors;
+  }
+  final memory = await _exportOrThrow(active.exportMemory, _memoryLabel);
+  if (memory != null) {
+    payload[vaultBackupMemoryKey] = memory;
+  }
+  final library = await _exportOrThrow(active.exportLibrary, _libraryLabel);
+  if (library != null) {
+    payload[vaultBackupLibraryKey] = library;
+  }
+  return payload;
+}
+
+Future<VaultRestoreResult> restoreVaultBackupPayload(
+  Map<String, dynamic> backup, {
+  VaultBackupStores? stores,
+}) async {
+  final active = stores ?? VaultBackupStores.defaults();
+  final restored = <String>[];
+  final failed = <String>[];
+  final sentinelJson = backup[vaultBackupSentinelKey];
+  if (sentinelJson is String && sentinelJson.isNotEmpty) {
+    try {
+      await active.restoreSentinel(sentinelJson);
+      restored.add(_sentinelLabel);
+    } catch (e) {
+      failed.add('$_sentinelLabel: $e');
+    }
+  }
+  final vectorBase64 = backup[vaultBackupVectorsKey];
+  if (vectorBase64 is String && vectorBase64.isNotEmpty) {
+    try {
+      await active.restoreVectors(vectorBase64);
+      restored.add(_vectorsLabel);
+    } catch (e) {
+      failed.add('$_vectorsLabel: $e');
+    }
+  }
+  final memoryBlob = backup[vaultBackupMemoryKey];
+  if (memoryBlob is String && memoryBlob.isNotEmpty) {
+    try {
+      await active.restoreMemory(memoryBlob);
+      restored.add(_memoryLabel);
+    } catch (e) {
+      failed.add('$_memoryLabel: $e');
+    }
+  }
+  final libraryJson = backup[vaultBackupLibraryKey];
+  if (libraryJson is String && libraryJson.isNotEmpty) {
+    try {
+      await active.restoreLibrary(libraryJson);
+      restored.add(_libraryLabel);
+    } catch (e) {
+      failed.add('$_libraryLabel: $e');
+    }
+  }
+  return VaultRestoreResult(restored: restored, failed: failed);
+}
