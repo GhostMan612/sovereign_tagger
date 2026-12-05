@@ -92,25 +92,65 @@ class PlaylistStore {
     }
   }
 
+  static Future<void> _writeNow() async {
+    if (_loadFailed) return;
+    final f = await _file();
+    final payload = jsonEncode({
+      'playlists': playlists.value.map((p) => p.toJson()).toList(),
+      'favorites': favorites.value.toList(),
+      'recent': recent.value,
+    });
+    final tmp = File('${f.path}.tmp');
+    await tmp.writeAsString(payload, flush: true);
+    await tmp.rename(f.path);
+  }
+
   static void _scheduleSave() {
     if (_loadFailed) return;
     _saveDebounce?.cancel();
     _saveDebounce = Timer(const Duration(milliseconds: 600), () async {
       if (_loadFailed) return;
       try {
-        final f = await _file();
-        final payload = jsonEncode({
-          'playlists': playlists.value.map((p) => p.toJson()).toList(),
-          'favorites': favorites.value.toList(),
-          'recent': recent.value,
-        });
-        final tmp = File('${f.path}.tmp');
-        await tmp.writeAsString(payload, flush: true);
-        await tmp.rename(f.path);
+        await _writeNow();
       } catch (e) {
         debugPrint('PLAYLISTS: save failed, favorites/playlists will NOT survive a relaunch: $e');
       }
     });
+  }
+
+  static Future<void> flushNow() async {
+    _saveDebounce?.cancel();
+    _saveDebounce = null;
+    try {
+      await _writeNow();
+    } catch (e) {
+      debugPrint('PLAYLISTS: save failed, favorites/playlists will NOT survive a relaunch: $e');
+    }
+  }
+
+  static String exportLibraryJson() {
+    return jsonEncode({
+      'playlists': playlists.value.map((p) => p.toJson()).toList(),
+      'favorites': favorites.value.toList(),
+      'recent': recent.value,
+    });
+  }
+
+  static Future<void> importLibraryJson(String json) async {
+    final decoded = jsonDecode(json);
+    if (decoded is! Map<String, dynamic>) {
+      throw const FormatException('Playlist backup is not an object');
+    }
+    final parsedPlaylists = ((decoded['playlists'] as List?) ?? const []).whereType<Map>().map((m) => Playlist.fromJson(m.cast<String, dynamic>())).toList();
+    final parsedFavorites = ((decoded['favorites'] as List?) ?? const []).map((e) => e.toString()).toSet();
+    final parsedRecent = ((decoded['recent'] as List?) ?? const []).map((e) => e.toString()).toList();
+    playlists.value = parsedPlaylists;
+    favorites.value = parsedFavorites;
+    recent.value = parsedRecent;
+    _loaded = true;
+    _loadFailed = false;
+    _loadError = null;
+    await flushNow();
   }
 
   static void _touchPlaylists() {

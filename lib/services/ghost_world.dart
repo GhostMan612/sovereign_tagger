@@ -139,7 +139,9 @@ class AppGhostWorld implements GhostWorld {
     if (_hooked) return;
     _hooked = true;
     ModelLifecycle.instance.ensureInitialized();
-    unawaited(GhostVectorIndex.instance.loadFromDiskIfNeeded());
+    unawaited(GhostVectorIndex.instance.loadFromDiskIfNeeded().catchError((Object error) {
+      debugPrint('GHOST_VECTOR_INDEX: warm-up load failed: $error');
+    }));
     StorageClient.libraryRevision.addListener(() => _generation++);
 
 

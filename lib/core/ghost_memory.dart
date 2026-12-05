@@ -30,11 +30,21 @@ class GhostPlayRecord {
       };
 
   factory GhostPlayRecord.fromJson(Map<String, dynamic> json) {
+    for (final key in const ['path', 'title', 'artist']) {
+      final value = json[key];
+      if (value != null && value is! String) {
+        throw FormatException('Ghost play record $key is not a string');
+      }
+    }
+    final playedAtMs = json['playedAtMs'];
+    if (playedAtMs != null && playedAtMs is! num) {
+      throw const FormatException('Ghost play record playedAtMs is not a number');
+    }
     return GhostPlayRecord(
-      path: (json['path'] ?? '').toString(),
-      title: (json['title'] ?? '').toString(),
-      artist: (json['artist'] ?? '').toString(),
-      playedAtMs: (json['playedAtMs'] is num) ? (json['playedAtMs'] as num).toInt() : 0,
+      path: (json['path'] as String?) ?? '',
+      title: (json['title'] as String?) ?? '',
+      artist: (json['artist'] as String?) ?? '',
+      playedAtMs: (playedAtMs as num?)?.toInt() ?? 0,
     );
   }
 }
@@ -45,6 +55,7 @@ class GhostMemory {
   static const String _artistCountsKey = 'ghost_memory_artist_counts_v1';
   static const String _nameFixesKey = 'ghost_memory_name_fixes_v1';
   static const String _lastSentinelSummaryKey = 'ghost_memory_last_sentinel_v1';
+  static const int schemaVersion = 1;
   static const int _maxHistory = 120;
 
   static final List<GhostPlayRecord> _history = <GhostPlayRecord>[];
@@ -75,6 +86,42 @@ class GhostMemory {
     _forgetting = 0;
   }
 
+  static Map<String, dynamic> migrateBlob(Map<String, dynamic> decoded) {
+    final rawVersion = decoded['schemaVersion'];
+    final fromVersion = rawVersion == null
+        ? 0
+        : rawVersion is int
+            ? rawVersion
+            : throw const FormatException('Ghost memory schemaVersion is not an integer');
+    if (fromVersion > schemaVersion) {
+      throw const FormatException('Unsupported Ghost memory schema');
+    }
+    if (fromVersion < 1) {
+      return <String, dynamic>{...decoded, 'schemaVersion': 1};
+    }
+    return decoded;
+  }
+
+  static Future<String?> exportBlob() async {
+    await ensureLoaded();
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString(_blobKey);
+  }
+
+  static Future<void> importBlob(String blob) async {
+    final decoded = jsonDecode(blob);
+    if (decoded is! Map<String, dynamic>) {
+      throw const FormatException('Ghost memory backup is not an object');
+    }
+    migrateBlob(decoded);
+    final prefs = await SharedPreferences.getInstance();
+    if (!await prefs.setString(_blobKey, blob)) {
+      throw StateError('GhostMemory restore failed');
+    }
+    _loadFuture = null;
+    await ensureLoaded();
+  }
+
   static Future<void> _load() async {
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -85,28 +132,42 @@ class GhostMemory {
       final rawBlob = prefs.getString(_blobKey);
       if (rawBlob != null && rawBlob.isNotEmpty) {
         final decoded = jsonDecode(rawBlob);
-        if (decoded is! Map) {
+        if (decoded is! Map<String, dynamic>) {
           throw const FormatException('Invalid Ghost memory blob');
         }
-        final rawHistory = decoded['history'];
+        final migrated = migrateBlob(decoded);
+        final rawHistory = migrated['history'];
         if (rawHistory is List) {
-          loadedHistory.addAll(rawHistory.whereType<Map>().map(
-            (record) => GhostPlayRecord.fromJson(record.cast<String, dynamic>()),
-          ));
+          for (final record in rawHistory) {
+            if (record is! Map) {
+              throw const FormatException('Ghost memory history entry is not an object');
+            }
+            loadedHistory.add(GhostPlayRecord.fromJson(record.cast<String, dynamic>()));
+          }
         }
-        final rawCounts = decoded['artistCounts'];
+        final rawCounts = migrated['artistCounts'];
         if (rawCounts is Map) {
           rawCounts.forEach((key, value) {
-            if (value is num) loadedCounts[key.toString()] = value.toInt();
+            if (value is! num) {
+              throw const FormatException('Ghost memory artist count is not a number');
+            }
+            loadedCounts[key.toString()] = value.toInt();
           });
         }
-        final rawFixes = decoded['nameFixes'];
+        final rawFixes = migrated['nameFixes'];
         if (rawFixes is Map) {
           rawFixes.forEach((key, value) {
-            loadedNameFixes[key.toString()] = value.toString();
+            if (value is! String) {
+              throw const FormatException('Ghost memory name fix is not a string');
+            }
+            loadedNameFixes[key.toString()] = value;
           });
         }
-        loadedSummary = (decoded['lastSentinelSummary'] ?? '').toString();
+        final rawSummary = migrated['lastSentinelSummary'];
+        if (rawSummary != null && rawSummary is! String) {
+          throw const FormatException('Ghost memory lastSentinelSummary is not a string');
+        }
+        loadedSummary = (rawSummary as String?) ?? '';
       } else {
         final rawHistory = prefs.getString(_playHistoryKey);
         if (rawHistory != null && rawHistory.isNotEmpty) {
@@ -114,9 +175,12 @@ class GhostMemory {
           if (decoded is! List) {
             throw const FormatException('Invalid Ghost play history');
           }
-          loadedHistory.addAll(decoded.whereType<Map>().map(
-            (record) => GhostPlayRecord.fromJson(record.cast<String, dynamic>()),
-          ));
+          for (final record in decoded) {
+            if (record is! Map) {
+              throw const FormatException('Ghost memory history entry is not an object');
+            }
+            loadedHistory.add(GhostPlayRecord.fromJson(record.cast<String, dynamic>()));
+          }
         }
         final rawCounts = prefs.getString(_artistCountsKey);
         if (rawCounts != null && rawCounts.isNotEmpty) {
@@ -125,7 +189,10 @@ class GhostMemory {
             throw const FormatException('Invalid Ghost artist counts');
           }
           decoded.forEach((key, value) {
-            if (value is num) loadedCounts[key.toString()] = value.toInt();
+            if (value is! num) {
+              throw const FormatException('Ghost memory artist count is not a number');
+            }
+            loadedCounts[key.toString()] = value.toInt();
           });
         }
         final rawFixes = prefs.getString(_nameFixesKey);
@@ -135,7 +202,10 @@ class GhostMemory {
             throw const FormatException('Invalid Ghost name corrections');
           }
           decoded.forEach((key, value) {
-            loadedNameFixes[key.toString()] = value.toString();
+            if (value is! String) {
+              throw const FormatException('Ghost memory name fix is not a string');
+            }
+            loadedNameFixes[key.toString()] = value;
           });
         }
         loadedSummary = prefs.getString(_lastSentinelSummaryKey) ?? '';
@@ -251,6 +321,7 @@ class GhostMemory {
   static Future<void> _persist() async {
     final prefs = await SharedPreferences.getInstance();
     final blob = jsonEncode(<String, dynamic>{
+      'schemaVersion': schemaVersion,
       'history': _history.map((record) => record.toJson()).toList(),
       'artistCounts': _artistCounts,
       'nameFixes': _nameFixes,

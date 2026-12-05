@@ -1186,6 +1186,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.paused || state == AppLifecycleState.inactive || state == AppLifecycleState.detached) {
       AudioService.persistNow();
+      unawaited(PlaylistStore.flushNow());
     }
   }
 

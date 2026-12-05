@@ -174,14 +174,53 @@ class GhostVectorIndex {
     }
   }
 
+  static void validateIndexBytes(Uint8List bytes) {
+    if (bytes.length < 20) {
+      throw const FormatException('ghost_vectors.bin truncated header');
+    }
+    final bd = ByteData.sublistView(bytes);
+    final dims = bd.getUint32(12, Endian.little);
+    final count = bd.getUint32(16, Endian.little);
+    var offset = 20;
+    for (var i = 0; i < count; i++) {
+      if (offset + 2 > bytes.length) {
+        throw FormatException('ghost_vectors.bin truncated record $i path length');
+      }
+      final pathLen = bd.getUint16(offset, Endian.little);
+      offset += 2;
+      if (offset + pathLen + 2 > bytes.length) {
+        throw FormatException('ghost_vectors.bin truncated record $i path');
+      }
+      offset += pathLen;
+      final snipLen = bd.getUint16(offset, Endian.little);
+      offset += 2;
+      if (offset + snipLen + 12 + dims * 4 > bytes.length) {
+        throw FormatException('ghost_vectors.bin truncated record $i vector');
+      }
+      offset += snipLen + 12 + dims * 4;
+    }
+    if (offset != bytes.length) {
+      throw const FormatException('ghost_vectors.bin trailing bytes');
+    }
+  }
+
   Future<void> _loadFromDisk() async {
     _warmLibrary = null;
     _revision++;
     try {
       final f = await _indexFile();
-      if (!f.existsSync()) return;
+      if (!f.existsSync()) {
+        _diskLoaded = true;
+        return;
+      }
       final bytes = await f.readAsBytes();
-      if (bytes.length < 20) return;
+      if (bytes.isEmpty) {
+        _diskLoaded = true;
+        return;
+      }
+      if (bytes.length < 20) {
+        throw const FormatException('ghost_vectors.bin truncated header');
+      }
       final bd = ByteData.sublistView(bytes);
       final magic = bd.getUint32(0, Endian.little);
       final ver = bd.getUint32(4, Endian.little);
@@ -189,21 +228,20 @@ class GhostVectorIndex {
       final dims = bd.getUint32(12, Endian.little);
       final count = bd.getUint32(16, Endian.little);
       if (magic != _magic || ver != _formatVersion || dims != EmbeddingGemmaService.dims) {
+        _diskLoaded = true;
         return;
       }
+      validateIndexBytes(bytes);
 
       var offset = 20;
       final loaded = <String, _VectorRecord>{};
       for (var i = 0; i < count; i++) {
-        if (offset + 2 > bytes.length) break;
         final pathLen = bd.getUint16(offset, Endian.little);
         offset += 2;
-        if (offset + pathLen + 2 > bytes.length) break;
         final path = utf8.decode(bytes.sublist(offset, offset + pathLen), allowMalformed: true);
         offset += pathLen;
         final snipLen = bd.getUint16(offset, Endian.little);
         offset += 2;
-        if (offset + snipLen + 12 + dims * 4 > bytes.length) break;
         final snippet = utf8.decode(bytes.sublist(offset, offset + snipLen), allowMalformed: true);
         offset += snipLen;
         final modMs = bd.getInt64(offset, Endian.little);
@@ -236,11 +274,55 @@ class GhostVectorIndex {
             ? 'Vector index empty.'
             : 'Loaded ${_records.length} track vectors (${engId == EmbeddingGemmaService.nativeEngineId ? 'LiteRT 256-D' : 'Fallback 256-D'}).',
       );
+      _diskLoaded = true;
+    } on FormatException {
+      rethrow;
     } catch (e) {
       debugPrint('GHOST_VECTOR_INDEX: failed reading ghost_vectors.bin: $e');
-    } finally {
       _diskLoaded = true;
     }
+  }
+
+  Future<void> _quarantineIndexFile() async {
+    try {
+      final f = await _indexFile();
+      if (f.existsSync()) {
+        await f.rename('${f.path}.corrupt');
+      }
+    } catch (e) {
+      debugPrint('GHOST_VECTOR_INDEX: quarantine failed: $e');
+    }
+  }
+
+  Future<Uint8List?> exportIndexBytes() async {
+    final f = await _indexFile();
+    if (!f.existsSync()) return null;
+    final bytes = await f.readAsBytes();
+    if (bytes.isEmpty) return null;
+    return bytes;
+  }
+
+  Future<void> importIndexBytes(Uint8List bytes) async {
+    validateIndexBytes(bytes);
+    final bd = ByteData.sublistView(bytes);
+    if (bd.getUint32(0, Endian.little) != _magic ||
+        bd.getUint32(4, Endian.little) != _formatVersion ||
+        bd.getUint32(12, Endian.little) != EmbeddingGemmaService.dims) {
+      throw const FormatException('ghost_vectors.bin restore has unsupported format');
+    }
+    final target = await _indexFile();
+    final tmp = File('${target.path}.tmp');
+    await tmp.writeAsBytes(bytes, flush: true);
+    if (!tmp.existsSync() || tmp.lengthSync() != bytes.length) {
+      if (tmp.existsSync()) await tmp.delete();
+      throw const FileSystemException('ghost_vectors.bin restore verification failed');
+    }
+    await tmp.rename(target.path);
+    _diskLoaded = false;
+    _diskLoading = null;
+    _warmLibrary = null;
+    _revision++;
+    await loadFromDiskIfNeeded();
   }
 
   Future<int> ensureIndexed(
@@ -297,7 +379,15 @@ class GhostVectorIndex {
     required bool forceRebuild,
     required bool readEmbeddedLyrics,
   }) async {
-    await loadFromDiskIfNeeded();
+    try {
+      await loadFromDiskIfNeeded();
+    } on FormatException catch (e) {
+      debugPrint('GHOST_VECTOR_INDEX: corrupt on-disk index, rebuilding: $e');
+      await _quarantineIndexFile();
+      _records.clear();
+      _indexedMetadata.clear();
+      _loadedEngineId = 0;
+    }
     if (library.isEmpty) {
       state.value = state.value.copyWith(
         indexedCount: 0,
@@ -543,7 +633,11 @@ class GhostVectorIndex {
     int topK = 5,
   }) async {
     if (library.isEmpty || query.trim().isEmpty) return const <GhostSemanticMatch>[];
-    await loadFromDiskIfNeeded();
+    try {
+      await loadFromDiskIfNeeded();
+    } on FormatException catch (e) {
+      debugPrint('GHOST_VECTOR_INDEX: corrupt on-disk index, rebuilding: $e');
+    }
 
     final embedder = _embedder;
     await embedder.checkNativeAvailability();

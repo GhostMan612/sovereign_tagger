@@ -16,6 +16,7 @@ import '../core/ghost_memory.dart';
 import '../core/ghost_settings.dart';
 import '../core/sentinel_policy.dart';
 import 'ghost_vector_index.dart';
+import 'rrf_fusion.dart';
 import 'sentinel_store.dart';
 
 enum GhostTone { info, happy, sarcastic }
@@ -208,6 +209,15 @@ class GhostBrain {
   static int _nativeKbEpoch = -1;
   static bool _warmingExemplars = false;
   static bool _warmingKb = false;
+
+  static const double kbMinRrfScore = 0.016;
+  static const double semanticPlayNativeFloor = 0.28;
+  static const double semanticPlayFallbackFloor = 0.16;
+  static const double semanticPlayStrictNativeFloor = 0.46;
+  static const double semanticPlayStrictFallbackFloor = 0.30;
+  static const double semanticPlayChoiceMargin = 0.08;
+  static const int semanticPlayTopK = 5;
+  static const int semanticPlayChoiceCount = 3;
 
   static Future<void> _warmExemplarsInBackground() async {
     if (_warmingExemplars) return;
@@ -2390,11 +2400,13 @@ class GhostBrain {
       if (q.rawText.contains(' play next ') || q.rawText.contains(' up next ')) verb = _Verb.next;
     }
 
-    final matches = await GhostVectorIndex.instance.search(library, clean, topK: 5);
+    final matches = await GhostVectorIndex.instance.search(library, clean, topK: semanticPlayTopK);
     if (matches.isEmpty) return null;
 
     final isNative = _embedder.activeEngineId == EmbeddingGemmaService.nativeEngineId;
-    final floor = strict ? (isNative ? 0.46 : 0.30) : (isNative ? 0.28 : 0.16);
+    final floor = strict
+        ? (isNative ? semanticPlayStrictNativeFloor : semanticPlayStrictFallbackFloor)
+        : (isNative ? semanticPlayNativeFloor : semanticPlayFallbackFloor);
     final strong = matches.where((m) => m.score >= floor).toList();
     if (strong.isEmpty) return null;
 
@@ -2410,7 +2422,7 @@ class GhostBrain {
         q.rawSet.contains('mood');
 
     if (wantsVibeSet && strong.length > 1) {
-      final chosen = strong.take(5).map((m) => m.track).toList();
+      final chosen = strong.take(semanticPlayTopK).map((m) => m.track).toList();
       final topNames = chosen.take(3).map((t) => t.title).join(', ');
       return _performTracks(
         verb == _Verb.play ? _Verb.shuffle : verb,
@@ -2420,12 +2432,12 @@ class GhostBrain {
     }
 
     final top = strong.first;
-    if (strong.length == 1 || (top.score - strong[1].score) >= 0.08) {
+    if (strong.length == 1 || (top.score - strong[1].score) >= semanticPlayChoiceMargin) {
       final label = '${top.track.title} - ${_artistOr(top.track)} [$engineBadge]';
       return _performTracks(verb, <GhostTrack>[top.track], label);
     }
 
-    _choices = strong.take(3).map((m) => m.track).toList();
+    _choices = strong.take(semanticPlayChoiceCount).map((m) => m.track).toList();
     _choiceVerb = verb;
     final lines = <String>[
       for (var i = 0; i < _choices.length; i++)
@@ -2584,7 +2596,8 @@ class GhostBrain {
     final nativeKb = await _activeKbVectorsForEngine(_embedder.activeEngineId);
     final useNative = nativeKb != null && _embedder.activeEngineId == EmbeddingGemmaService.nativeEngineId;
     final effQueryVec = useNative ? queryVec : _embedder.embedSyncFallback(qStr);
-    final scored = <MapEntry<_KbEntry, double>>[];
+    final ftsScores = <String, double>{};
+    final vecScores = <String, double>{};
     final avg = _index.values.fold<int>(0, (s, t) => s + t.length) / _index.length;
     for (final entry in _kb) {
       final doc = _index[entry.id]!;
@@ -2598,19 +2611,19 @@ class GhostBrain {
       }
       final titleTerms = _terms(entry.title);
       if (titleTerms.isNotEmpty && titleTerms.every((t) => terms.contains(t))) bm25 += 2.5;
+      ftsScores[entry.id] = bm25;
 
       final docVec = useNative
           ? nativeKb[entry.id]!
           : _embedder.embedSyncFallback('${entry.title} ${entry.keys}');
-      final cos = math.max(0.0, EmbeddingGemmaService.cosine(effQueryVec, docVec));
-      final hybridScore = bm25 + (cos * 2.4);
-      scored.add(MapEntry(entry, hybridScore));
+      vecScores[entry.id] = math.max(0.0, EmbeddingGemmaService.cosine(effQueryVec, docVec));
     }
-    scored.sort((a, b) => b.value.compareTo(a.value));
-    if (scored.first.value < 1.2) {
-      return GhostReply("That one's outside my files. Closest things I know:", tone: GhostTone.sarcastic, chips: [for (final s in scored.take(3)) s.key.title]);
+    final fused = RrfFusion.fuse(ftsScores, vecScores);
+    final byId = <String, _KbEntry>{for (final entry in _kb) entry.id: entry};
+    if (fused.isEmpty || fused.first.value < kbMinRrfScore) {
+      return GhostReply("That one's outside my files. Closest things I know:", tone: GhostTone.sarcastic, chips: [for (final s in fused.take(3)) byId[s.key]!.title]);
     }
-    final entry = scored.first.key;
+    final entry = byId[fused.first.key]!;
     _lastEntry = entry;
     _lastDetail = 0;
     final more = entry.details.length > 1 ? ' (say "more" for the rest)' : '';
