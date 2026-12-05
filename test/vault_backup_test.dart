@@ -39,9 +39,9 @@ SentinelHit _hit(String id, {String severity = 'medium'}) {
 
 Uint8List _vectorBin({int count = 1}) {
   const dims = 256;
-  final pathBytes = utf8.encode('/sample/reference-1.flac');
   final snipBytes = utf8.encode('sample');
-  final recordLen = 2 + pathBytes.length + 2 + snipBytes.length + 12 + dims * 4;
+  final recordLen =
+      2 + '/sample/reference-1.flac'.length + 2 + snipBytes.length + 12 + dims * 4;
   final total = 20 + count * recordLen;
   final bytes = Uint8List(total);
   final bd = ByteData.sublistView(bytes);
@@ -52,6 +52,7 @@ Uint8List _vectorBin({int count = 1}) {
   bd.setUint32(16, count, Endian.little);
   var offset = 20;
   for (var i = 0; i < count; i++) {
+    final pathBytes = utf8.encode('/sample/reference-${i + 1}.flac');
     bd.setUint16(offset, pathBytes.length, Endian.little);
     offset += 2;
     bytes.setRange(offset, offset + pathBytes.length, pathBytes);
