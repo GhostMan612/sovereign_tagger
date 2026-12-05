@@ -17,27 +17,13 @@ void main() {
   });
 
   group('Backup format & cryptographic fallback tests', () {
-    test('legacy XOR 0x53 roundtrip encodes and decodes accurately', () {
-      const payload = '{"genius_key":"test_key","acr_key":"secret123"}';
-      final bytes = utf8.encode(payload);
-      final xorBytes = bytes.map((b) => b ^ 0x53).toList();
-      final encoded = base64Encode(xorBytes);
-
-      final decoded = base64Decode(encoded);
-      final restoredBytes = decoded.map((b) => b ^ 0x53).toList();
-      final restored = utf8.decode(restoredBytes);
-
-      expect(restored, payload);
-    });
-
-    test('decryptConfig fallback successfully restores legacy XOR payloads', () async {
+    test('decryptConfig rejects legacy XOR payloads instead of restoring them', () async {
       const payload = '{"accent_color":4294901820,"gapless":true}';
       final bytes = utf8.encode(payload);
       final xorBytes = bytes.map((b) => b ^ 0x53).toList();
       final legacyB64 = base64Encode(xorBytes);
 
-      final decrypted = await StorageClient.decryptConfig(legacyB64);
-      expect(decrypted, payload);
+      expect(() => StorageClient.decryptConfig(legacyB64), throwsArgumentError);
     });
 
     test('decryptConfig throws ArgumentError on malformed non-JSON data', () async {
@@ -133,21 +119,21 @@ void main() {
       expect(recordedPassphrase, 'high-entropy-pass');
     });
 
-    test('decryptConfig supports legacy Phase 38 SOV2 envelope delegation', () async {
+    test('decryptConfig delegates SOV2 envelope to the native bridge', () async {
       String? recordedPayload;
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
         channel,
         (MethodCall call) async {
           if (call.method == 'decryptConfig') {
             recordedPayload = call.arguments['data'];
-            return '{"legacy_phase38":true}';
+            return '{"sov2":true}';
           }
           return null;
         },
       );
 
       final decrypted = await StorageClient.decryptConfig('SOV2:saltB64:ivB64:cipherB64');
-      expect(decrypted, '{"legacy_phase38":true}');
+      expect(decrypted, '{"sov2":true}');
       expect(recordedPayload, 'SOV2:saltB64:ivB64:cipherB64');
     });
 
@@ -325,7 +311,6 @@ void main() {
               'tamper_resistance': true,
               'min_iterations_enforced': true,
               'max_iterations_enforced': true,
-              'legacy_phase38_fallback': true,
               'path_traversal_confinement': true,
               'discard_cleanup_success': true,
               'discard_atomic_success': true,

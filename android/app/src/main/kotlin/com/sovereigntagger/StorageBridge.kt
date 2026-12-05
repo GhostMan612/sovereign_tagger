@@ -52,7 +52,6 @@ class StorageBridge(private val context: Context) {
         private const val LEGACY_PBKDF2_ITERATIONS = 10000
         private const val MIN_PBKDF2_ITERATIONS = 1000
         private const val MAX_PBKDF2_ITERATIONS = 2000000
-        private const val LEGACY_PHASE38_SECRET = "SovereignVault::KernelMasterKey::v2"
     }
 
     private fun validateRecoveryFile(backupPath: String): File {
@@ -1147,22 +1146,8 @@ class StorageBridge(private val context: Context) {
                     return String(plainBytes, Charsets.UTF_8)
                 } catch (_: Throwable) {}
             }
-            try {
-                val legacyKey = derivePassphraseKey(LEGACY_PHASE38_SECRET, salt, LEGACY_PBKDF2_ITERATIONS)
-                val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-                cipher.init(Cipher.DECRYPT_MODE, legacyKey, GCMParameterSpec(128, iv))
-                val plainBytes = cipher.doFinal(cipherBytes)
-                return String(plainBytes, Charsets.UTF_8)
-            } catch (e: Throwable) {
-                throw IllegalArgumentException("Decryption failed for legacy Phase 38 SOV2 backup: ${e.message}", e)
-            }
+            throw IllegalArgumentException("Decryption failed for legacy SOV2 backup: passphrase required or incorrect")
         }
-        try {
-            val xorBytes = Base64.decode(trimmed, Base64.NO_WRAP)
-            val plainBytes = ByteArray(xorBytes.size) { i -> (xorBytes[i].toInt() xor 0x53).toByte() }
-            val decoded = String(plainBytes, Charsets.UTF_8)
-            if (decoded.startsWith("{")) return decoded
-        } catch (_: Exception) {}
         throw IllegalArgumentException("Unrecognized or corrupted backup payload")
     }
 
@@ -1202,17 +1187,6 @@ class StorageBridge(private val context: Context) {
             highIterCaught = true
         }
         results["max_iterations_enforced"] = highIterCaught
-
-        val random = SecureRandom()
-        val legacySalt = ByteArray(16).also { random.nextBytes(it) }
-        val legacyIv = ByteArray(12).also { random.nextBytes(it) }
-        val legacyKey = derivePassphraseKey(LEGACY_PHASE38_SECRET, legacySalt, LEGACY_PBKDF2_ITERATIONS)
-        val legacyCipher = Cipher.getInstance("AES/GCM/NoPadding")
-        legacyCipher.init(Cipher.ENCRYPT_MODE, legacyKey, GCMParameterSpec(128, legacyIv))
-        val legacyCipherBytes = legacyCipher.doFinal(plainText.toByteArray(Charsets.UTF_8))
-        val legacyPayload = "SOV2:${Base64.encodeToString(legacySalt, Base64.NO_WRAP)}:${Base64.encodeToString(legacyIv, Base64.NO_WRAP)}:${Base64.encodeToString(legacyCipherBytes, Base64.NO_WRAP)}"
-        val decLegacy = decryptConfig(legacyPayload, null)
-        results["legacy_phase38_fallback"] = (decLegacy == plainText)
 
         var pathTraversalCaught = false
         try {

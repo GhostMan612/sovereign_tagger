@@ -3,6 +3,7 @@
 // The Future Dictates the Past and the Past is Always Present.
 // ============================================================
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -30,10 +31,29 @@ class SecretStore {
       }
       return stored;
     }
-    final legacy = prefs.getString(key) ?? '';
-    if (legacy.isEmpty) return '';
-    await write(prefs, key, legacy);
-    return legacy;
+    return '';
+  }
+
+  static Future<List<String>> migrateLegacyTokens(SharedPreferences prefs) async {
+    final migrated = <String>[];
+    for (final key in migratedKeys) {
+      final legacy = prefs.getString(key) ?? '';
+      if (legacy.isEmpty) continue;
+      try {
+        final stored = await channel.invokeMethod<String>('get', {'name': key});
+        if (stored != null) {
+          if (!await prefs.remove(key)) {
+            throw StateError('Legacy secret cleanup failed for $key');
+          }
+          continue;
+        }
+        await write(prefs, key, legacy);
+        migrated.add(key);
+      } catch (e) {
+        debugPrint('SecretStore: legacy migration failed for $key, plaintext left in place: $e');
+      }
+    }
+    return migrated;
   }
 
   static Future<void> write(SharedPreferences prefs, String key, String value) async {

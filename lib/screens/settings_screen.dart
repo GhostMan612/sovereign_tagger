@@ -906,7 +906,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
         "TAMPER RESISTANCE: ${res['tamper_resistance'] == true ? 'PASS' : 'FAIL'}",
         "MIN ITERATIONS (1k): ${res['min_iterations_enforced'] == true ? 'PASS' : 'FAIL'}",
         "MAX ITERATIONS (2M): ${res['max_iterations_enforced'] == true ? 'PASS' : 'FAIL'}",
-        "LEGACY PH38 FALLBACK: ${res['legacy_phase38_fallback'] == true ? 'PASS' : 'FAIL'}",
         "PATH CONFINEMENT: ${res['path_traversal_confinement'] == true ? 'PASS' : 'FAIL'}",
         "DISCARD CLEANUP: ${res['discard_cleanup_success'] == true ? 'PASS' : 'FAIL'}",
         "DISCARD ATOMICITY: ${res['discard_atomic_success'] == true ? 'PASS' : 'FAIL'}",
