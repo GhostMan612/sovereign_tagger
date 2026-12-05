@@ -330,11 +330,19 @@ void main() {
 
   const channel = MethodChannel('com.sovereign.tagger/ytdlp');
   const pathProvider = MethodChannel('plugins.flutter.io/path_provider');
+  const secrets = MethodChannel('com.sovereign.tagger/secrets');
 
   setUp(() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, null);
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(secrets, (call) async => null);
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(pathProvider, (call) async {
+      if (call.method == 'getApplicationSupportDirectory') return Directory.systemTemp.path;
+      throw StateError('Unexpected path-provider method ${call.method}');
+    });
   });
 
   tearDown(() {
@@ -345,6 +353,8 @@ void main() {
         .setMockMethodCallHandler(channel, null);
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(pathProvider, null);
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(secrets, null);
   });
 
   testWidgets('Settings shows the Whisper download entry when the model is absent', (tester) async {
