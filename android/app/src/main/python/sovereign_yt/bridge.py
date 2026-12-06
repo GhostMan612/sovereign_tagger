@@ -390,11 +390,19 @@ def _run_cancellable(job_id, work):
     return outcome["value"]
 
 
+def _clamp_search_limit(limit):
+    try:
+        value = int(limit)
+    except (TypeError, ValueError):
+        return 15
+    return max(1, min(50, value))
+
+
 def search_media(query, source, limit=15, cookiefile=None, job_id=None):
     job_id = job_id or uuid.uuid4().hex
     active_jobs[job_id] = True
     try:
-        result = _run_cancellable(job_id, lambda: _search_media_impl(query, source, limit, cookiefile))
+        result = _run_cancellable(job_id, lambda: _search_media_impl(query, source, _clamp_search_limit(limit), cookiefile))
         if result is None:
             return json.dumps({"status": "canceled", "jobId": job_id})
         return result
