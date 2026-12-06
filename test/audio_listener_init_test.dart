@@ -7,6 +7,7 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:just_audio/just_audio.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sovereign_tagger/core/audio_handler.dart';
 import 'package:sovereign_tagger/screens/main_shell.dart';
@@ -15,7 +16,6 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   final messenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-  final loopModeCalls = <MethodCall>[];
 
   TransportCallbacks countingCallbacks() => TransportCallbacks(
         play: () async {},
@@ -31,20 +31,6 @@ void main() {
 
   setUp(() {
     SharedPreferences.setMockInitialValues({});
-    loopModeCalls.clear();
-    for (var id = 0; id < 10; id++) {
-      messenger.setMockMethodCallHandler(
-        MethodChannel('com.ryanheise.just_audio.methods.$id'),
-        (call) async {
-          if (call.method == 'setLoopMode') loopModeCalls.add(call);
-          return null;
-        },
-      );
-      messenger.setMockMethodCallHandler(
-        MethodChannel('com.ryanheise.just_audio.events.$id'),
-        (_) async => null,
-      );
-    }
     messenger.setMockMethodCallHandler(
       const MethodChannel('com.sovereign.tagger/widget'),
       (_) async => null,
@@ -67,16 +53,6 @@ void main() {
 
   tearDown(() {
     AudioService.resetGlobalListenerForTest();
-    for (var id = 0; id < 10; id++) {
-      messenger.setMockMethodCallHandler(
-        MethodChannel('com.ryanheise.just_audio.methods.$id'),
-        null,
-      );
-      messenger.setMockMethodCallHandler(
-        MethodChannel('com.ryanheise.just_audio.events.$id'),
-        null,
-      );
-    }
     messenger.setMockMethodCallHandler(
       const MethodChannel('com.sovereign.tagger/widget'),
       null,
@@ -99,16 +75,24 @@ void main() {
     await AudioService.initializeGlobalListener();
     expect(AudioService.globalListenerInitialized, isTrue);
 
+    final loopModes = <LoopMode>[];
+    final subscription =
+        AudioService.player.loopModeStream.listen(loopModes.add);
+    addTearDown(subscription.cancel);
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    loopModes.clear();
+
     AudioService.repeatMode.value = PlaybackRepeat.all;
     await Future<void>.delayed(const Duration(milliseconds: 100));
-    expect(loopModeCalls.length, 1);
+    expect(loopModes, <LoopMode>[LoopMode.all]);
 
     await AudioService.initializeGlobalListener();
     expect(AudioService.globalListenerInitialized, isTrue);
 
+    loopModes.clear();
     AudioService.repeatMode.value = PlaybackRepeat.off;
     await Future<void>.delayed(const Duration(milliseconds: 100));
-    expect(loopModeCalls.length, 2);
+    expect(loopModes, <LoopMode>[LoopMode.off]);
   });
 
   test('second handler does not double-deliver; dispose cancels subscriptions',
