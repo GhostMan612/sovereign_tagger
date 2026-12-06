@@ -27,8 +27,10 @@ class GhostReply {
   final List<String> chips;
   final bool laugh;
   final bool hide;
+  final String? errorCode;
+  final String? errorId;
 
-  const GhostReply(this.text, {this.tone = GhostTone.info, this.chips = const [], this.laugh = false, this.hide = false});
+  const GhostReply(this.text, {this.tone = GhostTone.info, this.chips = const [], this.laugh = false, this.hide = false, this.errorCode, this.errorId});
 }
 
 class GhostTrack {
@@ -1886,10 +1888,10 @@ class GhostBrain {
     try {
       sent = await world.sentinelSendToPipeline(ids, source: source);
     } catch (e) {
-      return GhostReply("Pipeline refused them: $e", tone: GhostTone.sarcastic);
+      return GhostReply("Pipeline refused them: $e", tone: GhostTone.sarcastic, errorCode: 'pipeline_refused', errorId: ids.join(','));
     }
     if (sent == 0) {
-      return const GhostReply("Pipeline hand-off isn't available — open the PIPELINE tab once, then retry.", chips: ['How does batch work?']);
+      return GhostReply("Pipeline hand-off isn't available — open the PIPELINE tab once, then retry.", chips: const ['How does batch work?'], errorCode: 'pipeline_unavailable', errorId: ids.join(','));
     }
     return GhostReply("Queued $sent to Pipeline. Matches at 80% or better fix in place; the rest wait in REVIEW. Open the PIPELINE tab to run the batch.", tone: GhostTone.happy, chips: const ['How does batch work?']);
   }
@@ -1987,7 +1989,7 @@ class GhostBrain {
       }
       final reason = _reasonForHit(target);
       final ok = await world.sentinelMarkUncompletable(target.id, reason, source: _sentinelSource);
-      if (!ok) return const GhostReply("Couldn't mark that one — it may already be gone from the hit-list.");
+      if (!ok) return GhostReply("Couldn't mark that one — it may already be gone from the hit-list.", errorCode: 'sentinel_mark_failed', errorId: target.id);
       return GhostReply("Marked '${target.displayName}' uncompletable ($reason) — it won't be re-flagged until its tags change.", tone: GhostTone.happy, chips: const ['What needs fixing?']);
     }
 
@@ -1998,7 +2000,7 @@ class GhostBrain {
         return const GhostReply("Which one? Say 'ignore 2' from the list — or play the song first and say 'ignore this'.");
       }
       final ok = await world.sentinelIgnore(target.id, 'Operator ignored via Ghost', source: _sentinelSource);
-      if (!ok) return const GhostReply("Couldn't ignore that one — it may already be gone from the hit-list.");
+      if (!ok) return GhostReply("Couldn't ignore that one — it may already be gone from the hit-list.", errorCode: 'sentinel_ignore_failed', errorId: target.id);
       return GhostReply("Ignored '${target.displayName}' — reopen it anytime from the hit menu in the Sentinel screen.", tone: GhostTone.happy);
     }
 
@@ -2028,10 +2030,10 @@ class GhostBrain {
     }
     if (openNumber != null) {
       final hits = await _sentinelCurrentFilterHits();
-      if (openNumber < 1 || openNumber > hits.length) return const GhostReply("That numbered list changed or the number is unavailable. Show the list again before choosing a file.");
+      if (openNumber < 1 || openNumber > hits.length) return GhostReply("That numbered list changed or the number is unavailable. Show the list again before choosing a file.", errorCode: 'unknown_sentinel_number', errorId: '$openNumber');
       final hit = hits[openNumber - 1];
       final ok = await world.sentinelOpenInForge(hit.id, source: _sentinelSource);
-      if (!ok) return const GhostReply("Couldn't open that one in Forge — it may have no file path anymore.");
+      if (!ok) return GhostReply("Couldn't open that one in Forge — it may have no file path anymore.", errorCode: 'sentinel_open_failed', errorId: hit.id);
       return GhostReply("Mounted '${hit.displayName}' in the FORGE with the Sentinel name prefilled as '${hit.expectedName}' — review it, then SAVE & FIX ORIGINAL.", tone: GhostTone.happy, chips: const ['Save & fix original']);
     }
 
@@ -2039,14 +2041,14 @@ class GhostBrain {
     if (sendMatch != null) {
       final n = int.tryParse(sendMatch.group(1)!);
       final hits = await _sentinelCurrentFilterHits();
-      if (n == null || n < 1 || n > hits.length) return const GhostReply("That numbered list changed or the number is unavailable. Show the list again before choosing a file.");
+      if (n == null || n < 1 || n > hits.length) return GhostReply("That numbered list changed or the number is unavailable. Show the list again before choosing a file.", errorCode: 'unknown_sentinel_number', errorId: '${n ?? sendMatch.group(1)}');
       int sent;
       try {
         sent = await world.sentinelSendToPipeline([hits[n - 1].id], source: _sentinelSource);
       } catch (e) {
-        return GhostReply("Pipeline refused it: $e", tone: GhostTone.sarcastic);
+        return GhostReply("Pipeline refused it: $e", tone: GhostTone.sarcastic, errorCode: 'pipeline_refused', errorId: hits[n - 1].id);
       }
-      if (sent == 0) return const GhostReply("Pipeline hand-off isn't available — open the PIPELINE tab once, then retry.", chips: ['How does batch work?']);
+      if (sent == 0) return GhostReply("Pipeline hand-off isn't available — open the PIPELINE tab once, then retry.", chips: const ['How does batch work?'], errorCode: 'pipeline_unavailable', errorId: hits[n - 1].id);
       return GhostReply("Queued '${hits[n - 1].displayName}' to Pipeline. Matches at 80% or better fix in place; the rest wait in REVIEW.", tone: GhostTone.happy);
     }
 
@@ -2054,11 +2056,11 @@ class GhostBrain {
     if (markMatch != null) {
       final n = int.tryParse(markMatch.group(1)!);
       final hits = await _sentinelCurrentFilterHits();
-      if (n == null || n < 1 || n > hits.length) return const GhostReply("That numbered list changed or the number is unavailable. Show the list again before choosing a file.");
+      if (n == null || n < 1 || n > hits.length) return GhostReply("That numbered list changed or the number is unavailable. Show the list again before choosing a file.", errorCode: 'unknown_sentinel_number', errorId: '${n ?? markMatch.group(1)}');
       final hit = hits[n - 1];
       final reason = _reasonForHit(hit);
       final ok = await world.sentinelMarkUncompletable(hit.id, reason, source: _sentinelSource);
-      if (!ok) return const GhostReply("Couldn't mark that one — it may already be gone from the hit-list.");
+      if (!ok) return GhostReply("Couldn't mark that one — it may already be gone from the hit-list.", errorCode: 'sentinel_mark_failed', errorId: hit.id);
       return GhostReply("Marked '${hit.displayName}' uncompletable ($reason) — it won't be re-flagged until its tags change.", tone: GhostTone.happy, chips: const ['What needs fixing?']);
     }
 
@@ -2066,9 +2068,9 @@ class GhostBrain {
     if (ignoreMatch != null) {
       final n = int.tryParse(ignoreMatch.group(1)!);
       final hits = await _sentinelCurrentFilterHits();
-      if (n == null || n < 1 || n > hits.length) return const GhostReply("That numbered list changed or the number is unavailable. Show the list again before choosing a file.");
+      if (n == null || n < 1 || n > hits.length) return GhostReply("That numbered list changed or the number is unavailable. Show the list again before choosing a file.", errorCode: 'unknown_sentinel_number', errorId: '${n ?? ignoreMatch.group(1)}');
       final ok = await world.sentinelIgnore(hits[n - 1].id, 'Operator ignored via Ghost', source: _sentinelSource);
-      if (!ok) return const GhostReply("Couldn't ignore that one — it may already be gone from the hit-list.");
+      if (!ok) return GhostReply("Couldn't ignore that one — it may already be gone from the hit-list.", errorCode: 'sentinel_ignore_failed', errorId: hits[n - 1].id);
       return GhostReply("Ignored '${hits[n - 1].displayName}' — reopen it anytime from the hit menu in the Sentinel screen.", tone: GhostTone.happy);
     }
 
