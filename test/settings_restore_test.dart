@@ -265,6 +265,9 @@ void main() {
       'genius_key': 'old-genius',
       'acr_key': 'old-acr',
     };
+    if (await journalDir().exists()) {
+      await journalDir().delete(recursive: true);
+    }
     await wipeAllFour();
     await seedState();
   });
