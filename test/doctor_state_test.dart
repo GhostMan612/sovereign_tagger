@@ -65,7 +65,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
     await tester.scrollUntilVisible(
-      find.text('ON-BOARD PYTHON DOCTOR'),
+      find.byKey(const ValueKey('settings_diagnose')),
       300,
       scrollable: find.byType(Scrollable).first,
     );
@@ -98,19 +98,25 @@ void main() {
     });
 
     await pumpSettingsToDoctor(tester);
-    expect(find.text('DIAGNOSE'), findsOneWidget);
+    expect(find.byKey(const ValueKey('settings_diagnose')), findsOneWidget);
     expect(find.textContaining('Registry 5 rules'), findsNothing);
 
-    await tester.tap(find.text('DIAGNOSE'));
+    await tester.tap(find.byKey(const ValueKey('settings_diagnose')));
     await tester.pump();
     expect(
       find.text('Running on-board python doctor...'),
       findsOneWidget,
     );
-    expect(find.text('DIAGNOSE'), findsNothing);
     expect(
       find.descendant(
-        of: find.byType(OutlinedButton),
+        of: find.byKey(const ValueKey('settings_diagnose')),
+        matching: find.text('DIAGNOSE'),
+      ),
+      findsNothing,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('settings_diagnose')),
         matching: find.byType(CircularProgressIndicator),
       ),
       findsOneWidget,
@@ -135,7 +141,7 @@ void main() {
     expect(find.textContaining('Registry 5 rules'), findsOneWidget);
     expect(find.textContaining('YouTube 403 throttle'), findsOneWidget);
     expect(find.textContaining('bridge.py 1234b'), findsOneWidget);
-    expect(find.text('DIAGNOSE'), findsOneWidget);
+    expect(find.byKey(const ValueKey('settings_diagnose')), findsOneWidget);
   });
 
   testWidgets('DIAGNOSE shows Failed when the doctor errors', (tester) async {
@@ -151,11 +157,11 @@ void main() {
     });
 
     await pumpSettingsToDoctor(tester);
-    await tester.tap(find.text('DIAGNOSE'));
+    await tester.tap(find.byKey(const ValueKey('settings_diagnose')));
     await tester.pump();
     await tester.pump();
     expect(find.textContaining('ERR: boom'), findsOneWidget);
-    expect(find.text('DIAGNOSE'), findsOneWidget);
+    expect(find.byKey(const ValueKey('settings_diagnose')), findsOneWidget);
   });
 
   testWidgets('DIAGNOSE shows Failed on an unknown registry patch_id',
@@ -179,11 +185,11 @@ void main() {
     });
 
     await pumpSettingsToDoctor(tester);
-    await tester.tap(find.text('DIAGNOSE'));
+    await tester.tap(find.byKey(const ValueKey('settings_diagnose')));
     await tester.pump();
     await tester.pump();
     expect(find.textContaining('ERR: Doctor Fault'), findsOneWidget);
-    expect(find.text('DIAGNOSE'), findsOneWidget);
+    expect(find.byKey(const ValueKey('settings_diagnose')), findsOneWidget);
   });
 
   testWidgets('DIAGNOSE surfaces a persisted boot sweep failure without a log hit',

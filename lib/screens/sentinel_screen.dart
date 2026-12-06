@@ -346,6 +346,7 @@ class _SentinelScreenState extends State<SentinelScreen> {
         actions: [
           TextButton(onPressed: () => Navigator.pop(d), child: const Text('CANCEL', style: TextStyle(fontFamily: 'ShareTechMono', color: Colors.white54))),
           ElevatedButton(
+            key: const ValueKey('sentinel_confirm'),
             style: ElevatedButton.styleFrom(backgroundColor: themeColor, foregroundColor: Colors.black),
             onPressed: () => Navigator.pop(d, ctrl.text.trim()),
             child: const Text('CONFIRM', style: TextStyle(fontFamily: 'ShareTechMono', fontWeight: FontWeight.bold)),
@@ -418,6 +419,7 @@ class _SentinelScreenState extends State<SentinelScreen> {
           actions: [
             TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('CANCEL', style: TextStyle(fontFamily: 'ShareTechMono', color: Colors.white54))),
             ElevatedButton(
+              key: const ValueKey('sentinel_confirm'),
               style: ElevatedButton.styleFrom(backgroundColor: themeColor, foregroundColor: Colors.black),
               onPressed: () => Navigator.pop(d, true),
               child: const Text('CONFIRM', style: TextStyle(fontFamily: 'ShareTechMono', fontWeight: FontWeight.bold)),
@@ -663,6 +665,7 @@ class _SentinelScreenState extends State<SentinelScreen> {
     final sevColor = hit.severity == 'high' ? Colors.redAccent : (hit.severity == 'medium' ? Colors.amber : Colors.white54);
     final isSelected = _selected.contains(hit.id);
     return Container(
+      key: ValueKey('sentinel_hit_${hit.id}'),
       decoration: BoxDecoration(border: Border(bottom: BorderSide(color: Colors.white.withValues(alpha: 0.08)))),
       padding: const EdgeInsets.fromLTRB(8, 10, 8, 10),
       child: Row(

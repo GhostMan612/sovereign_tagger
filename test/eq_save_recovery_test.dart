@@ -141,13 +141,14 @@ Future<void> _open(WidgetTester tester) async {
   await tester.pumpWidget(MaterialApp(
     home: Builder(builder: (context) => Scaffold(
       body: ElevatedButton(
+        key: const ValueKey('test_open_eq'),
         onPressed: () => Navigator.push(context,
           MaterialPageRoute<void>(builder: (_) => const EqPresetsScreen())),
         child: const Text('OPEN_EQ'),
       ),
     )),
   ));
-  await tester.tap(find.text('OPEN_EQ'));
+  await tester.tap(find.byKey(const ValueKey('test_open_eq')));
   await tester.pump();
   await _until(tester, () => find.byType(EqPresetsScreen).evaluate().isNotEmpty,
     frame: const Duration(milliseconds: 16));
@@ -157,13 +158,13 @@ Future<void> _open(WidgetTester tester) async {
 }
 
 void _change(WidgetTester tester, double value) {
-  tester.widgetList<Slider>(find.byType(Slider)).first.onChanged!(value);
+  tester.widget<Slider>(find.byKey(const ValueKey('eq_band_0'))).onChanged!(value);
 }
 
 List<double> _curve(double value) => List<double>.filled(15, 0.0)..[0] = value;
 
 bool _canSave(WidgetTester tester) => tester.widget<OutlinedButton>(
-  find.widgetWithText(OutlinedButton, 'SAVE PRESET'),
+  find.byKey(const ValueKey('eq_save_preset')),
 ).onPressed != null;
 
 bool _canPop(WidgetTester tester) => tester.widget<PopScope>(
@@ -185,8 +186,8 @@ Future<void> _finishDiscard(WidgetTester tester) async {
 }
 
 Future<void> _save(WidgetTester tester) async {
-  await tester.ensureVisible(find.text('SAVE PRESET'));
-  await tester.tap(find.text('SAVE PRESET'));
+  await tester.ensureVisible(find.byKey(const ValueKey('eq_save_preset')));
+  await tester.tap(find.byKey(const ValueKey('eq_save_preset')));
   await tester.pump();
 }
 
@@ -196,7 +197,7 @@ Future<void> _discard(WidgetTester tester) async {
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 250));
   expect(find.text('UNSAVED PRESET'), findsOneWidget);
-  await tester.tap(find.text('DISCARD'));
+  await tester.tap(find.byKey(const ValueKey('eq_discard')));
   await tester.pump();
 }
 

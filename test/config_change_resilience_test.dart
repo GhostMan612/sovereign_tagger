@@ -102,6 +102,7 @@ class _WorkbenchDoubleState extends State<_WorkbenchDouble> {
             Text('EQ7:${eqBands[7]}'),
             Text('DELIVERIES:$deliveries'),
             ElevatedButton(
+              key: const ValueKey('test_config_add_job_a'),
               onPressed: () => setState(
                 () => queue.addJob(
                   '/storage/music/SAMPLE A.flac',
@@ -111,6 +112,7 @@ class _WorkbenchDoubleState extends State<_WorkbenchDouble> {
               child: const Text('ADD_JOB_A'),
             ),
             ElevatedButton(
+              key: const ValueKey('test_config_add_job_b'),
               onPressed: () => setState(
                 () => queue.addJob(
                   '/storage/music/SAMPLE B.flac',
@@ -120,6 +122,7 @@ class _WorkbenchDoubleState extends State<_WorkbenchDouble> {
               child: const Text('ADD_JOB_B'),
             ),
             ElevatedButton(
+              key: const ValueKey('test_config_save_chain'),
               onPressed: () {
                 setState(() {
                   chains['TEST_CHAIN'] = [
@@ -132,6 +135,7 @@ class _WorkbenchDoubleState extends State<_WorkbenchDouble> {
               child: const Text('SAVE_CHAIN'),
             ),
             ElevatedButton(
+              key: const ValueKey('test_config_set_eq'),
               onPressed: () {
                 setState(() {
                   eqBands[0] = 3.0;
@@ -168,6 +172,7 @@ class _ResettingWorkbenchDoubleState extends State<_ResettingWorkbenchDouble> {
           children: [
             Text('QUEUE:${queue.totalJobs}'),
             ElevatedButton(
+              key: const ValueKey('test_config_add_job'),
               onPressed: () => setState(
                 () => queue.addJob(
                   '/storage/music/SAMPLE A.flac',
@@ -264,10 +269,10 @@ void main() {
       await tester.pumpWidget(widget);
       await tester.pump();
 
-      await tester.tap(find.text('ADD_JOB_A'));
-      await tester.tap(find.text('ADD_JOB_B'));
-      await tester.tap(find.text('SAVE_CHAIN'));
-      await tester.tap(find.text('SET_EQ'));
+      await tester.tap(find.byKey(const ValueKey('test_config_add_job_a')));
+      await tester.tap(find.byKey(const ValueKey('test_config_add_job_b')));
+      await tester.tap(find.byKey(const ValueKey('test_config_save_chain')));
+      await tester.tap(find.byKey(const ValueKey('test_config_set_eq')));
       await tester.pump();
       await flushAsync(tester);
 
@@ -328,7 +333,7 @@ void main() {
       await tester.pumpWidget(widget);
       await tester.pump();
 
-      await tester.tap(find.text('ADD_JOB'));
+      await tester.tap(find.byKey(const ValueKey('test_config_add_job')));
       await tester.pump();
       expect(find.text('QUEUE:0'), findsOneWidget);
 

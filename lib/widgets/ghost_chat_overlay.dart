@@ -934,6 +934,7 @@ class _GhostChatOverlayState extends State<GhostChatOverlay> with TickerProvider
           runSpacing: 6,
           children: chips
               .map((chip) => ActionChip(
+                    key: ValueKey('ghost_overlay_chip_$chip'),
                     label: Text(chip, style: TextStyle(fontFamily: 'ShareTechMono', fontSize: 11, color: themeColor)),
                     backgroundColor: themeColor.withValues(alpha: 0.12),
                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),

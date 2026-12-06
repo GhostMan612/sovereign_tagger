@@ -165,7 +165,7 @@ class _EqPresetsScreenState extends State<EqPresetsScreen> {
         content: const Text("DISCARD UNSAVED EQ CHANGES?", style: TextStyle(fontFamily: 'ShareTechMono', fontSize: 12, color: Colors.white70)),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text("STAY", style: TextStyle(fontFamily: 'ShareTechMono', color: Colors.white54))),
-          TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text("DISCARD", style: TextStyle(fontFamily: 'ShareTechMono', color: Colors.redAccent))),
+          TextButton(key: const ValueKey('eq_discard'), onPressed: () => Navigator.pop(ctx, true), child: const Text("DISCARD", style: TextStyle(fontFamily: 'ShareTechMono', color: Colors.redAccent))),
         ],
       ),
     );
@@ -303,6 +303,7 @@ class _EqPresetsScreenState extends State<EqPresetsScreen> {
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   OutlinedButton.icon(
+                    key: const ValueKey('eq_save_preset'),
                     onPressed: _dirty && !_discarding ? _savePreset : null,
                     icon: const Icon(Icons.save, color: Colors.purpleAccent, size: 18),
                     label: const Text("SAVE PRESET", style: TextStyle(fontFamily: 'ShareTechMono', fontSize: 13, color: Colors.purpleAccent, fontWeight: FontWeight.bold)),
@@ -356,6 +357,7 @@ class _EqPresetsScreenState extends State<EqPresetsScreen> {
                   overlayColor: Colors.purpleAccent.withValues(alpha: 0.2),
                 ),
                 child: Slider(
+                  key: ValueKey('eq_band_$i'),
                   value: _eqBands15[i], min: -12, max: 12, divisions: 24,
                   onChanged: _discarding ? null : (val) {
                     final changed = _eqBands15[i] != val;

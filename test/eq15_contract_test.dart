@@ -424,6 +424,7 @@ void main() {
             builder: (ctx) => Scaffold(
               body: Center(
                 child: ElevatedButton(
+                  key: const ValueKey('test_open_eq'),
                   onPressed: () => Navigator.push(
                     ctx,
                     MaterialPageRoute(builder: (_) => const EqPresetsScreen()),
@@ -435,11 +436,11 @@ void main() {
           ),
         ),
       );
-      await tester.tap(find.text('OPEN_EQ'));
+      await tester.tap(find.byKey(const ValueKey('test_open_eq')));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
 
-      Slider firstSlider() => tester.widgetList<Slider>(find.byType(Slider)).first;
+      Slider firstSlider() => tester.widget<Slider>(find.byKey(const ValueKey('eq_band_0')));
 
       pendingApply = Completer<bool>();
       firstSlider().onChanged?.call(4.0);
@@ -449,8 +450,8 @@ void main() {
 
       firstSlider().onChanged?.call(9.0);
       await tester.pump();
-      await tester.ensureVisible(find.text('SAVE PRESET'));
-      await tester.tap(find.text('SAVE PRESET'));
+      await tester.ensureVisible(find.byKey(const ValueKey('eq_save_preset')));
+      await tester.tap(find.byKey(const ValueKey('eq_save_preset')));
       await tester.pump();
       expect(recordedGains.length, 1);
 
@@ -479,7 +480,7 @@ void main() {
       await tester.tap(find.byIcon(Icons.arrow_back));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 250));
-      await tester.tap(find.text('DISCARD'));
+      await tester.tap(find.byKey(const ValueKey('eq_discard')));
       await tester.pump();
       expect(recordedGains.length, 3);
 
@@ -564,9 +565,8 @@ void main() {
         }
 
         void changeCurve(List<double> gains) {
-          final sliders = tester.widgetList<Slider>(find.byType(Slider)).toList();
           for (var i = 0; i < 15; i++) {
-            sliders[i].onChanged!(gains[i]);
+            tester.widget<Slider>(find.byKey(ValueKey('eq_band_$i'))).onChanged!(gains[i]);
           }
         }
 
@@ -583,6 +583,7 @@ void main() {
                 builder: (ctx) => Scaffold(
                   body: Center(
                     child: ElevatedButton(
+                      key: const ValueKey('test_open_eq'),
                       onPressed: () => Navigator.push(
                         ctx,
                         MaterialPageRoute(builder: (_) => const EqPresetsScreen()),
@@ -594,7 +595,7 @@ void main() {
               ),
             ),
           );
-          await tester.tap(find.text('OPEN_EQ'));
+          await tester.tap(find.byKey(const ValueKey('test_open_eq')));
           await tester.pump();
           await tester.pump(const Duration(milliseconds: 350));
 
@@ -605,7 +606,7 @@ void main() {
           var expectedSaved = snapshot;
           var expectedLive = laterEdits;
           var blocked = blockNextApply();
-          tester.widgetList<Slider>(find.byType(Slider)).first.onChanged!(4.0);
+          tester.widget<Slider>(find.byKey(const ValueKey('eq_band_0'))).onChanged!(4.0);
           await tester.pump();
           changeCurve(snapshot);
           await tester.pump();
@@ -620,8 +621,8 @@ void main() {
             blocked = blockNextApply();
           }
 
-          await tester.ensureVisible(find.text('SAVE PRESET'));
-          await tester.tap(find.text('SAVE PRESET'));
+          await tester.ensureVisible(find.byKey(const ValueKey('eq_save_preset')));
+          await tester.tap(find.byKey(const ValueKey('eq_save_preset')));
           await tester.pump();
           expect(activeApplies, 1);
           if (!editBeforeSaveStarts) expect(recordedGains.last, snapshot);
@@ -631,7 +632,7 @@ void main() {
           expect(recordedGains, hasLength(callsBeforeEdit));
 
           if (saveAgain) {
-            await tester.tap(find.text('SAVE PRESET'));
+            await tester.tap(find.byKey(const ValueKey('eq_save_preset')));
             await tester.pump();
             expectedSaved = List<double>.from(laterEdits);
             expectedLive = List<double>.generate(15, (i) => (i % 5) - 2.0);
@@ -656,7 +657,7 @@ void main() {
           expect(maxActiveApplies, 1);
           expect(
             tester.widget<OutlinedButton>(
-              find.widgetWithText(OutlinedButton, 'SAVE PRESET'),
+              find.byKey(const ValueKey('eq_save_preset')),
             ).onPressed,
             isNotNull,
           );
@@ -666,7 +667,7 @@ void main() {
           await tester.pump();
           await tester.pump(const Duration(milliseconds: 250));
           expect(find.text('UNSAVED PRESET'), findsOneWidget);
-          await tester.tap(find.text('DISCARD'));
+          await tester.tap(find.byKey(const ValueKey('eq_discard')));
           await flushUpdates();
           await tester.pump(const Duration(milliseconds: 350));
 

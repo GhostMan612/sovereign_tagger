@@ -169,7 +169,7 @@ void main() {
     );
     await show(tester, MemoryWorld(), sentinel: false);
     await open(tester);
-    final chip = find.widgetWithText(ActionChip, 'Review saved file');
+    final chip = find.byKey(const ValueKey('ghost_overlay_chip_Review saved file'));
     expect(chip, findsOneWidget);
     final callback = tester.widget<ActionChip>(chip).onPressed!;
     callback();
@@ -195,7 +195,7 @@ void main() {
     );
     await show(tester, MemoryWorld(), sentinel: false);
     await open(tester);
-    final callback = tester.widget<ActionChip>(find.widgetWithText(ActionChip, 'Review saved file')).onPressed!;
+    final callback = tester.widget<ActionChip>(find.byKey(const ValueKey('ghost_overlay_chip_Review saved file'))).onPressed!;
     await GhostMemory.forgetAll();
     callback();
     await tester.pump();
@@ -206,14 +206,14 @@ void main() {
   scenario('Settings reset control requires confirmation and preserves data on cancel', (tester) async {
     await GhostMemory.recordPlay(path: '/synthetic/A.flac', title: 'Test Track 01', artist: 'SAMPLE ANCESTOR A');
     await tester.pumpWidget(const MaterialApp(home: Scaffold(body: GhostMemoryResetButton())));
-    await tester.tap(find.text("FORGET WHAT YOU'VE LEARNED"));
+    await tester.tap(find.byKey(const ValueKey('memory_reset_open')));
     await tester.pump(const Duration(milliseconds: 400));
-    await tester.tap(find.text('KEEP IT'));
+    await tester.tap(find.byKey(const ValueKey('memory_reset_keep')));
     await tester.pump(const Duration(milliseconds: 400));
     expect(GhostMemory.history, hasLength(1));
-    await tester.tap(find.text("FORGET WHAT YOU'VE LEARNED"));
+    await tester.tap(find.byKey(const ValueKey('memory_reset_open')));
     await tester.pump(const Duration(milliseconds: 400));
-    await tester.tap(find.text('FORGET IT'));
+    await tester.tap(find.byKey(const ValueKey('memory_reset_forget')));
     await tester.pump(const Duration(milliseconds: 400));
     await tester.pump();
     expect(GhostMemory.history, isEmpty);

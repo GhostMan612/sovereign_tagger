@@ -72,50 +72,50 @@ void main() {
   testWidgets('canceling an in-flight search sends cancelJob with the search jobId', (tester) async {
     await pumpGrabber(tester);
 
-    await tester.enterText(find.widgetWithText(TextField, 'ARTIST'), 'Test Artist');
-    await tester.enterText(find.widgetWithText(TextField, 'SONG TITLE'), 'Test Title');
-    await tester.ensureVisible(find.text('HUNT'));
-    await tester.tap(find.text('HUNT'));
+    await tester.enterText(find.byKey(const ValueKey('grabber_artist_field')), 'Test Artist');
+    await tester.enterText(find.byKey(const ValueKey('grabber_title_field')), 'Test Title');
+    await tester.ensureVisible(find.byKey(const ValueKey('grabber_hunt')));
+    await tester.tap(find.byKey(const ValueKey('grabber_hunt')));
     await tester.pump();
 
     expect(searchCalls, hasLength(1));
     final jobId = searchCalls.single['jobId'] as String?;
     expect(jobId, isNotNull);
     expect(jobId, isNotEmpty);
-    expect(find.text('CANCEL LOOKUP'), findsOneWidget);
+    expect(find.byKey(const ValueKey('grabber_cancel_lookup')), findsOneWidget);
 
-    await tester.ensureVisible(find.text('CANCEL LOOKUP'));
-    await tester.tap(find.text('CANCEL LOOKUP'));
+    await tester.ensureVisible(find.byKey(const ValueKey('grabber_cancel_lookup')));
+    await tester.tap(find.byKey(const ValueKey('grabber_cancel_lookup')));
     await tester.pump();
 
     expect(cancelCalls, hasLength(1));
     expect(cancelCalls.single['jobId'], jobId);
     expect(find.textContaining('Canceling'), findsOneWidget);
-    expect(find.text('CANCEL LOOKUP'), findsNothing);
+    expect(find.byKey(const ValueKey('grabber_cancel_lookup')), findsNothing);
 
     searchResult.complete('{"status":"canceled","jobId":"$jobId"}');
     await tester.pump();
 
     expect(find.textContaining('Search Canceled'), findsOneWidget);
-    expect(find.text('CANCEL LOOKUP'), findsNothing);
+    expect(find.byKey(const ValueKey('grabber_cancel_lookup')), findsNothing);
   });
 
   testWidgets('canceling an in-flight formats fetch sends cancelJob with the formats jobId', (tester) async {
     await pumpGrabber(tester);
 
-    await tester.enterText(find.widgetWithText(TextField, 'LINK (PASTE OR SHARE INTO APP)'), 'https://example.test/watch?v=sample');
-    await tester.ensureVisible(find.textContaining('FETCH ALL FORMATS'));
-    await tester.tap(find.textContaining('FETCH ALL FORMATS'));
+    await tester.enterText(find.byKey(const ValueKey('grabber_link_field')), 'https://example.test/watch?v=sample');
+    await tester.ensureVisible(find.byKey(const ValueKey('grabber_fetch_all_formats')));
+    await tester.tap(find.byKey(const ValueKey('grabber_fetch_all_formats')));
     await tester.pump();
 
     expect(formatsCalls, hasLength(1));
     final jobId = formatsCalls.single['jobId'] as String?;
     expect(jobId, isNotNull);
     expect(jobId, isNotEmpty);
-    expect(find.text('CANCEL LOOKUP'), findsOneWidget);
+    expect(find.byKey(const ValueKey('grabber_cancel_lookup')), findsOneWidget);
 
-    await tester.ensureVisible(find.text('CANCEL LOOKUP'));
-    await tester.tap(find.text('CANCEL LOOKUP'));
+    await tester.ensureVisible(find.byKey(const ValueKey('grabber_cancel_lookup')));
+    await tester.tap(find.byKey(const ValueKey('grabber_cancel_lookup')));
     await tester.pump();
 
     expect(cancelCalls, hasLength(1));
@@ -125,6 +125,6 @@ void main() {
     await tester.pump();
 
     expect(find.textContaining('Formats Fetch Canceled'), findsOneWidget);
-    expect(find.text('CANCEL LOOKUP'), findsNothing);
+    expect(find.byKey(const ValueKey('grabber_cancel_lookup')), findsNothing);
   });
 }

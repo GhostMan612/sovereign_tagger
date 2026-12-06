@@ -33,7 +33,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
     await tester.scrollUntilVisible(
-      find.text('CHECK FOR YT-DLP UPDATE'),
+      find.byKey(const ValueKey('settings_check_ytdlp_update')),
       300,
       scrollable: find.byType(Scrollable).first,
     );
@@ -61,7 +61,7 @@ void main() {
 
     expect(find.text('BUNDLED YT-DLP: 2026.10.26'), findsOneWidget);
     expect(find.text('ACTIVE YT-DLP: 2026.11.14 (OVERLAY)'), findsOneWidget);
-    expect(find.text('CHECK FOR YT-DLP UPDATE'), findsOneWidget);
+    expect(find.byKey(const ValueKey('settings_check_ytdlp_update')), findsOneWidget);
     expect(find.textContaining('MUTAGEN AND LYRICSGENIUS ARE UPGRADED WITH A NEW APK'), findsOneWidget);
     expect(find.text('FULL STACK REFRESH (YT-DLP + DEPS)'), findsNothing);
   });
@@ -95,8 +95,8 @@ void main() {
     });
 
     await pumpSettingsToUpdater(tester);
-    await tester.ensureVisible(find.text('CHECK FOR YT-DLP UPDATE'));
-    await tester.tap(find.text('CHECK FOR YT-DLP UPDATE'));
+    await tester.ensureVisible(find.byKey(const ValueKey('settings_check_ytdlp_update')));
+    await tester.tap(find.byKey(const ValueKey('settings_check_ytdlp_update')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
 
@@ -184,14 +184,14 @@ void main() {
     });
 
     await pumpSettingsToUpdater(tester);
-    await tester.ensureVisible(find.text('CHECK FOR YT-DLP UPDATE'));
-    await tester.tap(find.text('CHECK FOR YT-DLP UPDATE'));
+    await tester.ensureVisible(find.byKey(const ValueKey('settings_check_ytdlp_update')));
+    await tester.tap(find.byKey(const ValueKey('settings_check_ytdlp_update')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
 
     expect(find.textContaining('ERR: Update Failed: Archive SHA-256 verification failed'), findsOneWidget);
 
-    await tester.tap(find.text('CHECK FOR YT-DLP UPDATE'));
+    await tester.tap(find.byKey(const ValueKey('settings_check_ytdlp_update')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
 
@@ -218,8 +218,8 @@ void main() {
     });
 
     await pumpSettingsToUpdater(tester);
-    await tester.ensureVisible(find.text('CHECK FOR YT-DLP UPDATE'));
-    await tester.tap(find.text('CHECK FOR YT-DLP UPDATE'));
+    await tester.ensureVisible(find.byKey(const ValueKey('settings_check_ytdlp_update')));
+    await tester.tap(find.byKey(const ValueKey('settings_check_ytdlp_update')));
     await tester.pump();
     expect(find.text('UPDATING CORE ENGINE...'), findsOneWidget);
 

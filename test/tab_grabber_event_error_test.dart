@@ -66,9 +66,9 @@ void main() {
   testWidgets('success return without finished event fails the job after the timeout', (tester) async {
     await pumpGrabber(tester);
 
-    await tester.enterText(find.widgetWithText(TextField, 'LINK (PASTE OR SHARE INTO APP)'), 'https://example.test/watch?v=sample');
-    await tester.ensureVisible(find.text('MAX AUDIO'));
-    await tester.tap(find.text('MAX AUDIO'));
+    await tester.enterText(find.byKey(const ValueKey('grabber_link_field')), 'https://example.test/watch?v=sample');
+    await tester.ensureVisible(find.byKey(const ValueKey('grabber_max_audio')));
+    await tester.tap(find.byKey(const ValueKey('grabber_max_audio')));
     await tester.pump();
     expect(find.textContaining('Download Started'), findsOneWidget);
 
