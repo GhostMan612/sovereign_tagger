@@ -63,7 +63,12 @@ class _WaveformStudioState extends State<WaveformStudio> {
   }
 
   Future<void> _loadPeaks() async {
-    final data = await _extractPeaks(widget.filePath);
+    List<double>? data;
+    try {
+      data = await _extractPeaks(widget.filePath);
+    } catch (_) {
+      return;
+    }
     if (!mounted) return;
     setState(() => _peaks = data);
   }
