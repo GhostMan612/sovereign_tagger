@@ -7,6 +7,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import '../core/photo_editor.dart';
+import '../core/frame_telemetry.dart';
 import '../core/storage_client.dart';
 import 'main_shell.dart';
 import 'photo_editor_screen.dart';
@@ -79,7 +80,14 @@ class _PhotosScreenState extends State<PhotosScreen> {
   @override
   void initState() {
     super.initState();
+    FrameTelemetry.instance.setSurface('photos');
     _load();
+  }
+
+  @override
+  void dispose() {
+    FrameTelemetry.instance.setSurface('library');
+    super.dispose();
   }
 
   Future<void> _load() async {

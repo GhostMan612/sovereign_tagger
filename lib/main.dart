@@ -12,6 +12,7 @@ import 'screens/main_shell.dart';
 import 'core/build_provenance.dart';
 import 'core/cloud_settings.dart';
 import 'core/secret_store.dart';
+import 'core/frame_telemetry.dart';
 import 'core/feedback_settings.dart';
 import 'core/sfx.dart';
 import 'core/storage_client.dart';
@@ -23,6 +24,7 @@ import 'widgets/tap_fx_layer.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  FrameTelemetry.instance.start();
 
   final prefs = await SharedPreferences.getInstance();
   final savedColor = prefs.getInt('accent_color');

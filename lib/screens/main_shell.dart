@@ -21,6 +21,7 @@ import '../core/cloud_download.dart';
 import '../core/cloud_pcloud.dart';
 import '../core/cloud_source.dart';
 import '../core/ffmpeg_executor.dart';
+import '../core/frame_telemetry.dart';
 import '../core/forge_request.dart';
 import '../core/model_lifecycle.dart';
 import '../core/playback_fx.dart';
@@ -1172,6 +1173,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     AudioService.initAudioHandler();
     SentinelStore.isHeavyOperationActive = heavyOperationActive;
     SovereignState.currentTab.addListener(_onTabChanged);
+    FrameTelemetry.instance.setSurfaceForTab(SovereignState.currentTab.value);
     _shareSub = StorageClient.sharedUrls.listen((url) {
       SovereignState.pendingGrabberUrl.value = url;
       SovereignState.currentTab.value = 0;
@@ -1209,6 +1211,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
 
   void _onTabChanged() {
     if (!mounted) return;
+    FrameTelemetry.instance.setSurfaceForTab(SovereignState.currentTab.value);
     setState(() {});
   }
 

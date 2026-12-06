@@ -16,6 +16,7 @@ import '../core/cloud_pcloud.dart';
 import '../core/cloud_settings.dart';
 import '../core/cloud_source.dart';
 import '../core/doctor_state.dart';
+import '../core/frame_telemetry.dart';
 import '../core/cyber_tap_feedback.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter_colorpicker/flutter_colorpicker.dart';
@@ -2372,7 +2373,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                 :final inventory,
                                 :final hint,
                               ) =>
-                                "yt-dlp $ytdlpVersion\nRegistry $registrySize rules\nHits:\n${_doctorHitsText(hits)}\nInventory: ${inventory.join(", ")}\n\nHint: $hint",
+                                "yt-dlp $ytdlpVersion\nRegistry $registrySize rules\nHits:\n${_doctorHitsText(hits)}\nInventory: ${inventory.join(", ")}\n\nHint: $hint\n\nFrame baseline (since boot):\n${FrameTelemetry.instance.summary()}",
                               DoctorFailed(:final msg) => "ERR: $msg",
                             },
                             style: const TextStyle(fontFamily: 'ShareTechMono', fontSize: 11, color: Colors.white70, height: 1.4),
