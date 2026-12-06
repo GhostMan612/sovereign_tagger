@@ -64,7 +64,7 @@ typedef FreeSpaceBytes = Future<int?> Function(String path);
 int backupFreeSpaceRequiredBytes(int encryptedBytes) => encryptedBytes * 2;
 
 int restoreFreeSpaceRequiredBytes(int payloadBytes) =>
-    (payloadBytes * 2.2).ceil();
+    (payloadBytes * 11 + 4) ~/ 5;
 
 class VaultRollbackSnapshot {
   const VaultRollbackSnapshot({
