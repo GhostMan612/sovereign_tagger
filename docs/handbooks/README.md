@@ -11,3 +11,12 @@ Corrections, verified in code: C2 — Pack 9's CI workflow as printed violates G
 Decisions for Glenn: D4 Tagger GPL carve-out in the Pack 9 policy; D3 Pack 9 gate adoption order + SHA re-pinning (workflow-file changes are token-blocked for this VM — draft-from-here, Glenn applies).
 
 Working notes (tuned to this repo): `~/workspace/research_notes/oss-licensing-compliance-sbom-master-handbook-notes.md` (on Phoenix's side).
+
+## v1.1 (5 Dec 2026) — Patched
+
+PDF swapped to `oss_licensing_compliance_sbom_complete_masterbook_v1_1.pdf` (1,494,330 bytes, +2,061 vs v1; 12 pp A4). Exactly 4 change sites, all in Packs 6 and 9; Packs 1–5, 7, 8, 10 are text-identical.
+
+- **C1 FIXED** — Pack 6 now reads JUCE/Tracktion GPLv3, not AGPLv3, in both the ecosystem table and the dual-license callout (which now states "GPLv3 (not AGPLv3—no SaaS network-use trigger)"). Minor wording loss: "and license keys" dropped from the tracking sentence — keep license-key tracking anyway.
+- **C2 PARTIALLY FIXED** — Pack 9's CI workflow now has a trigger (`on: [pull_request, push]`) and all three actions are `@<40-char-commit-sha>` placeholders with "never @v4/@v0/@master!" warnings. A placeholder is not a pin — real SHAs must be resolved first (D11); still missing `name:`, `permissions:`, and step names. Still do NOT copy verbatim.
+- **C5 PARTIALLY FIXED** — the hard-block tier now reads "Fails PR (exempt own GPL-3.0 on GPLv3-by-design repos)" and the Trivy comment says to allowlist own GPL-3.0 in policy. But it is a parenthetical, not a worked policy (no allowlist snippet, no waiver-entry shape), and Pack 10's decoder row and Golden Rule 9 still read as unconditional "block GPL-*". The Tagger carve-out mechanism still has to be designed (D4/D12).
+- **C3 STILL WRONG** — `severity: "HIGH,CRITICAL"` retained verbatim next to `scanners: "license"`. C17/C18/C6/C19 untouched. All other v1 findings stand as filed.
