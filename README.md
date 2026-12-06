@@ -329,6 +329,8 @@ Sovereign Tagger is tested and profiled continuously against real-world hardware
 | **Audio DSP Memory** | $< 180\text{ MB}$ RSS during 2-pass Loudnorm | Streaming FFmpeg execution with FIFO queue serialization preventing concurrent heap spikes. |
 | **RAM Footprint (Idle)** | $\sim 110\text{ MB}$ | Idle RAM watchdog evicts the 300M-parameter LiteRT flatbuffer after 5 minutes of inactivity. |
 
+> **Baseline provenance:** the numbers above are the last *claimed* baseline — no run record backs any of them (no timestamp, device, git SHA, or run attached). The auditable record lives in [`docs/qa/runs/`](docs/qa/runs/) (one JSON file per measured run, QA v1.2 M15 format; see [`docs/qa/README.md`](docs/qa/README.md)). Until the first measured run lands there, treat this table as a claim, not a measurement.
+
 ---
 
 ## 9. Toolchain & Dependency Matrix
