@@ -1,6 +1,6 @@
 ---
 name: sovereign-library-widget
-description: Library tab (MediaStore browse) + Home screen widget (RemoteViews) + Backup/Restore (XOR encrypted JSON).
+description: Library tab (MediaStore browse) + Home screen widget (RemoteViews) + Backup/Restore (SOV2 AES-256-GCM encrypted JSON).
 tools:
   read: true
   write: true
@@ -84,7 +84,7 @@ permission:
 ## Domain
 - `lib/tabs/tab_library.dart` — Library tab (MediaStore browse by Album/Artist/Folder)
 - `android/app/src/main/kotlin/com/sovereigntagger/SovereignWidgetProvider.kt` — Home screen widget (RemoteViews)
-- `lib/screens/settings_screen.dart` — Backup/Restore (XOR `0x53` encrypted JSON)
+- `lib/screens/settings_screen.dart` — Backup/Restore (SOV2 AES-256-GCM encrypted JSON)
 
 ## Library Tab (`TabLibrary`)
 - **Browse modes**: ALBUM / ARTIST / FOLDER (dropdown)
@@ -104,7 +104,7 @@ permission:
 - **No Glance dependency** — uses standard `AppWidgetProvider` (simpler, no extra dep)
 
 ## Backup/Restore (Settings)
-- **XOR `0x53` encryption** (same as config export)
+- **SOV2 AES-256-GCM encryption** (same as config export; legacy XOR `0x53` removed in PR-L)
 - **Backup payload** (JSON):
   - Settings: Genius/ACR keys, crossfade, gapless, accent color
   - EQ presets: 15-band values (`eq15_band_0`–`eq15_band_14`)

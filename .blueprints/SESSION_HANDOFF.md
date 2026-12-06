@@ -424,7 +424,7 @@ Session-end law: update rows 2–4 every session (+ row 5 when a new gotcha is l
    - Device-local exports lock to Android hardware via `AndroidKeyStore` (`SovereignLocalVaultKey`) yielding `SOV2:K:` envelopes.
 2. **Rejection of Silent Fallback & Strict Tag Enforcement (P0 Fixed)**:
    - Eliminated silent XOR fallback on catch blocks in `StorageBridge.kt` and `StorageClient.dart`. Failed encryption throws `StateError` immediately.
-   - Decryption of `SOV2:` envelopes bubbles `AEADBadTagException` / authentication errors and never falls back to XOR. Legacy XOR `0x53` is strictly isolated to backwards-compatible migration of legacy payloads that do not start with `SOV2:`.
+   - Decryption of `SOV2:` envelopes bubbles `AEADBadTagException` / authentication errors and never falls back to XOR. Legacy XOR `0x53` payloads are rejected outright (removed in PR-L); no migration path for payloads that do not start with `SOV2:` remains.
 3. **Fail-Safe Media Overwrite, Verified Byte Restoration & Crash Recovery Vault (P0 Fixed)**:
    - Enforced fail-fast pre-overwrite backup in `StorageBridge.overwriteMedia`: if staging to `.sov_recovery/sov_rec_*.bak` fails or returns 0 bytes, write-back aborts immediately before destination streams open.
    - Destination streams open with `"rwt"` (with `"wt"` fallback).
@@ -437,14 +437,14 @@ Session-end law: update rows 2–4 every session (+ row 5 when a new gotcha is l
 ## What shipped — Phase 38: Integration Hardening & Runtime Verification (2026-11-11)
 
 1. **Security & Data Integrity (Authenticated AES-256-GCM Backups & Recovery Protection)**:
-   - Migrated configuration and credential backups from legacy XOR `0x53` obfuscation to authenticated AES-256-GCM (`SOV2` envelope format) in `StorageBridge.kt` and `StorageClient.dart` utilizing PBKDF2-HMAC-SHA256 (10,000 iterations), 16-byte random salt, 12-byte random IV, and 128-bit authentication tag.
-   - Preserved seamless backward compatibility in `StorageBridge.decryptConfig` and splash boot (`main.dart` `autoImportConfig`) to automatically detect and decode legacy XOR `0x53` backup files.
+   - Migrated configuration and credential backups from legacy XOR `0x53` obfuscation to authenticated AES-256-GCM (`SOV2` envelope format) in `StorageBridge.kt` and `StorageClient.dart` utilizing PBKDF2-HMAC-SHA256 (10,000 iterations), 16-byte random salt, 12-byte random IV, and 128-bit authentication tag. Legacy XOR `0x53` payloads are rejected outright (removed in PR-L).
+   - Preserved seamless backward compatibility in `StorageBridge.decryptConfig` and splash boot (`main.dart` `autoImportConfig`) to automatically detect legacy XOR `0x53` backup files and reject them (removed in PR-L; `decryptConfig` throws `ArgumentError` on non-`SOV2:` payloads).
    - Implemented pre-truncate failure recovery in `StorageBridge.overwriteMedia`: stages `.sov_recover_*.tmp` backup files in the app cache before opening `openOutputStream("rwt")`, and automatically restores the original file content if an I/O error or short write occurs.
 2. **Photo Viewer EXIF Orientation**:
    - Integrated native EXIF orientation detection in `_PhotoPageState` (`lib/screens/photos_screen.dart`) via `StorageClient.photoOrientation`.
    - Applied `PhotoEditGeometry` rotation matrices and dimension swaps around `Alignment.center` to ensure portrait and rotated photos render upright in the full-screen photo viewer.
 3. **Automated Test Suite Expansion (33/33 Tests Passing)**:
-   - Added `test/backup_crypto_test.dart` validating legacy XOR roundtrips, authenticated AES-256-GCM fallback, and error handling for malformed data.
+   - Added `test/backup_crypto_test.dart` validating rejection of legacy XOR payloads, authenticated AES-256-GCM, and error handling for malformed data.
    - Added `test/photo_geometry_test.dart` verifying EXIF orientation matrices (1, 2, 3, 4, 6, 8), dimensions swapping, crop calculation (`largestCenteredRect`), and crop boundary rotations.
    - Added `test/sentinel_policy_test.dart` validating Sentinel Title Case normalization, canonical `ft.` formatting, and illegal filename character sanitization.
    - Added `test/dart_spider_test.dart` verifying bracket noise removal, channel noise stripping, and diacritic preservation for artist names.
@@ -529,7 +529,7 @@ Session-end law: update rows 2–4 every session (+ row 5 when a new gotcha is l
    - Overhauled `README.md` into an exhaustive, highly-detailed classified architectural white paper detailing micro and macro mechanics across all 9 subsystems (Grabber, Forge, Pipeline, Workbench, Player, Ghost AI & 3D Hologram, MediaInfo Forensics, Sensory Engine, and Cryptographic Vault).
    - Authored official `LICENSE` (GNU General Public License v3.0, GPL-3.0-or-later) ensuring copyleft compliance with the bundled FFmpeg GPL build.
    - Authored `LICENSES.md` with complete dependency license matrix, neural model governance (Whistle, Whisper, EmbeddingGemma), and F-Droid inclusion pathways (IzzyOnDroid / Self-Hosted repo vs F-Droid main repository).
-   - Authored `SECURITY.md` detailing the air-gapped threat model, Scoped Storage safety, zero-telemetry guarantee, and XOR `0x53` encrypted vault format.
+   - Authored `SECURITY.md` detailing the air-gapped threat model, Scoped Storage safety, zero-telemetry guarantee, and the SOV2 AES-256-GCM vault format (XOR `0x53` removed in PR-L).
    - Authored `CONTRIBUTING.md` outlining the Sovereign Directives: Genesis header, zero-comments-after-line-4, shell gate, explicit git staging, and async UI mounted checks.
    - Updated `.blueprints/ARCHITECTURE.md` with the full modern platform channel and subsystem matrix.
 2. **Full-Repository Static Audit & Hygiene**:
