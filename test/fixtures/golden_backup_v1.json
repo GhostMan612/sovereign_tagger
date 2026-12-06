@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "timestamp": "2026-12-06T00:00:00Z",
+  "settings": {
+    "acr_host": "new-host",
+    "crossfade_duration": 3,
+    "gapless_enabled": true,
+    "accent_color": 4282668390,
+    "fx_backdrop_enabled": true,
+    "fx_backdrop_intensity": 1.2,
+    "genius_key": "new-genius"
+  },
+  "eq_presets": {
+    "band_0": 2.5,
+    "band_3": 0
+  },
+  "playlists": {
+    "persist_queue": {
+      "paths": [
+        "/new.mp3"
+      ],
+      "index": 1,
+      "positionMs": 5000
+    }
+  }
+}

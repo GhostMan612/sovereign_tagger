@@ -293,4 +293,109 @@ void main() {
       );
     });
   });
+
+  group('T2D golden archive fixtures', () {
+    Future<Map<String, dynamic>> loadFixture(String name) async {
+      final text =
+          await File('test/fixtures/$name').readAsString();
+      return jsonDecode(text) as Map<String, dynamic>;
+    }
+
+    test('fixtures are under the 50 KB cap', () async {
+      for (final name in <String>[
+        'golden_backup_v1.json',
+        'golden_backup_v2.json',
+        'golden_backup_v2.sov2',
+      ]) {
+        final size = await File('test/fixtures/$name').length();
+        expect(size, lessThan(50 * 1024), reason: name);
+      }
+    });
+
+    test('golden v1 fixture is a legacy envelope with no vault stores',
+        () async {
+      final fixture = await loadFixture('golden_backup_v1.json');
+      expect(fixture['version'], 1);
+      expect(fixture['settings'], isA<Map>());
+      expect(fixture['eq_presets'], isA<Map>());
+      expect(fixture['playlists'], isA<Map>());
+      for (final key in vaultBackupStoreKeys) {
+        expect(fixture.containsKey(key), isFalse, reason: key);
+      }
+      expect(fixture.containsKey('manifest'), isFalse);
+      final check = verifyVaultBackupManifest(fixture);
+      expect(check.errors, isEmpty);
+      expect(check.isLegacy, isTrue);
+    });
+
+    test('golden v2 fixture manifest verifies against recomputed digests',
+        () async {
+      final fixture = await loadFixture('golden_backup_v2.json');
+      expect(fixture['version'], 2);
+      final manifest = fixture['manifest'] as Map<String, dynamic>;
+      expect(manifest['format_version'], 1);
+      expect(manifest['app_version'], '1.0.0-golden');
+      final check = verifyVaultBackupManifest(fixture);
+      expect(check.errors, isEmpty);
+      expect(check.isLegacy, isFalse);
+      for (final key in vaultBackupStoreKeys) {
+        final stored = (manifest['stores'] as Map<String, dynamic>)[key]
+            as Map<String, dynamic>;
+        final recomputed = vaultBackupStoreDigest(
+          fixture[key] as String,
+        );
+        expect(stored['bytes'], recomputed['bytes'], reason: key);
+        expect(stored['sha256'], recomputed['sha256'], reason: key);
+      }
+    });
+
+    test('golden v2 store payloads parse as valid store exports', () async {
+      final fixture = await loadFixture('golden_backup_v2.json');
+      final sentinel = jsonDecode(fixture[vaultBackupSentinelKey] as String)
+          as Map<String, dynamic>;
+      expect(
+        (sentinel['hits'] as List)
+            .map((h) => (h as Map<String, dynamic>)['id']),
+        ['n1'],
+      );
+      final vectorBytes =
+          base64Decode(fixture[vaultBackupVectorsKey] as String);
+      GhostVectorIndex.validateIndexBytes(vectorBytes);
+      expect(
+        ByteData.sublistView(vectorBytes).getUint32(16, Endian.little),
+        1,
+      );
+      final memory = jsonDecode(fixture[vaultBackupMemoryKey] as String)
+          as Map<String, dynamic>;
+      expect(
+        (memory['history'] as List)
+            .map((r) => (r as Map<String, dynamic>)['path']),
+        ['/music/new.mp3'],
+      );
+      final library = jsonDecode(fixture[vaultBackupLibraryKey] as String)
+          as Map<String, dynamic>;
+      expect(library['schemaVersion'], 1);
+      expect(
+        (library['playlists'] as List)
+            .map((p) => (p as Map<String, dynamic>)['name']),
+        ['New List'],
+      );
+    });
+
+    test('golden v2 encrypted archive pins the SOV2:P:600000: format',
+        () async {
+      final text =
+          await File('test/fixtures/golden_backup_v2.sov2').readAsString();
+      final payload = text.trim();
+      expect(payload.startsWith('SOV2:P:600000:'), isTrue);
+      final parts = payload.split(':');
+      expect(parts.length, 6);
+      final salt = base64Decode(parts[3]);
+      final iv = base64Decode(parts[4]);
+      final cipher = base64Decode(parts[5]);
+      expect(salt.length, 16);
+      expect(iv.length, 12);
+      expect(cipher.length, greaterThan(16));
+    });
+  });
 }

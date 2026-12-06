@@ -61,6 +61,9 @@ typedef ReadSecret = Future<String> Function(String key);
 typedef WriteSecret = Future<void> Function(String key, String value);
 typedef FreeSpaceBytes = Future<int?> Function(String path);
 
+bool isSupportedBackupVersion(Object? version) =>
+    version == 1 || version == 2;
+
 int backupFreeSpaceRequiredBytes(int encryptedBytes) => encryptedBytes * 2;
 
 int restoreFreeSpaceRequiredBytes(int payloadBytes) =>
@@ -584,6 +587,17 @@ Future<StagedRestoreResult> runStagedBackupRestore(
   Directory? docsDir,
 }) async {
   final active = stores ?? VaultBackupStores.defaults();
+  if (!isSupportedBackupVersion(backupVersion)) {
+    return StagedRestoreResult(
+      restored: <String>[],
+      failed: <String>['Unsupported backup version: $backupVersion.'],
+      rolledBack: false,
+      rollbackErrors: <String>[],
+      journalRetained: false,
+      journalPath: null,
+      warnings: <String>[],
+    );
+  }
   final docs = docsDir ?? await getApplicationDocumentsDirectory();
   final journalDir = rollbackJournalDir(docs);
   final validationErrors = validateRestorePayload(backup);

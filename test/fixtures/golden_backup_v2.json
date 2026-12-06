@@ -1,0 +1,53 @@
+{
+  "version": 2,
+  "timestamp": "2026-12-06T00:00:00Z",
+  "settings": {
+    "acr_host": "new-host",
+    "crossfade_duration": 3,
+    "gapless_enabled": true,
+    "accent_color": 4282668390,
+    "fx_backdrop_enabled": true,
+    "fx_backdrop_intensity": 1.2,
+    "genius_key": "new-genius"
+  },
+  "eq_presets": {
+    "band_0": 2.5,
+    "band_3": 0
+  },
+  "playlists": {
+    "persist_queue": {
+      "paths": [
+        "/new.mp3"
+      ],
+      "index": 1,
+      "positionMs": 5000
+    }
+  },
+  "sentinel_store": "{\n  \"schemaVersion\": 1,\n  \"scanId\": \"scan-1\",\n  \"generatedAt\": \"2026-12-06T00:00:00Z\",\n  \"hits\": [\n    {\n      \"id\": \"n1\",\n      \"uri\": \"content://media/external/audio/media/n1\",\n      \"path\": \"/music/a.mp3\",\n      \"size\": 1024,\n      \"dateAdded\": 1700000000,\n      \"displayName\": \"Track n1.mp3\",\n      \"expectedName\": \"01 - Sample Artist · Track n1.mp3\",\n      \"issues\": [\n        \"MISSING_TITLE\"\n      ],\n      \"severity\": \"medium\",\n      \"tagSnapshot\": {\n        \"TITLE\": \"Track n1\",\n        \"ARTIST\": \"Sample Artist\",\n        \"ALBUM_ARTIST\": \"\",\n        \"ALBUM\": \"\",\n        \"TRACK\": \"\",\n        \"YEAR\": \"\",\n        \"GENRE\": \"\",\n        \"LYRICS\": \"\",\n        \"ARTWORK\": false\n      },\n      \"evidence\": {},\n      \"status\": \"open\",\n      \"statusReason\": \"\",\n      \"firstSeen\": \"2026-12-04T00:00:00Z\",\n      \"lastSeen\": \"2026-12-04T00:00:00Z\",\n      \"scanId\": \"scan-1\"\n    }\n  ],\n  \"progress\": null\n}",
+  "ghost_vectors_b64": "Q0VWRwEAAAABAAAAAAEAAAEAAAAYAC9zYW1wbGUvcmVmZXJlbmNlLTEuZmxhYwYAc2FtcGxlFc1bBwAAAAAqAAAAAACAPwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+  "ghost_memory": "{\"schemaVersion\":1,\"history\":[{\"path\":\"/music/new.mp3\",\"title\":\"Test /music/new.mp3\",\"artist\":\"SAMPLE ANCESTOR A\",\"playedAtMs\":1700000000000}],\"artistCounts\":{\"SAMPLE ANCESTOR A\":1},\"nameFixes\":{},\"lastSentinelSummary\":\"\"}",
+  "library": "{\"schemaVersion\":1,\"playlists\":[{\"id\":\"golden-new-list\",\"name\":\"New List\",\"paths\":[\"/music/new.mp3\"],\"created\":1700000000000}],\"favorites\":[\"/music/new.mp3\"],\"recent\":[]}",
+  "manifest": {
+    "format_version": 1,
+    "app_version": "1.0.0-golden",
+    "created_at": "2026-12-06T00:00:00Z",
+    "stores": {
+      "sentinel_store": {
+        "bytes": 903,
+        "sha256": "a3e61de91684a780a0ff86c147dba0b0558155c176d66e6ccc28f85d58a5d4d6"
+      },
+      "ghost_vectors_b64": {
+        "bytes": 1456,
+        "sha256": "f1cb49586af7934f20fb0fcecc3a998bbfd19234e1683e2bd3ceb20be1512dee"
+      },
+      "ghost_memory": {
+        "bytes": 222,
+        "sha256": "ae265d1f7df33c3c67a3acf90cc8d1fbc8d5ef06b5cba6723ecff26debd8b032"
+      },
+      "library": {
+        "bytes": 170,
+        "sha256": "4f47d23c0dc73bf73894813d409190e3bf9a17cd5178fc27c4023b8f82a212a8"
+      }
+    }
+  }
+}
