@@ -41,12 +41,19 @@ class _TaggerWebScreenState extends State<TaggerWebScreen> {
 
   @override
   void dispose() {
-    final controller = _controller;
-    if (controller != null) {
-      unawaited(controller.clearCache());
-    }
-    unawaited(WebViewCookieManager().clearCookies());
+    unawaited(_clearWebViewSession(_controller));
     super.dispose();
+  }
+
+  Future<void> _clearWebViewSession(WebViewController? controller) async {
+    try {
+      if (controller != null) {
+        await controller.clearCache();
+      }
+      await WebViewCookieManager().clearCookies();
+    } catch (_) {
+      return;
+    }
   }
 
   @override
