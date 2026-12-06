@@ -376,7 +376,7 @@ void main() {
       await tester.pump();
       expect(key.currentState!.deliveries, 1);
 
-      await tester.pumpWidget(widget);
+      await tester.pumpWidget(_BuildListenerDouble(key: key, probe: probe));
       await tester.pump();
       probe.value = 0.6;
       await tester.pump();
