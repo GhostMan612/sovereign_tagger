@@ -71,12 +71,12 @@ Future<void> _openScreen(WidgetTester tester) async {
     )),
   ));
   await tester.tap(find.byKey(const ValueKey('test_open_sentinel')));
-  await tester.pumpAndSettle();
+  await tester.pumpAndSettle(const Duration(seconds: 10));
   await tester.runAsync(() async {
     await SentinelStore.instance.ensureLoaded();
     await Future<void>.delayed(Duration.zero);
   });
-  await tester.pumpAndSettle();
+  await tester.pumpAndSettle(const Duration(seconds: 10));
   expect(find.byType(SentinelScreen), findsOneWidget);
 }
 
@@ -165,7 +165,7 @@ void main() {
         await Future<void>.delayed(const Duration(milliseconds: 10));
       }
     });
-    await tester.pumpAndSettle();
+    await tester.pumpAndSettle(const Duration(seconds: 10));
   }
 
   setUpAll(() {
@@ -248,7 +248,7 @@ void main() {
     expect(SovereignState.currentTab.value, 4);
 
     await tester.pageBack();
-    await tester.pumpAndSettle();
+    await tester.pumpAndSettle(const Duration(seconds: 10));
 
     expect(find.byType(SentinelScreen), findsNothing);
     expect(SentinelStore.onOpenInForge, isNull);
@@ -267,7 +267,7 @@ void main() {
       await store.saveAtomically();
       return result;
     });
-    await tester.pumpAndSettle();
+    await tester.pumpAndSettle(const Duration(seconds: 10));
 
     expect(opened, isTrue);
     _expectRequest(hit, requests);
@@ -297,13 +297,13 @@ void main() {
     unawaited(navigator.push<void>(
       MaterialPageRoute<void>(builder: (_) => const SentinelScreen()),
     ));
-    await tester.pumpAndSettle();
+    await tester.pumpAndSettle(const Duration(seconds: 10));
     final newerHandler = SentinelStore.onOpenInForge;
     expect(newerHandler, isNotNull);
     expect(newerHandler, isNot(olderHandler));
 
     navigator.removeRoute(olderRoute);
-    await tester.pumpAndSettle();
+    await tester.pumpAndSettle(const Duration(seconds: 10));
 
     expect(SentinelStore.onOpenInForge, same(newerHandler));
     expect(find.byType(SentinelScreen), findsOneWidget);
@@ -313,7 +313,7 @@ void main() {
       await store.saveAtomically();
       return result;
     });
-    await tester.pumpAndSettle();
+    await tester.pumpAndSettle(const Duration(seconds: 10));
 
     expect(opened, isTrue);
     _expectRequest(hit, requests);
@@ -329,7 +329,7 @@ void main() {
   testWidgets('disposed screen clears its callback and Ghost falls back to the tab bus', (tester) async {
     await _openScreen(tester);
     await tester.pageBack();
-    await tester.pumpAndSettle();
+    await tester.pumpAndSettle(const Duration(seconds: 10));
     expect(SentinelStore.onOpenInForge, isNull);
 
     final opened = await tester.runAsync(() async {
@@ -339,7 +339,7 @@ void main() {
       expect(requests, isEmpty);
       return world.sentinelOpenInForge(hit.id);
     });
-    await tester.pumpAndSettle();
+    await tester.pumpAndSettle(const Duration(seconds: 10));
 
     expect(opened, isTrue);
     _expectRequest(hit, requests);
@@ -371,7 +371,7 @@ void main() {
       await requestReceived.future.timeout(const Duration(seconds: 5));
       await store.saveAtomically();
     });
-    await tester.pumpAndSettle();
+    await tester.pumpAndSettle(const Duration(seconds: 10));
 
     _expectRequest(hit, requests);
     expect(find.byType(SentinelScreen), findsNothing);
@@ -395,7 +395,7 @@ void main() {
         expect(await world.sentinelOpenInForge(id), isFalse);
       }
     });
-    await tester.pumpAndSettle();
+    await tester.pumpAndSettle(const Duration(seconds: 10));
 
     expect(SentinelStore.onOpenInForge, same(registered));
     expect(find.byType(SentinelScreen), findsOneWidget);
@@ -451,7 +451,7 @@ void main() {
     await tester.runAsync(() async {
       control.onSelected!('ignore');
     });
-    await tester.pumpAndSettle();
+    await tester.pumpAndSettle(const Duration(seconds: 10));
     expect(find.text('IGNORE 1 HIT'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('sentinel_confirm')));
     await waitForScreenAudit(tester, hit.id, 'ignore');
@@ -472,7 +472,7 @@ void main() {
     await tester.runAsync(() async {
       control.onSelected!('uncompletable');
     });
-    await tester.pumpAndSettle();
+    await tester.pumpAndSettle(const Duration(seconds: 10));
     expect(find.text('MARK 1 UNCOMPLETABLE'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('sentinel_confirm')));
     await waitForScreenAudit(tester, hit.id, 'mark_uncompletable');

@@ -23,6 +23,7 @@ import '../core/cloud_source.dart';
 import '../core/ffmpeg_executor.dart';
 import '../core/frame_telemetry.dart';
 import '../core/forge_request.dart';
+import '../core/memory_pressure.dart';
 import '../core/model_lifecycle.dart';
 import '../core/playback_fx.dart';
 import '../core/playlists.dart';
@@ -1207,6 +1208,11 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
       AudioService.persistNow();
       unawaited(PlaylistStore.flushNow());
     }
+  }
+
+  @override
+  void didHaveMemoryPressure() {
+    MemoryPressure.releaseCaches();
   }
 
   void _onTabChanged() {

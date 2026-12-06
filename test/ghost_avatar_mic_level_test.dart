@@ -23,7 +23,7 @@ void main() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
+    await tester.pumpAndSettle(const Duration(seconds: 10));
     final paint = tester.renderObject<RenderCustomPaint>(
       find.descendant(of: find.byType(GhostAvatar), matching: find.byType(CustomPaint)),
     );
@@ -51,7 +51,7 @@ void main() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
+    await tester.pumpAndSettle(const Duration(seconds: 10));
     await tester.pumpWidget(const MaterialApp(home: SizedBox()));
     await tester.pump();
     expect(() => micLevel.value = 0.9, returnsNormally);

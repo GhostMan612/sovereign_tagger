@@ -17,6 +17,7 @@ void main() {
   const preferences = MethodChannel('plugins.flutter.io/shared_preferences');
   const storage = MethodChannel('com.sovereign.tagger/storage');
   const audioWaveforms = MethodChannel('simform_audio_waveforms_plugin/methods');
+  const audioFx = MethodChannel('com.sovereign.tagger/audio_fx');
 
   late Directory tempDir;
   late File mountedFile;
@@ -59,6 +60,10 @@ void main() {
       return null;
     });
     messenger.setMockMethodCallHandler(audioWaveforms, (call) async => null);
+    messenger.setMockMethodCallHandler(audioFx, (call) async {
+      if (call.method == 'saveEqPreset') return null;
+      return null;
+    });
   }
 
   void clearMocks() {
@@ -66,6 +71,7 @@ void main() {
     messenger.setMockMethodCallHandler(preferences, null);
     messenger.setMockMethodCallHandler(storage, null);
     messenger.setMockMethodCallHandler(audioWaveforms, null);
+    messenger.setMockMethodCallHandler(audioFx, null);
     SharedPreferences.resetStatic();
     GhostCommandBus.pendingWorkbenchCommand.value = null;
   }
@@ -158,7 +164,7 @@ void main() {
     await tester.ensureVisible(find.byKey(const ValueKey('workbench_save_preset')));
     await tester.tap(find.byKey(const ValueKey('workbench_save_preset')));
     await pumpUntil(tester, find.textContaining('PRESET SAVE FAILED'));
-    expect(find.textContaining('PREFERENCES WRITE REJECTED'), findsOneWidget);
+    expect(find.textContaining('previous preset restored'), findsOneWidget);
     await disposeWorkbench(tester);
   });
 

@@ -146,6 +146,11 @@ class EmbeddingGemmaService {
     return map;
   }
 
+  void releaseCaches() {
+    _nativeCache.clear();
+    _fallbackCache.clear();
+  }
+
   Future<void> unloadNativeModel({bool keepAvailableForLazyReload = true}) async {
     _nativeModelLoaded = false;
     _nativeCache.clear();

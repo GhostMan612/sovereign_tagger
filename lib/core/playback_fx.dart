@@ -135,33 +135,52 @@ class PlaybackFx {
     eqGains.value = snapshot;
     final applied = await applyEq(gains: snapshot);
     if (persist) {
-      final prefs = await SharedPreferences.getInstance();
-      final previous = List<double?>.generate(15, (i) => prefs.getDouble('eq15_band_$i'));
-      try {
-        for (var i = 0; i < 15; i++) {
-          if (!await prefs.setDouble('eq15_band_$i', snapshot[i])) {
-            throw StateError('Preference write rejected for EQ band $i');
-          }
-        }
-      } catch (error) {
-        var restored = true;
-        for (var i = 0; i < 15; i++) {
-          try {
-            final value = previous[i];
-            final ok = value == null
-                ? await prefs.remove('eq15_band_$i')
-                : await prefs.setDouble('eq15_band_$i', value);
-            if (!ok) restored = false;
-          } catch (_) {
-            restored = false;
-          }
-        }
-        throw StateError(restored
-            ? 'EQ preference write failed; previous preset restored. Retry Save. ($error)'
-            : 'EQ preference write failed; restoring previous preferences also failed. Retry Save. ($error)');
-      }
+      await saveEqPresetBands(snapshot);
     }
     return applied;
+  }
+
+  static Future<void> saveEqPresetBands(List<double> gains) async {
+    final snapshot = Eq15Contract.validateGains(gains);
+    final prefs = await SharedPreferences.getInstance();
+    final previous = List<double?>.generate(15, (i) => prefs.getDouble('eq15_band_$i'));
+    var nativeOk = false;
+    try {
+      nativeOk = await _fxChannel
+              .invokeMethod<bool>('saveEqPreset', {'gainsDb': snapshot})
+              .timeout(const Duration(seconds: 5)) ==
+          true;
+    } on MissingPluginException catch (_) {
+    } on PlatformException catch (_) {
+    } on TimeoutException catch (_) {
+    }
+    if (nativeOk) {
+      await prefs.reload();
+      return;
+    }
+    try {
+      for (var i = 0; i < 15; i++) {
+        if (!await prefs.setDouble('eq15_band_$i', snapshot[i])) {
+          throw StateError('Preference write rejected for EQ band $i');
+        }
+      }
+    } catch (error) {
+      var restored = true;
+      for (var i = 0; i < 15; i++) {
+        try {
+          final value = previous[i];
+          final ok = value == null
+              ? await prefs.remove('eq15_band_$i')
+              : await prefs.setDouble('eq15_band_$i', value);
+          if (!ok) restored = false;
+        } catch (_) {
+          restored = false;
+        }
+      }
+      throw StateError(restored
+          ? 'EQ preference write failed; previous preset restored. Retry Save. ($error)'
+          : 'EQ preference write failed; restoring previous preferences also failed. Retry Save. ($error)');
+    }
   }
 
   static Future<void> setEqEnabled(bool enabled) async {

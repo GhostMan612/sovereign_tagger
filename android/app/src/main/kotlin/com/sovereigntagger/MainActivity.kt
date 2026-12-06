@@ -7,10 +7,13 @@ package com.sovereigntagger
 
 import android.app.Activity
 import android.app.RecoverableSecurityException
+import android.content.Context
 import android.content.Intent
 import android.media.audiofx.LoudnessEnhancer
 import android.net.Uri
 import kotlin.math.roundToInt
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicInteger
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -80,6 +83,12 @@ class MainActivity: AudioServiceActivity() {
 
     private val mainHandler = Handler(Looper.getMainLooper())
 
+    private val bridgeThreadCount = AtomicInteger(0)
+
+    private val bridgeExecutor = Executors.newCachedThreadPool { r ->
+        Thread(r, "MainActivityBridge-${bridgeThreadCount.incrementAndGet()}").apply { isDaemon = true }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -116,7 +125,7 @@ class MainActivity: AudioServiceActivity() {
     }
 
     private fun runAsync(result: MethodChannel.Result, code: String, block: () -> Any?) {
-        Thread {
+        bridgeExecutor.execute {
             try {
                 val value = block()
                 mainHandler.post { result.success(value) }
@@ -124,7 +133,7 @@ class MainActivity: AudioServiceActivity() {
                 Log.e("MainActivity", "$code failed", e)
                 mainHandler.post { result.error(code, e.toString(), null) }
             }
-        }.start()
+        }
     }
 
     override fun onTrimMemory(level: Int) {
@@ -133,6 +142,7 @@ class MainActivity: AudioServiceActivity() {
     }
 
     override fun onDestroy() {
+        bridgeExecutor.shutdown()
         independentEq.release()
         try { hwLoudness?.release() } catch (_: Throwable) {}
         hwLoudness = null
@@ -276,21 +286,12 @@ class MainActivity: AudioServiceActivity() {
                 "writeTags" -> {
                     val filePath = call.argument<String>("filePath") ?: ""
                     val metadata = call.argument<Map<String, String>>("metadata") ?: emptyMap()
-                    Thread {
-                        val success = Id3Tagger.writeTags(filePath, metadata)
-                        mainHandler.post {
-                            if (success) result.success(true)
-                            else result.error("TAG_ERROR", "Failed to write tags", null)
-                        }
-                    }.start()
+                    runAsync(result, "TAG_ERROR") { Id3Tagger.writeTags(filePath, metadata) }
                 }
                 "readTags" -> {
                     val filePath = call.argument<String>("filePath") ?: ""
                     val skipArtwork = call.argument<Boolean>("skipArtwork") ?: false
-                    Thread {
-                        val tags = Id3Tagger.readTags(filePath, skipArtwork)
-                        mainHandler.post { result.success(tags) }
-                    }.start()
+                    runAsync(result, "TAG_ERROR") { Id3Tagger.readTags(filePath, skipArtwork) }
                 }
                 else -> result.notImplemented()
             }
@@ -523,20 +524,10 @@ class MainActivity: AudioServiceActivity() {
                     val path = call.argument<String>("path") ?: ""
                     val sampleRate = call.argument<Int>("sampleRate") ?: 16000
                     val channels = call.argument<Int>("channels") ?: 1
-                    Thread {
-                        val ok = pcmRecorderBridge.startRecording(path, sampleRate, channels)
-                        mainHandler.post {
-                            if (ok) result.success(true) else result.error("PCM_ERROR", "Failed to start PCM recorder", null)
-                        }
-                    }.start()
+                    runAsync(result, "PCM_ERROR") { pcmRecorderBridge.startRecording(path, sampleRate, channels) }
                 }
                 "stopRecording" -> {
-                    Thread {
-                        val outPath = pcmRecorderBridge.stopRecording()
-                        mainHandler.post {
-                            if (outPath != null) result.success(outPath) else result.error("PCM_ERROR", "No recording active", null)
-                        }
-                    }.start()
+                    runAsync(result, "PCM_ERROR") { pcmRecorderBridge.stopRecording() }
                 }
                 else -> result.notImplemented()
             }
@@ -673,6 +664,20 @@ class MainActivity: AudioServiceActivity() {
                     result.success(channelsMatch)
                 }
                 "readEq" -> result.success(independentEq.readEq())
+                "saveEqPreset" -> {
+                    val gains = call.argument<List<Double>>("gainsDb") ?: emptyList()
+                    if (gains.size != 15) {
+                        result.error("EQ_PRESET", "Expected 15 gains", null)
+                        return@setMethodCallHandler
+                    }
+                    val prefs = getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
+                    val editor = prefs.edit()
+                    for (i in gains.indices) {
+                        editor.putFloat("flutter.eq15_band_$i", gains[i].toFloat())
+                    }
+                    editor.apply()
+                    result.success(true)
+                }
                 "applyLoudness" -> {
                     val enabled = call.argument<Boolean>("enabled") ?: false
                     val boostDb = call.argument<Double>("boostDb") ?: 0.0

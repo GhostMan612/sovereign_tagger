@@ -15,6 +15,7 @@ import '../core/ffmpeg_executor.dart';
 import 'package:audio_waveforms/audio_waveforms.dart';
 import '../core/media_probe.dart';
 import '../core/media_forensics.dart';
+import '../core/playback_fx.dart';
 import '../screens/media_inspector_screen.dart';
 import '../core/mic_level.dart';
 import '../core/pcm_recorder.dart';
@@ -2783,13 +2784,10 @@ class _TabWorkbenchState extends State<TabWorkbench> {
                                   var saved = true;
                                   String? failure;
                                   try {
-                                    final prefs = await SharedPreferences.getInstance();
-                                    for (int i = 0; i < 15; i++) {
-                                      final ok = await prefs.setDouble('eq15_band_$i', _eq15Bands[i]);
-                                      if (!ok) saved = false;
-                                    }
+                                    await PlaybackFx.saveEqPresetBands(_eq15Bands);
                                   } catch (e) {
                                     failure = '$e';
+                                    saved = false;
                                   }
                                   if (!mounted) return;
                                   ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(failure != null ? '> PRESET SAVE FAILED. $failure' : saved ? '> 15-BAND EQ PRESET SAVED TO KERNEL.' : '> PRESET SAVE FAILED. PREFERENCES WRITE REJECTED.', style: const TextStyle(fontFamily: 'ShareTechMono')), backgroundColor: Colors.black, shape: RoundedRectangleBorder(side: BorderSide(color: failure != null || !saved ? Colors.redAccent : Colors.purpleAccent))));
