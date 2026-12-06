@@ -32,6 +32,7 @@ import '../workbench/workbench_models.dart';
 import '../workbench/workbench_queue.dart';
 import '../workbench/pending_import_store.dart';
 import '../workbench/parametric_eq_presets.dart';
+import '../workbench/workbench_filter_chain.dart';
 
 class TabWorkbench extends StatefulWidget {
   const TabWorkbench({super.key});
@@ -457,89 +458,72 @@ class _TabWorkbenchState extends State<TabWorkbench> {
     }
   }
 
-  List<String> _filtersForOperation(String op, int? durationMs) {
-    final filters = <String>[];
-    switch (op) {
-      case "Apply Fades":
-        if (durationMs == null) throw StateError("ERR: Cannot Determine Duration For Fade Out Point.");
-        filters.addAll(buildFadeFilter(fadeInSec: _fadeInSec, fadeOutSec: _fadeOutSec, totalDurationSec: durationMs / 1000.0));
-        break;
-      case "Fold To Mono":
-        filters.add(buildMonoFoldFilter());
-        break;
-      case "Insert Silence":
-        filters.add(buildInsertSilenceFilter(silenceSec: _silenceSec, atStart: _silenceAtStart));
-        break;
-      case "Delete Region": {
-        final sMs = _waveSelInMs ?? _parseHmsSafe(_startCtrl.text).inMilliseconds;
-        final eMs = _waveSelOutMs ?? _parseHmsSafe(_endCtrl.text).inMilliseconds;
-        filters.add(buildDeleteRegionFilter(startSec: sMs / 1000.0, endSec: eMs / 1000.0));
-        break;
-      }
-      case "Click/Pop Repair (adeclick)":
-        filters.add(buildDeclickFilter());
-        break;
-      case "De-Esser":
-        filters.add(buildDeEsserFilter(intensity: _deessIntensity));
-        break;
-      case "Limiter":
-        filters.add(buildLimiterFilter(limit: _limitLevel));
-        break;
-      case "Multiband Compress (mcompand)":
-        filters.add(buildMcompandFilter());
-        break;
-      case "DC/Rumble Fix (highpass)":
-        filters.add(buildHighpassFilter());
-        break;
-      case "Trim Silence":
-        filters.add(buildTrimSilenceFilter(precise: false));
-        break;
-      case "Trim To Silence (Precise)":
-        filters.add(buildTrimSilenceFilter(precise: true));
-        break;
-      case "Chorus (spatial)":
-        filters.add(buildChorusFilter(depthMs: _chorusDepthMs));
-        break;
-      case "Compand (dynamic shaping)":
-        filters.add(buildCompandFilter(gainDb: _compandGainDb));
-        break;
-      case "Firequalizer Curve EQ":
-        filters.add(buildFirequalizerCurve(bass: _eqBass, lowMid: _eqLowMid, mid: _eqMid, highMid: _eqHighMid, treble: _eqTreble));
-        break;
-      case "Granular Audio DSP (Speed/Reverb)":
-        filters.addAll(buildGranularSpeedFilter(speed: _audioSpeed, pitchMode: _pitchMode, isReversed: _isReversed, reverbIntensity: _reverbIntensity));
-        break;
-      case "AI Denoise (afftdn)":
-        filters.add(buildDenoiseFilter());
-        break;
-      case "Parametric EQ": {
-        final preset = _selectedParametricEqPresetId == null
-            ? null
-            : findParametricEqPreset(_selectedParametricEqPresetId!);
-        if (preset != null) {
-          final preamp = recommendedPreampDb(preset);
-          final rate = int.tryParse(_sampleRate);
-          final eqFilters = buildParametricEqFilters(preset, sampleRateHz: rate);
-          if (eqFilters.isEmpty) throw StateError("ERR: CHAIN BUILT NO FILTERS. Check op settings (all EQ at zero, no speed/reverb change).");
-          if (preamp < 0) filters.add('volume=${preamp.toStringAsFixed(0)}dB');
-          filters.addAll(eqFilters);
-        } else {
-          filters.addAll(buildEqFilter(bass: _eqBass, lowMid: _eqLowMid, mid: _eqMid, highMid: _eqHighMid, treble: _eqTreble));
-        }
-        break;
-      }
-      case "Compress Dynamics":
-        filters.add(buildCompressorFilter(ratio: _compRatio));
-        break;
-      case "15-Band Equalizer (AutoEq)":
-        filters.addAll(build15BandEqFilter(_eq15Bands));
-        break;
-      case "Normalize Audio (LUFS -14)":
-        break;
-      default:
-        throw StateError("ERR: OP '$op' HAS NO FILTER CHAIN.");
-    }
-    return filters;
+  List<String> _filtersForOperation(String op, int? durationMs, {String resampleFilter = '', String? loudnormFilter}) {
+    final preset = _selectedParametricEqPresetId == null
+        ? null
+        : findParametricEqPreset(_selectedParametricEqPresetId!);
+    return buildWorkbenchFilterChain(
+      operation: op,
+      durationMs: durationMs,
+      parametricEqPreset: preset,
+      sampleRateHz: int.tryParse(_sampleRate),
+      resampleFilter: resampleFilter,
+      loudnormFilter: loudnormFilter,
+      fadeInSec: _fadeInSec,
+      fadeOutSec: _fadeOutSec,
+      silenceSec: _silenceSec,
+      silenceAtStart: _silenceAtStart,
+      deleteRegionStartMs: _waveSelInMs ?? _parseHmsSafe(_startCtrl.text).inMilliseconds,
+      deleteRegionEndMs: _waveSelOutMs ?? _parseHmsSafe(_endCtrl.text).inMilliseconds,
+      deessIntensity: _deessIntensity,
+      limitLevel: _limitLevel,
+      chorusDepthMs: _chorusDepthMs,
+      compandGainDb: _compandGainDb,
+      eqBass: _eqBass,
+      eqLowMid: _eqLowMid,
+      eqMid: _eqMid,
+      eqHighMid: _eqHighMid,
+      eqTreble: _eqTreble,
+      audioSpeed: _audioSpeed,
+      pitchMode: _pitchMode,
+      isReversed: _isReversed,
+      reverbIntensity: _reverbIntensity,
+      compRatio: _compRatio,
+      eq15Bands: _eq15Bands,
+    );
+  }
+
+  List<String> _operationFilters(String op, int? durationMs) {
+    final preset = _selectedParametricEqPresetId == null
+        ? null
+        : findParametricEqPreset(_selectedParametricEqPresetId!);
+    return buildWorkbenchOperationFilters(
+      operation: op,
+      durationMs: durationMs,
+      parametricEqPreset: preset,
+      sampleRateHz: int.tryParse(_sampleRate),
+      fadeInSec: _fadeInSec,
+      fadeOutSec: _fadeOutSec,
+      silenceSec: _silenceSec,
+      silenceAtStart: _silenceAtStart,
+      deleteRegionStartMs: _waveSelInMs ?? _parseHmsSafe(_startCtrl.text).inMilliseconds,
+      deleteRegionEndMs: _waveSelOutMs ?? _parseHmsSafe(_endCtrl.text).inMilliseconds,
+      deessIntensity: _deessIntensity,
+      limitLevel: _limitLevel,
+      chorusDepthMs: _chorusDepthMs,
+      compandGainDb: _compandGainDb,
+      eqBass: _eqBass,
+      eqLowMid: _eqLowMid,
+      eqMid: _eqMid,
+      eqHighMid: _eqHighMid,
+      eqTreble: _eqTreble,
+      audioSpeed: _audioSpeed,
+      pitchMode: _pitchMode,
+      isReversed: _isReversed,
+      reverbIntensity: _reverbIntensity,
+      compRatio: _compRatio,
+      eq15Bands: _eq15Bands,
+    );
   }
 
   String _baseNameOf(String path) {
@@ -1217,16 +1201,6 @@ class _TabWorkbenchState extends State<TabWorkbench> {
           return;
         }
       } else if (preserveOp) {
-        List<String> filters;
-        try {
-          filters = _filtersForOperation(_selectedOperation, durationMs);
-        } on StateError catch (e) {
-          setState(() { _isProcessing = false; _statusMessage = e.message; });
-          return;
-        }
-        final resampleFilter = _resampleFilter();
-        if (resampleFilter.isNotEmpty) filters.insert(0, resampleFilter);
-
         String? loudnormFilter;
         if (_selectedOperation == "Normalize Audio (LUFS -14)") {
           if (_normMode == "DYNAMIC (dynaudnorm)") {
@@ -1248,10 +1222,11 @@ class _TabWorkbenchState extends State<TabWorkbench> {
           }
         }
 
-        if (loudnormFilter != null) filters.insert(0, loudnormFilter);
-
-        if (filters.isEmpty) {
-          setState(() { _isProcessing = false; _statusMessage = "ERR: CHAIN BUILT NO FILTERS. Check op settings (all EQ at zero, no speed/reverb change)."; });
+        List<String> filters;
+        try {
+          filters = _filtersForOperation(_selectedOperation, durationMs, resampleFilter: _resampleFilter(), loudnormFilter: loudnormFilter);
+        } on StateError catch (e) {
+          setState(() { _isProcessing = false; _statusMessage = e.message; });
           return;
         }
 
@@ -1356,7 +1331,7 @@ class _TabWorkbenchState extends State<TabWorkbench> {
   List<String> _chainFilters(List<String> ops, int? durationMs) {
     final out = <String>[];
     for (final op in ops) {
-      final sub = _filtersForOperation(op, durationMs);
+      final sub = _operationFilters(op, durationMs);
       if (op == "Normalize Audio (LUFS -14)") {
         sub.insert(0, buildLoudnormFilter(mode: _normMode));
       }
@@ -1395,7 +1370,7 @@ class _TabWorkbenchState extends State<TabWorkbench> {
         return;
       }
       if (filters.isEmpty) {
-        setState(() { _isProcessing = false; _statusMessage = "ERR: CHAIN BUILT NO FILTERS. Check op settings (all EQ at zero, no speed/reverb change)."; });
+        setState(() { _isProcessing = false; _statusMessage = workbenchEmptyChainError; });
         return;
       }
       final command = '-y -i "$_selectedFilePath" ${buildAudioFilterChainArg(filters)} -vn ${_audioCodecArgs(ext)} "$outPath"';
@@ -1433,13 +1408,12 @@ class _TabWorkbenchState extends State<TabWorkbench> {
     if (op == "Convert Format") return '-y -i "$inputPath" -vn ${_audioCodecArgs(_targetFormat)} "$outPath"';
     if (op == "Extract Audio (Video to MP3)") return '-y -i "$inputPath" -vn -c:a libmp3lame -b:a 320k "$outPath"';
     if (!_chainableOps.contains(op)) throw StateError("ERR: OP '$op' IS NOT BATCHABLE.");
-    final filters = _filtersForOperation(op, durationMs);
-    final resample = _resampleFilter();
-    if (resample.isNotEmpty) filters.insert(0, resample);
-    if (op == "Normalize Audio (LUFS -14)") {
-      filters.insert(0, buildLoudnormFilter(mode: _normMode));
-    }
-    if (filters.isEmpty) throw StateError("ERR: CHAIN BUILT NO FILTERS. Check op settings (all EQ at zero, no speed/reverb change).");
+    final filters = _filtersForOperation(
+      op,
+      durationMs,
+      resampleFilter: _resampleFilter(),
+      loudnormFilter: op == "Normalize Audio (LUFS -14)" ? buildLoudnormFilter(mode: _normMode) : null,
+    );
     final chain = buildAudioFilterChainArg(filters);
     return '-y -i "$inputPath" $chain -vn ${_audioCodecArgs(_outputExtFor(inputPath, op))} "$outPath"';
   }
