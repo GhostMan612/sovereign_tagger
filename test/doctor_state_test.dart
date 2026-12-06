@@ -185,4 +185,26 @@ void main() {
     expect(find.textContaining('ERR: Doctor Fault'), findsOneWidget);
     expect(find.text('DIAGNOSE'), findsOneWidget);
   });
+
+  testWidgets('DIAGNOSE surfaces a persisted boot sweep failure without a log hit',
+      (tester) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      'secret_store_boot_sweep_failed_keys': <String>['acr_secret'],
+    });
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'runDoctor') {
+        return jsonEncode(doctorSuccessJson());
+      }
+      return null;
+    });
+
+    await pumpSettingsToDoctor(tester);
+    await tester.tap(find.text('DIAGNOSE'));
+    await tester.pump();
+    await tester.pump();
+    expect(find.textContaining('Secret Store boot sweep failed'), findsOneWidget);
+    expect(find.textContaining('acr_secret'), findsOneWidget);
+    expect(find.text('DIAGNOSE'), findsOneWidget);
+  });
 }

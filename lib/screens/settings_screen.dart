@@ -1105,6 +1105,24 @@ class _SettingsScreenState extends State<SettingsScreen> {
         for (final hit in hits) {
           DoctorPatchId.fromValue(hit['patch_id'] as String);
         }
+        final prefs = await SharedPreferences.getInstance();
+        if (!mounted) return;
+        final failedKeys = SecretStore.bootSweepFailures(prefs);
+        if (failedKeys.isNotEmpty &&
+            !hits.any(
+              (hit) =>
+                  hit['patch_id'] ==
+                  DoctorPatchId.secretStoreBootSweepFailed.value,
+            )) {
+          hits.add(<String, dynamic>{
+            'patch_id': DoctorPatchId.secretStoreBootSweepFailed.value,
+            'field': 'secret_store.boot_sweep',
+            'file': 'lib/core/secret_store.dart',
+            'hotfix': <String>[
+              'Boot sweep failed for: ${failedKeys.join(', ')}. Restart the app to re-run the boot sweep; if the same key fails on every boot, the encrypted-vault write for that key is failing - delete the legacy plaintext value for that key from SharedPreferences and re-enter the credential in Settings so it lands in the encrypted vault',
+            ],
+          });
+        }
         final inventory = (data['inventory'] as List)
             .map<String>((e) => "${e['file']} ${e['bytes']}b")
             .toList();

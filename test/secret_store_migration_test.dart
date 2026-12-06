@@ -43,7 +43,9 @@ void main() {
   test('boot sweep migrates legacy plaintext with verified encrypted readback', () async {
     SharedPreferences.setMockInitialValues({'genius_key': 'fixture-only'});
     final prefs = await SharedPreferences.getInstance();
-    expect(await SecretStore.migrateLegacyTokens(prefs), ['genius_key']);
+    final sweep = await SecretStore.migrateLegacyTokens(prefs);
+    expect(sweep.migrated, ['genius_key']);
+    expect(sweep.failed, isEmpty);
     expect(encrypted['genius_key'], 'fixture-only');
     expect(prefs.containsKey('genius_key'), isFalse);
     expect(await SecretStore.read(prefs, 'genius_key'), 'fixture-only');
@@ -53,14 +55,18 @@ void main() {
     SharedPreferences.setMockInitialValues({'acr_secret': 'fixture-only'});
     final prefs = await SharedPreferences.getInstance();
     denyWrite = true;
-    expect(await SecretStore.migrateLegacyTokens(prefs), isEmpty);
+    final sweep = await SecretStore.migrateLegacyTokens(prefs);
+    expect(sweep.migrated, isEmpty);
+    expect(sweep.failed.keys, ['acr_secret']);
     expect(prefs.getString('acr_secret'), 'fixture-only');
     expect(encrypted.containsKey('acr_secret'), isFalse);
   });
 
   test('sweep is a no-op when no legacy values are present', () async {
     final prefs = await SharedPreferences.getInstance();
-    expect(await SecretStore.migrateLegacyTokens(prefs), isEmpty);
+    final sweep = await SecretStore.migrateLegacyTokens(prefs);
+    expect(sweep.migrated, isEmpty);
+    expect(sweep.failed, isEmpty);
     expect(encrypted, isEmpty);
   });
 
@@ -68,7 +74,9 @@ void main() {
     SharedPreferences.setMockInitialValues({'genius_key': 'stale-legacy'});
     encrypted['genius_key'] = 'vault-value';
     final prefs = await SharedPreferences.getInstance();
-    expect(await SecretStore.migrateLegacyTokens(prefs), isEmpty);
+    final sweep = await SecretStore.migrateLegacyTokens(prefs);
+    expect(sweep.migrated, isEmpty);
+    expect(sweep.failed, isEmpty);
     expect(encrypted['genius_key'], 'vault-value');
     expect(prefs.containsKey('genius_key'), isFalse);
     expect(await SecretStore.read(prefs, 'genius_key'), 'vault-value');
@@ -95,6 +103,19 @@ void main() {
     await expectLater(
       SecretStore.write(prefs, 'other-secret', 'bad'),
       throwsA(isA<ArgumentError>()),
+    );
+  });
+
+  test('boot sweep failures persist until a clean sweep clears them', () async {
+    final prefs = await SharedPreferences.getInstance();
+    expect(SecretStore.bootSweepFailures(prefs), isEmpty);
+    await SecretStore.recordBootSweepFailures(prefs, ['acr_secret']);
+    expect(SecretStore.bootSweepFailures(prefs), ['acr_secret']);
+    await SecretStore.recordBootSweepFailures(prefs, []);
+    expect(SecretStore.bootSweepFailures(prefs), isEmpty);
+    expect(
+      prefs.containsKey(SecretStore.bootSweepFailurePrefsKey),
+      isFalse,
     );
   });
 }

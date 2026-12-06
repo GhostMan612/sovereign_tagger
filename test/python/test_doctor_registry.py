@@ -35,6 +35,9 @@ SPIDER_SRC = (PY_DIR / "spider.py").read_text(encoding="utf-8")
 SECRET_STORE_SRC = (
     Path(__file__).resolve().parents[2] / "lib/core/secret_store.dart"
 ).read_text(encoding="utf-8")
+SETTINGS_SRC = (
+    Path(__file__).resolve().parents[2] / "lib/screens/settings_screen.dart"
+).read_text(encoding="utf-8")
 
 
 class DoctorRegistryTruthTests(unittest.TestCase):
@@ -78,10 +81,14 @@ class DoctorRegistryTruthTests(unittest.TestCase):
         self.assertIn(signature, SECRET_STORE_SRC)
         self.assertIn("debugPrint", SECRET_STORE_SRC)
         current = " ".join(entry["current"])
-        self.assertIn("debugPrint only", current)
+        self.assertIn("returns per-key failures", current)
+        self.assertIn("secret_store_boot_sweep_failed_keys", current)
         self.assertIn("stays plaintext in SharedPreferences", current)
         self.assertIn("retries it on every boot", current)
         self.assertIn("migrateLegacyTokens", SECRET_STORE_SRC)
+        self.assertIn("failed", SECRET_STORE_SRC)
+        self.assertIn("bootSweepFailures", SETTINGS_SRC)
+        self.assertIn("secretStoreBootSweepFailed", SETTINGS_SRC)
         log = (
             "SecretStore: legacy migration failed for pcloud_token, "
             "plaintext left in place: StateError"

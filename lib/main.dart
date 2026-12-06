@@ -29,10 +29,11 @@ void main() async {
   if (savedColor != null) {
     SovereignState.accentColor.value = Color(savedColor);
   }
-  final migratedSecrets = await SecretStore.migrateLegacyTokens(prefs);
-  if (migratedSecrets.isNotEmpty) {
-    debugPrint('BOOT: migrated ${migratedSecrets.length} legacy plaintext credential(s) to the encrypted vault');
+  final sweep = await SecretStore.migrateLegacyTokens(prefs);
+  if (sweep.migrated.isNotEmpty) {
+    debugPrint('BOOT: migrated ${sweep.migrated.length} legacy plaintext credential(s) to the encrypted vault');
   }
+  await SecretStore.recordBootSweepFailures(prefs, sweep.failed.keys.toList());
 await FeedbackSettings.load(prefs);
   await CloudSettings.load(prefs);
     Sfx.init();
