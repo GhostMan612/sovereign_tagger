@@ -11,6 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sovereign_tagger/core/ghost_memory.dart';
 import 'package:sovereign_tagger/core/playlists.dart';
 import 'package:sovereign_tagger/core/secret_store.dart';
+import 'package:sovereign_tagger/core/storage_client.dart';
 import 'package:sovereign_tagger/core/vault_backup.dart';
 import 'package:sovereign_tagger/services/ghost_vector_index.dart';
 import 'package:sovereign_tagger/services/sentinel_store.dart';
@@ -58,6 +59,12 @@ const List<String> restoreSecretKeys = <String>[
 
 typedef ReadSecret = Future<String> Function(String key);
 typedef WriteSecret = Future<void> Function(String key, String value);
+typedef FreeSpaceBytes = Future<int?> Function(String path);
+
+int backupFreeSpaceRequiredBytes(int encryptedBytes) => encryptedBytes * 2;
+
+int restoreFreeSpaceRequiredBytes(int payloadBytes) =>
+    (payloadBytes * 11 + 4) ~/ 5;
 
 class VaultRollbackSnapshot {
   const VaultRollbackSnapshot({
@@ -573,6 +580,7 @@ Future<StagedRestoreResult> runStagedBackupRestore(
   VaultBackupStores? stores,
   ReadSecret? readSecret,
   WriteSecret? writeSecret,
+  FreeSpaceBytes? freeSpaceBytes,
   Directory? docsDir,
 }) async {
   final active = stores ?? VaultBackupStores.defaults();
@@ -611,6 +619,37 @@ Future<StagedRestoreResult> runStagedBackupRestore(
   if (backupVersion == 1) {
     warnings.add(
       'Vault stores not included in this backup (v1); settings, EQ, and queue restored only.',
+    );
+  }
+  final freeSpace =
+      freeSpaceBytes ?? ((String path) => StorageClient.getFreeSpaceBytes(path: path));
+  final payloadBytes = utf8.encode(jsonEncode(backup)).length;
+  final requiredBytes = restoreFreeSpaceRequiredBytes(payloadBytes);
+  int? availableBytes;
+  try {
+    availableBytes = await freeSpace(docs.path);
+  } catch (e) {
+    return StagedRestoreResult(
+      restored: <String>[],
+      failed: <String>['Free-space check failed: $e'],
+      rolledBack: false,
+      rollbackErrors: <String>[],
+      journalRetained: false,
+      journalPath: null,
+      warnings: warnings,
+    );
+  }
+  if (availableBytes == null || availableBytes < requiredBytes) {
+    return StagedRestoreResult(
+      restored: <String>[],
+      failed: <String>[
+        'Insufficient free space for restore staging: need $requiredBytes bytes, have ${availableBytes ?? 0}.',
+      ],
+      rolledBack: false,
+      rollbackErrors: <String>[],
+      journalRetained: false,
+      journalPath: null,
+      warnings: warnings,
     );
   }
   final VaultRollbackSnapshot snapshot;

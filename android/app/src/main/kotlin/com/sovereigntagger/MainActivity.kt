@@ -444,6 +444,10 @@ class MainActivity: AudioServiceActivity() {
                     val data = call.argument<String>("data") ?: ""
                     runAsync(result, "STORAGE_ERROR") { storageBridge.exportConfig(data) }
                 }
+                "getFreeSpaceBytes" -> {
+                    val path = call.argument<String>("path") ?: "external"
+                    runAsync(result, "STORAGE_ERROR") { storageBridge.getFreeSpaceBytes(path) }
+                }
                 "autoImportConfig" -> runAsync(result, "STORAGE_ERROR") { storageBridge.autoImportConfig() }
                 "exportTextToDownloads" -> {
                     val fileName = call.argument<String>("fileName") ?: "sovereign_report.txt"

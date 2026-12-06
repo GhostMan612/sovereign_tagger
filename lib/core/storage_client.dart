@@ -256,6 +256,13 @@ class StorageClient {
     throw ArgumentError('Unrecognized backup format or corrupted payload');
   }
 
+  static Future<int?> getFreeSpaceBytes({String path = 'external'}) async {
+    final res = await _channel.invokeMethod<int>('getFreeSpaceBytes', {
+      'path': path,
+    });
+    return res;
+  }
+
   static Future<List<Map<String, String>>> recoverPendingOverwrites() async {
     final res = await _channel.invokeListMethod<Map>('recoverPendingOverwrites');
     if (res == null) {
