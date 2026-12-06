@@ -775,4 +775,142 @@ void main() {
       expect(await journalDir().exists(), isFalse);
     });
   });
+
+  group('T2D golden archive fixtures', () {
+    Future<Map<String, dynamic>> loadFixture(String name) async {
+      final text = await File('test/fixtures/$name').readAsString();
+      return jsonDecode(text) as Map<String, dynamic>;
+    }
+
+    Future<StagedRestoreResult> restoreFixture(
+      Map<String, dynamic> fixture,
+      SharedPreferences prefs,
+    ) {
+      return runStagedBackupRestore(
+        fixture,
+        backupVersion: fixture['version'] as int,
+        prefs: prefs,
+        readSecret: fakeReadSecret,
+        writeSecret: fakeWriteSecret,
+        docsDir: sandbox,
+      );
+    }
+
+    test('golden v1 fixture restores settings, EQ and queue only', () async {
+      final fixture = await loadFixture('golden_backup_v1.json');
+      final prefs = await SharedPreferences.getInstance();
+      final result = await restoreFixture(fixture, prefs);
+      expect(result.succeeded, isTrue);
+      expect(result.rolledBack, isFalse);
+      expect(result.restored, <String>['Settings', 'EQ', 'Queue']);
+      expect(
+        result.warnings,
+        contains(
+          'Vault stores not included in this backup (v1); settings, EQ, and queue restored only.',
+        ),
+      );
+      expect(prefs.getString('acr_host'), 'new-host');
+      expect(prefs.getDouble('crossfade_duration'), 3.0);
+      expect(prefs.getBool('gapless_enabled'), isTrue);
+      expect(prefs.getInt('accent_color'), 0xFF445566);
+      expect(prefs.getDouble('eq15_band_0'), 2.5);
+      expect(prefs.getDouble('eq15_band_3'), 0.0);
+      expect(prefs.getString('persist_queue'), '{"paths":["/new.mp3"]}');
+      expect(
+        prefs.getString('persist_queue_pos'),
+        '{"index":1,"positionMs":5000}',
+      );
+      expect(fakeSecrets['genius_key'], 'new-genius');
+      await assertOldStores();
+      expect(await journalDir().exists(), isFalse);
+    });
+
+    test('golden v2 fixture restores everything', () async {
+      final fixture = await loadFixture('golden_backup_v2.json');
+      final prefs = await SharedPreferences.getInstance();
+      final result = await restoreFixture(fixture, prefs);
+      expect(result.succeeded, isTrue);
+      expect(result.rolledBack, isFalse);
+      expect(
+        result.restored,
+        <String>[
+          'Settings',
+          'EQ',
+          'Queue',
+          'Sentinel index',
+          'Vector index',
+          'Play history',
+          'Playlists',
+        ],
+      );
+      expect(result.warnings, isEmpty);
+      expect(prefs.getString('acr_host'), 'new-host');
+      expect(fakeSecrets['genius_key'], 'new-genius');
+      await assertNewStores();
+      expect(await journalDir().exists(), isFalse);
+    });
+
+    test('golden v1 then v2 upgrades to the v2 state', () async {
+      final v1 = await loadFixture('golden_backup_v1.json');
+      final v2 = await loadFixture('golden_backup_v2.json');
+      final prefs = await SharedPreferences.getInstance();
+      final first = await restoreFixture(v1, prefs);
+      expect(first.succeeded, isTrue);
+      await assertOldStores();
+      final second = await restoreFixture(v2, prefs);
+      expect(second.succeeded, isTrue);
+      await assertNewStores();
+      expect(prefs.getString('acr_host'), 'new-host');
+      expect(await journalDir().exists(), isFalse);
+    });
+
+    test('future envelope version refuses before anything is written',
+        () async {
+      final fixture = await loadFixture('golden_backup_v2.json');
+      fixture['version'] = 999;
+      final prefs = await SharedPreferences.getInstance();
+      final result = await runStagedBackupRestore(
+        fixture,
+        backupVersion: 999,
+        prefs: prefs,
+        readSecret: fakeReadSecret,
+        writeSecret: fakeWriteSecret,
+        docsDir: sandbox,
+      );
+      expect(result.succeeded, isFalse);
+      expect(result.rolledBack, isFalse);
+      expect(result.failed, <String>['Unsupported backup version: 999.']);
+      expect(await journalDir().exists(), isFalse);
+      await assertOldPrefs(prefs);
+      expect(fakeSecrets['genius_key'], 'old-genius');
+      await assertOldStores();
+    });
+
+    test('one flipped byte in the golden v2 sentinel store refuses restore',
+        () async {
+      final fixture = await loadFixture('golden_backup_v2.json');
+      final sentinel = fixture[vaultBackupSentinelKey] as String;
+      fixture[vaultBackupSentinelKey] =
+          sentinel.replaceFirst('n1', 'nx');
+      final prefs = await SharedPreferences.getInstance();
+      final result = await restoreFixture(fixture, prefs);
+      expect(result.succeeded, isFalse);
+      expect(result.rolledBack, isFalse);
+      expect(result.failed, <String>['Sentinel index digest mismatch']);
+      expect(await journalDir().exists(), isFalse);
+      await assertOldPrefs(prefs);
+      expect(fakeSecrets['genius_key'], 'old-genius');
+      await assertOldStores();
+    });
+
+    test('backup version gate accepts 1 and 2 and nothing else', () {
+      expect(isSupportedBackupVersion(1), isTrue);
+      expect(isSupportedBackupVersion(2), isTrue);
+      expect(isSupportedBackupVersion(0), isFalse);
+      expect(isSupportedBackupVersion(3), isFalse);
+      expect(isSupportedBackupVersion(999), isFalse);
+      expect(isSupportedBackupVersion('2'), isFalse);
+      expect(isSupportedBackupVersion(null), isFalse);
+    });
+  });
 }

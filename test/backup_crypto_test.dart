@@ -4,6 +4,7 @@
 // ============================================================
 
 import 'dart:convert';
+import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sovereign_tagger/core/storage_client.dart';
@@ -93,6 +94,34 @@ void main() {
         () => StorageClient.decryptConfig('SOV2:P:tamperedSalt:tamperedIv:tamperedCipher', passphrase: 'wrong'),
         throwsA(isA<PlatformException>()),
       );
+    });
+
+    test('golden encrypted fixture is forwarded byte-for-byte to native decrypt', () async {
+      final fixture =
+          (await File('test/fixtures/golden_backup_v2.sov2').readAsString())
+              .trim();
+      expect(fixture.startsWith('SOV2:P:600000:'), isTrue);
+      String? recordedPayload;
+      String? recordedPassphrase;
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
+        channel,
+        (MethodCall call) async {
+          if (call.method == 'decryptConfig') {
+            recordedPayload = call.arguments['data'];
+            recordedPassphrase = call.arguments['passphrase'];
+            return '{"forwarded":true}';
+          }
+          return null;
+        },
+      );
+
+      final decrypted = await StorageClient.decryptConfig(
+        fixture,
+        passphrase: 'golden-test-passphrase',
+      );
+      expect(decrypted, '{"forwarded":true}');
+      expect(recordedPayload, fixture);
+      expect(recordedPassphrase, 'golden-test-passphrase');
     });
 
     test('decryptConfig forwards parameterized SOV2:P with iterations to native bridge', () async {

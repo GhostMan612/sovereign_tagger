@@ -734,7 +734,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       final backup = jsonDecode(decrypted) as Map<String, dynamic>;
       
       final backupVersion = backup['version'];
-      if (backupVersion != 1 && backupVersion != 2) {
+      if (!isSupportedBackupVersion(backupVersion)) {
         if (!mounted) return;
         setState(() => _backupStatus = "ERR: Unsupported backup version.");
         return;
