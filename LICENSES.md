@@ -110,3 +110,15 @@ Sovereign Tagger contains:
 - **NO** third-party user data synchronization.
 
 All operations, including audio transcription, vector search, equalizing, tagging, and neural intent parsing, execute locally on the host device's CPU and GPU.
+
+---
+
+## 6. SBOM License Gate & GPL Carve-Out Policy
+
+Tagger is GPLv3-by-design. The OSS Licensing / Compliance / SBOM 10-Pack (Pack 10) decoder row ("Block GPL/research deps on pull requests — Fail-closed Trivy SBOM license scan") and Golden Rule 9 are read for Tagger as follows:
+
+- **GPL-* dependencies are blocked unless waived.** A GPL-licensed dependency may land only with an entry in `.license-waivers.json` (exact PURL — or repo path for vendored source — plus license, justification, reviewer, and expiry date).
+- **AGPL-*, SSPL-*, CC-BY-NC*, and NOASSERTION are blocked unconditionally, with no waiver path.** Even a waiver entry does not admit them.
+- **Trivy is the detector; the repo-owned checker is the policy.** The gate runs Trivy (license scanner, `severity: HIGH,CRITICAL`, report-only JSON) and enforces policy with `tools/check_license_waivers.py`, which fails closed on any unwaived HIGH/CRITICAL or UNKNOWN/NOASSERTION finding, any expired waiver, any never-waivable finding, any waiver/finding license mismatch, or any waiver whose PURL/version no longer matches the SBOM. Waived findings pass with a `::warning::` annotation so they stay visible in the run log.
+- **Current waivers** (`.license-waivers.json`): `pkg:pub/ffmpeg_kit_extended_flutter@0.6.2` (GPL-3.0 — own GPL-by-design build) and the vendored jaudiotagger port at `android/app/src/main/kotlin/com/sovereigntagger/Id3Tagger.kt` (LGPL-2.1-or-later, path-scoped, no PURL exists for vendored source). Mutagen (GPL-2.0-or-later) is deliberately NOT pre-waived: the first gate run must surface its SBOM PURL, and the waive-or-pin decision (D12-c) follows from that.
+- **Gate workflow** (`.github/workflows/license-sbom-gate.yml`) is applied by Glenn (token-blocked from this VM); the draft with the resolved action SHAs is in the body of the PR that landed this policy. The book's own text is not altered; this document is the authority for Tagger.
