@@ -357,11 +357,26 @@ class _SettingsScreenState extends State<SettingsScreen> {
     };
     try {
       final encryptedData = await _encrypt(jsonEncode(config), passphrase: passphrase);
-      final success = await const MethodChannel('com.sovereign.tagger/storage').invokeMethod('exportConfig', {'data': encryptedData});
+      final encryptedBytes = utf8.encode(encryptedData).length;
+      final requiredBytes = backupFreeSpaceRequiredBytes(encryptedBytes);
+      int? freeBytes;
+      try {
+        freeBytes = await StorageClient.getFreeSpaceBytes(path: 'external');
+      } catch (e) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('> ERR: FREE-SPACE CHECK FAILED: $e', style: const TextStyle(fontFamily: 'ShareTechMono')), backgroundColor: Colors.black, shape: const RoundedRectangleBorder(side: BorderSide(color: Colors.redAccent))));
+        return;
+      }
+      if (freeBytes == null || freeBytes < requiredBytes) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('> ERR: NOT ENOUGH FREE SPACE FOR EXPORT: NEED $requiredBytes BYTES, HAVE ${freeBytes ?? 0}.', style: const TextStyle(fontFamily: 'ShareTechMono')), backgroundColor: Colors.black, shape: const RoundedRectangleBorder(side: BorderSide(color: Colors.redAccent))));
+        return;
+      }
+      final fileName = await const MethodChannel('com.sovereign.tagger/storage').invokeMethod<String>('exportConfig', {'data': encryptedData});
       if (!mounted) return;
-      if (success == true) {
+      if (fileName != null && fileName.isNotEmpty) {
         final mode = passphrase.isNotEmpty ? 'PORTABLE PASSPHRASE' : 'ANDROID KEYSTORE';
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('> CONFIG EXPORTED (AES-256-GCM: $mode).', style: const TextStyle(fontFamily: 'ShareTechMono')), backgroundColor: Colors.black, shape: const RoundedRectangleBorder(side: BorderSide(color: Colors.cyanAccent))));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('> CONFIG EXPORTED (AES-256-GCM: $mode) TO DOWNLOADS/$fileName.', style: const TextStyle(fontFamily: 'ShareTechMono')), backgroundColor: Colors.black, shape: const RoundedRectangleBorder(side: BorderSide(color: Colors.cyanAccent))));
       } else {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('> ERR: FAILED TO EXPORT CONFIG.', style: TextStyle(fontFamily: 'ShareTechMono')), backgroundColor: Colors.black, shape: RoundedRectangleBorder(side: BorderSide(color: Colors.redAccent))));
       }
@@ -655,12 +670,27 @@ class _SettingsScreenState extends State<SettingsScreen> {
         return;
       }
       final encryptedData = await _encrypt(jsonEncode(backup), passphrase: passphrase);
-      final success = await const MethodChannel('com.sovereign.tagger/storage').invokeMethod('exportConfig', {'data': encryptedData});
-      
+      final encryptedBytes = utf8.encode(encryptedData).length;
+      final requiredBytes = backupFreeSpaceRequiredBytes(encryptedBytes);
+      int? freeBytes;
+      try {
+        freeBytes = await StorageClient.getFreeSpaceBytes(path: 'external');
+      } catch (e) {
+        if (!mounted) return;
+        setState(() => _backupStatus = 'ERR: Free-space check failed: $e');
+        return;
+      }
+      if (freeBytes == null || freeBytes < requiredBytes) {
+        if (!mounted) return;
+        setState(() => _backupStatus = 'ERR: Not enough free space for backup: need $requiredBytes bytes, have ${freeBytes ?? 0}.');
+        return;
+      }
+      final fileName = await const MethodChannel('com.sovereign.tagger/storage').invokeMethod<String>('exportConfig', {'data': encryptedData});
+
       if (!mounted) return;
-      if (success == true) {
+      if (fileName != null && fileName.isNotEmpty) {
         final mode = passphrase.isNotEmpty ? 'PORTABLE PASSPHRASE' : 'ANDROID KEYSTORE';
-        setState(() => _backupStatus = "BACKUP COMPLETE ✓\nAES-256-GCM ($mode) written to Downloads.");
+        setState(() => _backupStatus = "BACKUP COMPLETE ✓\nAES-256-GCM ($mode) written to Downloads/$fileName.");
       } else {
         setState(() => _backupStatus = "ERR: Backup write failed.");
       }
@@ -2539,6 +2569,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 const Text("> BACKUP & RESTORE", style: TextStyle(fontFamily: 'ShareTechMono', fontSize: 16, fontWeight: FontWeight.bold, color: Colors.greenAccent)),
                 const SizedBox(height: 8),
                 const Text("BACKUP VAULT SECURED WITH AES-256-GCM AUTHENTICATED ENCRYPTION.", style: TextStyle(fontFamily: 'ShareTechMono', color: Colors.white54, fontSize: 11)),
+                const Text("INDEXES ONLY — SETTINGS, EQ, QUEUE AND VAULT INDEXES. MEDIA FILES ARE NOT INCLUDED.", style: TextStyle(fontFamily: 'ShareTechMono', color: Colors.white54, fontSize: 11)),
                 const SizedBox(height: 16),
                 Row(
                   children: [

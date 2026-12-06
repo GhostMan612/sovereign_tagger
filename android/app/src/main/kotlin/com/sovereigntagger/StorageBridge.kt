@@ -20,6 +20,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.os.Process
+import android.os.StatFs
 import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.security.keystore.KeyGenParameterSpec
@@ -32,6 +33,8 @@ import java.io.File
 import java.security.KeyStore
 import java.security.MessageDigest
 import java.security.SecureRandom
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 import java.util.UUID
 import javax.crypto.Cipher
@@ -48,7 +51,7 @@ class StorageBridge(private val context: Context) {
         private const val TAG = "StorageBridge"
         private const val KEYSTORE_ALIAS = "SovereignLocalVaultKey"
         private const val ANDROID_KEYSTORE = "AndroidKeyStore"
-        private const val DEFAULT_PBKDF2_ITERATIONS = 250000
+        private const val DEFAULT_PBKDF2_ITERATIONS = 600000
         private const val LEGACY_PBKDF2_ITERATIONS = 10000
         private const val MIN_PBKDF2_ITERATIONS = 1000
         private const val MAX_PBKDF2_ITERATIONS = 2000000
@@ -1162,7 +1165,7 @@ class StorageBridge(private val context: Context) {
 
         val encP = encryptConfig(plainText, passphrase)
         val pParts = encP.split(":")
-        results["format_correct"] = encP.startsWith("SOV2:P:250000:") && pParts.size == 6
+        results["format_correct"] = encP.startsWith("SOV2:P:600000:") && pParts.size == 6
 
         val decP = decryptConfig(encP, passphrase)
         results["roundtrip_passphrase"] = (decP == plainText)
@@ -1221,10 +1224,40 @@ class StorageBridge(private val context: Context) {
         return results
     }
 
-    fun exportConfig(data: String): Boolean {
+    private fun backupFileNameExists(name: String): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val projection = arrayOf(MediaStore.MediaColumns._ID)
+            val selection = "${MediaStore.MediaColumns.DISPLAY_NAME} = ?"
+            val selectionArgs = arrayOf(name)
+            var found = false
+            context.contentResolver.query(
+                MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                projection, selection, selectionArgs, null
+            )?.use { cursor -> found = cursor.moveToFirst() }
+            found
+        } else {
+            val dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+            File(dir, name).exists()
+        }
+    }
+
+    private fun uniqueBackupFileName(): String {
+        val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
+        val base = "sovereign_config-$stamp"
+        var candidate = "$base.bin"
+        var suffix = 2
+        while (backupFileNameExists(candidate)) {
+            candidate = "$base-$suffix.bin"
+            suffix++
+        }
+        return candidate
+    }
+
+    fun exportConfig(data: String): String? {
         return try {
+            val fileName = uniqueBackupFileName()
             val values = ContentValues().apply {
-                put(MediaStore.MediaColumns.DISPLAY_NAME, "sovereign_config.bin")
+                put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
                 put(MediaStore.MediaColumns.MIME_TYPE, "application/octet-stream")
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
@@ -1236,9 +1269,11 @@ class StorageBridge(private val context: Context) {
                 context.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
             } else {
                 val dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
-                val file = File(dir, "sovereign_config.bin")
-                file.writeText(data)
-                return true
+                if (!dir.exists()) dir.mkdirs()
+                val file = File(dir, fileName)
+                file.writeText(data, Charsets.UTF_8)
+                scan(file.absolutePath)
+                return fileName
             }
 
             if (uri != null) {
@@ -1248,9 +1283,18 @@ class StorageBridge(private val context: Context) {
                     values.put(MediaStore.MediaColumns.IS_PENDING, 0)
                     context.contentResolver.update(uri, values, null, null)
                 }
-                true
-            } else false
-        } catch (e: Exception) { false }
+                fileName
+            } else null
+        } catch (e: Exception) { null }
+    }
+
+    fun getFreeSpaceBytes(path: String): Long {
+        val dir = if (path == "external") {
+            Environment.getExternalStorageDirectory()
+        } else {
+            File(path)
+        }
+        return StatFs(dir.absolutePath).availableBytes
     }
 
     fun autoImportConfig(): String {
@@ -1258,12 +1302,13 @@ class StorageBridge(private val context: Context) {
             var raw = ""
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 val projection = arrayOf(MediaStore.MediaColumns._ID)
-                val selection = "${MediaStore.MediaColumns.DISPLAY_NAME} = ?"
-                val selectionArgs = arrayOf("sovereign_config.bin")
+                val selection = "${MediaStore.MediaColumns.DISPLAY_NAME} LIKE ?"
+                val selectionArgs = arrayOf("sovereign_config%.bin")
+                val sortOrder = "${MediaStore.MediaColumns.DATE_MODIFIED} DESC"
 
                 context.contentResolver.query(
                     MediaStore.Downloads.EXTERNAL_CONTENT_URI,
-                    projection, selection, selectionArgs, null
+                    projection, selection, selectionArgs, sortOrder
                 )?.use { cursor ->
                     if (cursor.moveToFirst()) {
                         val id = cursor.getLong(cursor.getColumnIndexOrThrow(MediaStore.MediaColumns._ID))
@@ -1272,8 +1317,11 @@ class StorageBridge(private val context: Context) {
                     }
                 }
             } else {
-                val file = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "sovereign_config.bin")
-                if (file.exists()) raw = file.readText()
+                val dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+                val newest = dir.listFiles()
+                    ?.filter { it.isFile && it.name.startsWith("sovereign_config") && it.name.endsWith(".bin") }
+                    ?.maxByOrNull { it.lastModified() }
+                if (newest != null) raw = newest.readText()
             }
             if (raw.isNotEmpty()) {
                 val trimmed = raw.trim()

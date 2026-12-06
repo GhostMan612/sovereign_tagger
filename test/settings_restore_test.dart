@@ -19,6 +19,7 @@ import 'package:sovereign_tagger/services/ghost_vector_index.dart';
 import 'package:sovereign_tagger/services/sentinel_store.dart';
 
 const _pathProvider = MethodChannel('plugins.flutter.io/path_provider');
+const _storageChannel = MethodChannel('com.sovereign.tagger/storage');
 
 const Map<String, Object> _oldPrefs = <String, Object>{
   'acr_host': 'old-host',
@@ -248,10 +249,17 @@ void main() {
       }
       throw StateError('Unexpected path-provider method ${call.method}');
     });
+    messenger.setMockMethodCallHandler(_storageChannel, (call) async {
+      if (call.method == 'getFreeSpaceBytes') {
+        return 1 << 30;
+      }
+      throw StateError('Unexpected storage method ${call.method}');
+    });
   });
 
   tearDownAll(() async {
     messenger.setMockMethodCallHandler(_pathProvider, null);
+    messenger.setMockMethodCallHandler(_storageChannel, null);
     if (await sandbox.exists()) await sandbox.delete(recursive: true);
   });
 
@@ -687,6 +695,84 @@ void main() {
       expect(await journalDir().exists(), isFalse);
       await assertOldPrefs(prefs);
       await assertOldStores();
+    });
+  });
+
+  group('T2C free-space preflight', () {
+    test('thresholds are 2x for backup and 2.2x for restore staging', () {
+      expect(backupFreeSpaceRequiredBytes(100), 200);
+      expect(backupFreeSpaceRequiredBytes(0), 0);
+      expect(restoreFreeSpaceRequiredBytes(100), 220);
+      expect(restoreFreeSpaceRequiredBytes(101), 223);
+    });
+
+    test('insufficient staging space refuses before anything is written',
+        () async {
+      final payload = await buildNewPayload();
+      final prefs = await SharedPreferences.getInstance();
+      final result = await runStagedBackupRestore(
+        payload,
+        backupVersion: 2,
+        prefs: prefs,
+        readSecret: fakeReadSecret,
+        writeSecret: fakeWriteSecret,
+        freeSpaceBytes: (_) async => 10,
+        docsDir: sandbox,
+      );
+      expect(result.succeeded, isFalse);
+      expect(result.rolledBack, isFalse);
+      expect(result.failed, hasLength(1));
+      expect(
+        result.failed.first,
+        contains('Insufficient free space for restore staging'),
+      );
+      expect(await journalDir().exists(), isFalse);
+      await assertOldPrefs(prefs);
+      expect(fakeSecrets['genius_key'], 'old-genius');
+      await assertOldStores();
+    });
+
+    test('free-space query failure refuses before anything is written',
+        () async {
+      final payload = await buildNewPayload();
+      final prefs = await SharedPreferences.getInstance();
+      final result = await runStagedBackupRestore(
+        payload,
+        backupVersion: 2,
+        prefs: prefs,
+        readSecret: fakeReadSecret,
+        writeSecret: fakeWriteSecret,
+        freeSpaceBytes: (_) async =>
+            throw StateError('simulated free-space failure'),
+        docsDir: sandbox,
+      );
+      expect(result.succeeded, isFalse);
+      expect(result.rolledBack, isFalse);
+      expect(result.failed, hasLength(1));
+      expect(result.failed.first, startsWith('Free-space check failed:'));
+      expect(await journalDir().exists(), isFalse);
+      await assertOldPrefs(prefs);
+      await assertOldStores();
+    });
+
+    test('staging space exactly at the threshold proceeds', () async {
+      final payload = await buildNewPayload();
+      final payloadBytes = utf8.encode(jsonEncode(payload)).length;
+      final required = restoreFreeSpaceRequiredBytes(payloadBytes);
+      final prefs = await SharedPreferences.getInstance();
+      final result = await runStagedBackupRestore(
+        payload,
+        backupVersion: 2,
+        prefs: prefs,
+        readSecret: fakeReadSecret,
+        writeSecret: fakeWriteSecret,
+        freeSpaceBytes: (_) async => required,
+        docsDir: sandbox,
+      );
+      expect(result.succeeded, isTrue);
+      expect(result.rolledBack, isFalse);
+      await assertNewStores();
+      expect(await journalDir().exists(), isFalse);
     });
   });
 }
