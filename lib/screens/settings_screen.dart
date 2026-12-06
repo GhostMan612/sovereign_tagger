@@ -2347,6 +2347,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             const Icon(Icons.medical_services, color: Colors.cyanAccent, size: 18),
                             const SizedBox(width: 8),
                             const Expanded(child: Text("ON-BOARD PYTHON DOCTOR", style: TextStyle(fontFamily: 'ShareTechMono', fontWeight: FontWeight.bold, color: Colors.cyanAccent))),
+                            TextButton(
+                              key: const ValueKey('settings_reset_frame_baseline'),
+                              onPressed: _doctorState is DoctorChecking
+                                  ? null
+                                  : () {
+                                      FrameTelemetry.instance.reset();
+                                      _runDoctor();
+                                    },
+                              style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 8)),
+                              child: const Text("RESET FRAME BASELINE", style: TextStyle(fontFamily: 'ShareTechMono', fontSize: 10, color: Colors.cyanAccent)),
+                            ),
                             OutlinedButton(
                               key: const ValueKey('settings_diagnose'),
                               onPressed: _doctorState is DoctorChecking ? null : _runDoctor,

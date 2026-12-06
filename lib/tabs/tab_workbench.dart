@@ -23,7 +23,7 @@ import '../core/cyber_tap_feedback.dart';
 import '../screens/main_shell.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../widgets/waveform_studio.dart';
-import '../widgets/pcm_wave_painter.dart';
+import '../widgets/pcm_wave_view.dart';
 import '../core/speech_to_text.dart';
 import '../core/whisper_model.dart';
 import '../core/ghost_commands.dart';
@@ -1852,10 +1852,7 @@ class _TabWorkbenchState extends State<TabWorkbench> {
                         child: Column(
                           children: [
                             Expanded(
-                              child: CustomPaint(
-                                size: Size(MediaQuery.of(context).size.width - 52, 88),
-                                painter: PcmWavePainter(_waveBars),
-                              ),
+                              child: PcmWaveView(_waveBars),
                             ),
                             Padding(
                               padding: const EdgeInsets.only(bottom: 8),
