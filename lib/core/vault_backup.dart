@@ -5,6 +5,7 @@
 
 import 'dart:convert';
 
+import 'package:crypto/crypto.dart';
 import 'package:sovereign_tagger/core/ghost_memory.dart';
 import 'package:sovereign_tagger/core/playlists.dart';
 import 'package:sovereign_tagger/services/ghost_vector_index.dart';
@@ -133,6 +134,124 @@ class VaultBackupStores {
       clearMemory: clearMemory ?? this.clearMemory,
       clearLibrary: clearLibrary ?? this.clearLibrary,
     );
+  }
+}
+
+const int vaultBackupManifestFormatVersion = 1;
+
+const List<String> vaultBackupStoreKeys = <String>[
+  vaultBackupSentinelKey,
+  vaultBackupVectorsKey,
+  vaultBackupMemoryKey,
+  vaultBackupLibraryKey,
+];
+
+Map<String, dynamic> vaultBackupStoreDigest(String value) {
+  final bytes = utf8.encode(value);
+  return <String, dynamic>{
+    'bytes': bytes.length,
+    'sha256': sha256.convert(bytes).toString(),
+  };
+}
+
+Map<String, dynamic> buildVaultBackupManifest(
+  Map<String, dynamic> payload, {
+  required String appVersion,
+  String? createdAt,
+}) {
+  final stores = <String, dynamic>{};
+  for (final key in vaultBackupStoreKeys) {
+    final value = payload[key];
+    if (value is String && value.isNotEmpty) {
+      stores[key] = vaultBackupStoreDigest(value);
+    }
+  }
+  return <String, dynamic>{
+    'format_version': vaultBackupManifestFormatVersion,
+    'app_version': appVersion,
+    'created_at': createdAt ?? DateTime.now().toUtc().toIso8601String(),
+    'stores': stores,
+  };
+}
+
+class VaultManifestVerification {
+  const VaultManifestVerification({
+    required this.errors,
+    required this.isLegacy,
+  });
+
+  final List<String> errors;
+  final bool isLegacy;
+}
+
+VaultManifestVerification verifyVaultBackupManifest(
+  Map<String, dynamic> backup,
+) {
+  final rawManifest = backup['manifest'];
+  if (rawManifest == null) {
+    return const VaultManifestVerification(errors: <String>[], isLegacy: true);
+  }
+  if (rawManifest is! Map<String, dynamic>) {
+    return const VaultManifestVerification(
+      errors: <String>['Manifest is not an object'],
+      isLegacy: false,
+    );
+  }
+  final errors = <String>[];
+  if (rawManifest['format_version'] != vaultBackupManifestFormatVersion) {
+    errors.add(
+      'Manifest format version ${rawManifest['format_version']} is not supported',
+    );
+  }
+  final rawStores = rawManifest['stores'];
+  if (rawStores is! Map) {
+    errors.add('Manifest stores are not an object');
+    return VaultManifestVerification(errors: errors, isLegacy: false);
+  }
+  final manifestStores = <String, Map<String, dynamic>>{};
+  rawStores.forEach((key, value) {
+    if (value is Map<String, dynamic>) {
+      manifestStores[key.toString()] = value;
+    } else {
+      errors.add('Manifest entry $key is not an object');
+    }
+  });
+  for (final entry in manifestStores.entries) {
+    final value = backup[entry.key];
+    if (value is! String || value.isEmpty) {
+      errors.add('${_vaultStoreLabel(entry.key)} is missing from the backup');
+      continue;
+    }
+    final expected = vaultBackupStoreDigest(value);
+    if (entry.value['bytes'] != expected['bytes'] ||
+        (entry.value['sha256']?.toString().toLowerCase() !=
+            (expected['sha256'] as String))) {
+      errors.add('${_vaultStoreLabel(entry.key)} digest mismatch');
+    }
+  }
+  for (final key in vaultBackupStoreKeys) {
+    final value = backup[key];
+    if (value is String &&
+        value.isNotEmpty &&
+        !manifestStores.containsKey(key)) {
+      errors.add('${_vaultStoreLabel(key)} is not in the manifest');
+    }
+  }
+  return VaultManifestVerification(errors: errors, isLegacy: false);
+}
+
+String _vaultStoreLabel(String key) {
+  switch (key) {
+    case vaultBackupSentinelKey:
+      return _sentinelLabel;
+    case vaultBackupVectorsKey:
+      return _vectorsLabel;
+    case vaultBackupMemoryKey:
+      return _memoryLabel;
+    case vaultBackupLibraryKey:
+      return _libraryLabel;
+    default:
+      return key;
   }
 }
 

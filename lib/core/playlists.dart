@@ -128,8 +128,11 @@ class PlaylistStore {
     }
   }
 
+  static const int schemaVersion = 1;
+
   static String exportLibraryJson() {
     return jsonEncode({
+      'schemaVersion': schemaVersion,
       'playlists': playlists.value.map((p) => p.toJson()).toList(),
       'favorites': favorites.value.toList(),
       'recent': recent.value,
@@ -140,6 +143,13 @@ class PlaylistStore {
     final decoded = jsonDecode(json);
     if (decoded is! Map<String, dynamic>) {
       throw const FormatException('Playlist backup is not an object');
+    }
+    final rawVersion = decoded['schemaVersion'];
+    if (rawVersion is int && rawVersion > schemaVersion) {
+      throw const FormatException('Unsupported playlist library schema');
+    }
+    if (rawVersion != null && rawVersion is! int) {
+      throw const FormatException('Playlist library schemaVersion is not an integer');
     }
     final parsedPlaylists = ((decoded['playlists'] as List?) ?? const []).whereType<Map>().map((m) => Playlist.fromJson(m.cast<String, dynamic>())).toList();
     final parsedFavorites = ((decoded['favorites'] as List?) ?? const []).map((e) => e.toString()).toSet();

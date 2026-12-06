@@ -636,6 +636,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
       }
 
       backup.addAll(await buildVaultBackupPayload());
+      final provenance = await BuildProvenance.load();
+      backup['manifest'] = buildVaultBackupManifest(
+        backup,
+        appVersion: provenance?.versionName ?? 'unknown',
+        createdAt: backup['timestamp'] as String?,
+      );
       
       final passphrase = await _promptPassphrase(
         title: 'FULL VAULT BACKUP',
@@ -719,7 +725,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
         final retained = result.journalRetained
             ? '\nRollback journal could not be removed: ${result.journalPath}'
             : '';
-        setState(() => _backupStatus = "RESTORE COMPLETE ✓\n${result.restored.join(' + ')} restored.$retained Restart recommended.");
+        final notes = result.warnings.isEmpty
+            ? ''
+            : '\nNote: ${result.warnings.join(' ')}';
+        setState(() => _backupStatus = "RESTORE COMPLETE ✓\n${result.restored.join(' + ')} restored.$retained$notes Restart recommended.");
       } else if (result.rolledBack) {
         final rollbackNote = result.rollbackErrors.isEmpty
             ? 'Prior state restored.'
