@@ -39,6 +39,23 @@ class SovereignAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
   MediaItem? _current;
   bool _wasInterrupted = false;
   double _preDuckVolume = 1.0;
+  final List<StreamSubscription<dynamic>> _subscriptions = [];
+  bool _disposed = false;
+
+  @visibleForTesting
+  int get subscriptionCount => _subscriptions.length;
+
+  @visibleForTesting
+  bool get isDisposed => _disposed;
+
+  void dispose() {
+    if (_disposed) return;
+    _disposed = true;
+    for (final subscription in _subscriptions) {
+      unawaited(subscription.cancel());
+    }
+    _subscriptions.clear();
+  }
 
   SovereignAudioHandler(this.player, this.transport) {
     _init();
@@ -48,7 +65,9 @@ class SovereignAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
     final session = await AudioSession.instance;
     await session.configure(const AudioSessionConfiguration.music());
 
-    session.interruptionEventStream.listen((event) {
+    if (_disposed) return;
+
+    _subscriptions.add(session.interruptionEventStream.listen((event) {
       debugPrint('SOVEREIGN AUDIO FOCUS: interruption begin=${event.begin} type=${event.type}');
       if (event.begin) {
         switch (event.type) {
@@ -80,22 +99,22 @@ class SovereignAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
             break;
         }
       }
-    });
+    }));
 
-    session.becomingNoisyEventStream.listen((_) {
+    _subscriptions.add(session.becomingNoisyEventStream.listen((_) {
       debugPrint('SOVEREIGN AUDIO FOCUS: becoming noisy (headphones disconnected)');
       transport.pause();
-    });
+    }));
 
-    player.playbackEventStream.listen((event) => playbackState.add(_transformEvent(event)));
-    player.playingStream.listen((_) => playbackState.add(_transformEvent(player.playbackEvent)));
+    _subscriptions.add(player.playbackEventStream.listen((event) => playbackState.add(_transformEvent(event))));
+    _subscriptions.add(player.playingStream.listen((_) => playbackState.add(_transformEvent(player.playbackEvent))));
 
-    player.durationStream.listen((d) {
+    _subscriptions.add(player.durationStream.listen((d) {
       final item = _current;
       if (item == null || d == null || item.duration == d) return;
       _current = item.copyWith(duration: d);
       mediaItem.add(_current);
-    });
+    }));
   }
 
   void refreshState() => playbackState.add(_transformEvent(player.playbackEvent));

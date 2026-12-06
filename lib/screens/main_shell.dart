@@ -136,6 +136,15 @@ class AudioService {
   static String _artCacheKey = "";
   static SovereignAudioHandler? _audioHandler;
   static SovereignAudioHandler? get audioHandler => _audioHandler;
+  static bool _globalListenerInitialized = false;
+
+  @visibleForTesting
+  static bool get globalListenerInitialized => _globalListenerInitialized;
+
+  @visibleForTesting
+  static void resetGlobalListenerForTest() {
+    _globalListenerInitialized = false;
+  }
   static const MethodChannel _widgetChannel = MethodChannel('com.sovereign.tagger/widget');
   static const Set<String> videoExtensions = {'mp4', 'mkv', 'webm', 'mov'};
   static const Set<String> mediaExtensions = {'mp3', 'flac', 'm4a', 'aac', 'wav', 'ogg', 'opus', 'mp4', 'mkv', 'webm', 'mov'};
@@ -218,6 +227,8 @@ class AudioService {
   }
 
   static Future<void> initializeGlobalListener() async {
+    if (_globalListenerInitialized) return;
+    _globalListenerInitialized = true;
     await PlaybackFx.init(player);
 
     player.errorStream.listen(_onPlayerError);
