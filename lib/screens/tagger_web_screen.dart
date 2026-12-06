@@ -40,6 +40,23 @@ class _TaggerWebScreenState extends State<TaggerWebScreen> {
   String? _error;
 
   @override
+  void dispose() {
+    unawaited(_clearWebViewSession(_controller));
+    super.dispose();
+  }
+
+  Future<void> _clearWebViewSession(WebViewController? controller) async {
+    try {
+      if (controller != null) {
+        await controller.clearCache();
+      }
+      await WebViewCookieManager().clearCookies();
+    } catch (_) {
+      return;
+    }
+  }
+
+  @override
   void initState() {
     super.initState();
     _currentUri = widget.uri;
@@ -73,6 +90,16 @@ class _TaggerWebScreenState extends State<TaggerWebScreen> {
           onPageStarted: (url) {
             if (!mounted) return;
             final uri = Uri.tryParse(url);
+            if (uri != null && !_isApprovedHost(uri)) {
+              setState(() {
+                _progress = 0;
+                _error = 'This website is not an approved in-app source.';
+                _currentUri = uri;
+                _host = uri.host;
+                _controller = null;
+              });
+              return;
+            }
             setState(() {
               _progress = 0;
               _error = null;
@@ -83,6 +110,15 @@ class _TaggerWebScreenState extends State<TaggerWebScreen> {
           onPageFinished: (url) async {
             if (!mounted) return;
             final uri = Uri.tryParse(url);
+            if (uri != null && !_isApprovedHost(uri)) {
+              setState(() {
+                _progress = 0;
+                _error = 'This website is not an approved in-app source.';
+                _currentUri = uri;
+                _host = uri.host;
+              });
+              return;
+            }
             setState(() {
               _progress = 0;
               _currentUri = uri ?? _currentUri;
