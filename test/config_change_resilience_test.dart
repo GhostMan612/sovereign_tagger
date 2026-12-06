@@ -184,7 +184,7 @@ class _ResettingWorkbenchDoubleState extends State<_ResettingWorkbenchDouble> {
 }
 
 class _BuildListenerDouble extends StatefulWidget {
-  const _BuildListenerDouble({required this.probe});
+  const _BuildListenerDouble({super.key, required this.probe});
 
   final ValueNotifier<double> probe;
 
@@ -367,19 +367,20 @@ void main() {
         (tester) async {
       final probe = ValueNotifier<double>(0.0);
       addTearDown(probe.dispose);
-      final widget = _BuildListenerDouble(probe: probe);
+      final key = GlobalKey<_BuildListenerDoubleState>();
+      final widget = _BuildListenerDouble(key: key, probe: probe);
       await tester.pumpWidget(widget);
       await tester.pump();
 
       probe.value = 0.5;
       await tester.pump();
-      expect(find.text('DELIVERIES:1'), findsOneWidget);
+      expect(key.currentState!.deliveries, 1);
 
       await tester.pumpWidget(widget);
       await tester.pump();
       probe.value = 0.6;
       await tester.pump();
-      expect(find.text('DELIVERIES:3'), findsOneWidget);
+      expect(key.currentState!.deliveries, 3);
     });
   });
 
