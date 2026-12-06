@@ -33,3 +33,13 @@ QA PDF swapped to `testing_qa_complete_masterbook_v1_1.pdf` (1,602,350 bytes; 21
 - **QA-M15 gap FIXED in-book** — Pack 9 p.1 callout: versioned table/JSON with `device_model`, `android_api`, `git_sha`, `cold_start_ms`, `peak_rss_mb`, pass/fail evidence. Caveats: no storage location, no example JSON, **no timestamp and no test/suite name** in the field list. No device-results log exists yet in code.
 - **Two regressions in the book, carried as workspace rules** — the 24-hour flake-quarantine SLA ("fix flakes within 24 hours or quarantine") is DROPPED entirely, and the test-data-builders pattern (`make_user(role="admin")`) is DROPPED entirely. Keep both as standing practice despite the book dropping them.
 - **Still wrong, unchanged** — Pack 3 §4 YAML starter still pins `actions/checkout@v4` / `actions/upload-artifact@v4` (internal contradiction with Pack 9 §2 stands, resolved in favor of Pack 9 as before); `--cov-fail-under=80` still printed as a hard gate (ratchet rule stands). Delta track, not a full re-audit, for the QA lens.
+
+## v1.2 (6 Dec 2026) — Patched (Full QA-M14/QA-M15)
+
+QA PDF swapped to `testing_qa_complete_masterbook_v1_2.pdf` (1,601,566 bytes; 21 pp — still a patch revision, not an expansion). The Media/FFmpeg/yt-dlp PDF is untouched. Exactly ONE content change site.
+
+- **QA-M15 callout revised, Pack 9 p.1 — C2 FIXED** — the field list is now printed as a JSON object with a storage path (`docs/qa/device_results.json`) and the two missing fields added: `timestamp_utc` and `suite_name`. The v1.1 caveats (no storage location, no timestamp, no test/suite name) are all closed in-book. New decisions D15–D17: D15 adopt the v1.2 M15 field list verbatim; D16 single accumulating file vs one-file-per-run (book prints one path, not a policy — decide per repo); D17 status enum recommended `pass | fail | flaky | quarantined`.
+- **C4 partially restored** — the 24-hour number is back, but for flakes only ("fix flakes within 24h or quarantine"); the standalone Quarantine Policy callout is NOT restored, so D13 remains the authority for red builds generally.
+- **C5 still dropped** — test-data builders (`make_user(role="admin")`) remain out of the book; D14 standing practice unchanged.
+- **Still wrong, unchanged** — Pack 3 §4 YAML starter still pins `actions/checkout@v4` / `actions/upload-artifact@v4`; `--cov-fail-under=80` still printed as a hard gate (ratchet rule stands).
+- **C10 new** — the title overstates the patch: "v1.2 Patched: Full QA-M14/QA-M15" when the only content change is the M15 callout (M14 is unchanged from v1.1). Delta track, not a full re-audit, for the QA lens.
