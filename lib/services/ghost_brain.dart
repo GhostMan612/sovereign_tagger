@@ -210,6 +210,12 @@ class GhostBrain {
   static bool _warmingExemplars = false;
   static bool _warmingKb = false;
 
+  static void releaseCaches() {
+    _exemplars = null;
+    _nativeExemplars = null;
+    _nativeKbVectors = null;
+  }
+
   static const double kbMinRrfScore = 0.016;
   static const double semanticPlayNativeFloor = 0.28;
   static const double semanticPlayFallbackFloor = 0.16;
