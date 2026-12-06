@@ -1453,6 +1453,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ],
               const SizedBox(height: 12),
               OutlinedButton.icon(
+                key: const ValueKey('settings_whisper_action'),
                 onPressed: _downloadWhisper,
                 icon: _whisperDownloading
                     ? const Icon(Icons.close, color: Colors.redAccent, size: 16)
@@ -2287,6 +2288,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
                 const SizedBox(height: 12),
                 OutlinedButton.icon(
+                  key: const ValueKey('settings_check_ytdlp_update'),
                   onPressed: _isUpdating ? null : _updateYtDlp,
                   icon: _isUpdating
                       ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.orangeAccent))
@@ -2315,6 +2317,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             const SizedBox(width: 8),
                             const Expanded(child: Text("ON-BOARD PYTHON DOCTOR", style: TextStyle(fontFamily: 'ShareTechMono', fontWeight: FontWeight.bold, color: Colors.cyanAccent))),
                             OutlinedButton(
+                              key: const ValueKey('settings_diagnose'),
                               onPressed: _doctorState is DoctorChecking ? null : _runDoctor,
                               style: OutlinedButton.styleFrom(side: const BorderSide(color: Colors.cyanAccent), padding: const EdgeInsets.symmetric(horizontal: 12)),
                               child: switch (_doctorState) {

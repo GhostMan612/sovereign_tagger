@@ -8,6 +8,7 @@ class GhostMemoryResetButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return OutlinedButton.icon(
+      key: const ValueKey('memory_reset_open'),
       onPressed: () async {
         final confirm = await showDialog<bool>(
           context: context,
@@ -17,8 +18,8 @@ class GhostMemoryResetButton extends StatelessWidget {
             title: const Text("FORGET WHAT YOU'VE LEARNED?", style: TextStyle(fontFamily: 'ShareTechMono', color: Colors.redAccent)),
             content: const Text("Erases Ghost's play history, artist counts and name fixes from this phone. Nothing is recoverable.", style: TextStyle(fontFamily: 'ShareTechMono', color: Colors.white70, fontSize: 12)),
             actions: [
-              TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: const Text("KEEP IT", style: TextStyle(fontFamily: 'ShareTechMono', color: Colors.white70))),
-              TextButton(onPressed: () => Navigator.of(dialogContext).pop(true), child: const Text("FORGET IT", style: TextStyle(fontFamily: 'ShareTechMono', color: Colors.redAccent))),
+              TextButton(key: const ValueKey('memory_reset_keep'), onPressed: () => Navigator.of(dialogContext).pop(false), child: const Text("KEEP IT", style: TextStyle(fontFamily: 'ShareTechMono', color: Colors.white70))),
+              TextButton(key: const ValueKey('memory_reset_forget'), onPressed: () => Navigator.of(dialogContext).pop(true), child: const Text("FORGET IT", style: TextStyle(fontFamily: 'ShareTechMono', color: Colors.redAccent))),
             ],
           ),
         );

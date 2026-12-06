@@ -62,6 +62,7 @@ Future<void> _openScreen(WidgetTester tester) async {
   await tester.pumpWidget(MaterialApp(
     home: Builder(builder: (context) => Scaffold(
       body: ElevatedButton(
+        key: const ValueKey('test_open_sentinel'),
         onPressed: () => Navigator.of(context).push<void>(
           MaterialPageRoute<void>(builder: (_) => const SentinelScreen()),
         ),
@@ -69,7 +70,7 @@ Future<void> _openScreen(WidgetTester tester) async {
       ),
     )),
   ));
-  await tester.tap(find.text('OPEN_SENTINEL'));
+  await tester.tap(find.byKey(const ValueKey('test_open_sentinel')));
   await tester.pumpAndSettle();
   await tester.runAsync(() async {
     await SentinelStore.instance.ensureLoaded();
@@ -110,10 +111,7 @@ void _expectScreenAudit(SentinelHit hit, String action, String reason) {
 }
 
 PopupMenuButton<String> _menuControl(WidgetTester tester, SentinelHit hit) {
-  final row = find.ancestor(
-    of: find.text(hit.displayName),
-    matching: find.byType(Row),
-  ).first;
+  final row = find.byKey(ValueKey('sentinel_hit_${hit.id}'));
   final menu = find.descendant(
     of: row,
     matching: find.byWidgetPredicate((widget) => widget is PopupMenuButton<String>),
@@ -238,7 +236,13 @@ void main() {
     await _openScreen(tester);
 
     expect(SentinelStore.onOpenInForge, isNotNull);
-    expect(find.text(hit.displayName), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(ValueKey('sentinel_hit_${hit.id}')),
+        matching: find.text(hit.displayName),
+      ),
+      findsOneWidget,
+    );
     expect(requests, isEmpty);
     expect(store.byId(hit.id)!.status, SentinelStatus.open);
     expect(SovereignState.currentTab.value, 4);
@@ -269,7 +273,7 @@ void main() {
     _expectRequest(hit, requests);
     expect(GhostCommandBus.lastMountedForgePath, hit.path);
     expect(find.byType(SentinelScreen), findsNothing);
-    expect(find.text('OPEN_SENTINEL'), findsOneWidget);
+    expect(find.byKey(const ValueKey('test_open_sentinel')), findsOneWidget);
     expect(SentinelStore.onOpenInForge, isNull);
     final updated = store.byId(hit.id)!;
     expect(updated.status, SentinelStatus.inForge);
@@ -314,7 +318,7 @@ void main() {
     expect(opened, isTrue);
     _expectRequest(hit, requests);
     expect(find.byType(SentinelScreen), findsNothing);
-    expect(find.text('OPEN_SENTINEL'), findsOneWidget);
+    expect(find.byKey(const ValueKey('test_open_sentinel')), findsOneWidget);
     expect(SentinelStore.onOpenInForge, isNull);
     expect(store.byId(hit.id)!.status, SentinelStatus.inForge);
     _expectAudit(store.byId(hit.id)!, 'ghost/text');
@@ -339,7 +343,7 @@ void main() {
 
     expect(opened, isTrue);
     _expectRequest(hit, requests);
-    expect(find.text('OPEN_SENTINEL'), findsOneWidget);
+    expect(find.byKey(const ValueKey('test_open_sentinel')), findsOneWidget);
     expect(SentinelStore.onOpenInForge, isNull);
     final updated = store.byId(hit.id)!;
     expect(updated.status, SentinelStatus.inForge);
@@ -352,10 +356,7 @@ void main() {
 
   testWidgets('screen Forge menu action only prefills and does not claim Ghost authorship', (tester) async {
     await _openScreen(tester);
-    final row = find.ancestor(
-      of: find.text(hit.displayName),
-      matching: find.byType(Row),
-    ).first;
+    final row = find.byKey(ValueKey('sentinel_hit_${hit.id}'));
     final menu = find.descendant(
       of: row,
       matching: find.byWidgetPredicate((widget) => widget is PopupMenuButton<String>),
@@ -452,7 +453,7 @@ void main() {
     });
     await tester.pumpAndSettle();
     expect(find.text('IGNORE 1 HIT'), findsOneWidget);
-    await tester.tap(find.text('CONFIRM'));
+    await tester.tap(find.byKey(const ValueKey('sentinel_confirm')));
     await waitForScreenAudit(tester, hit.id, 'ignore');
 
     final updated = store.byId(hit.id)!;
@@ -473,7 +474,7 @@ void main() {
     });
     await tester.pumpAndSettle();
     expect(find.text('MARK 1 UNCOMPLETABLE'), findsOneWidget);
-    await tester.tap(find.text('CONFIRM'));
+    await tester.tap(find.byKey(const ValueKey('sentinel_confirm')));
     await waitForScreenAudit(tester, hit.id, 'mark_uncompletable');
 
     final updated = store.byId(hit.id)!;

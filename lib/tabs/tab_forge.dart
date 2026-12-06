@@ -667,9 +667,9 @@ class _TabForgeState extends State<TabForge> {
                     const SizedBox(height: 8),
                     Row(
                       children: [
-                        Expanded(child: _toolButton(icon: Icons.check, label: 'USE THIS', color: Colors.purpleAccent, onPressed: _isProcessing ? null : () => _applyGhostProposal(p))),
+                        Expanded(child: _toolButton(key: const ValueKey('forge_ghost_use_this'), icon: Icons.check, label: 'USE THIS', color: Colors.purpleAccent, onPressed: _isProcessing ? null : () => _applyGhostProposal(p))),
                         const SizedBox(width: 8),
-                        Expanded(child: _toolButton(icon: Icons.close, label: 'DISMISS', color: Colors.white54, onPressed: () => _dismissGhostProposal(p))),
+                        Expanded(child: _toolButton(key: const ValueKey('forge_ghost_dismiss'), icon: Icons.close, label: 'DISMISS', color: Colors.white54, onPressed: () => _dismissGhostProposal(p))),
                       ],
                     ),
                   ],
@@ -678,7 +678,7 @@ class _TabForgeState extends State<TabForge> {
           ],
           if (!_ghostProposalsLoading && (proposals == null || proposals.isEmpty)) ...[
             const SizedBox(height: 8),
-            _toolButton(icon: Icons.refresh, label: 'RETRY GUESS', color: Colors.purpleAccent, onPressed: _isProcessing ? null : () => _maybeFetchGhostProposals(allowIndexing: true)),
+            _toolButton(key: const ValueKey('forge_ghost_retry'), icon: Icons.refresh, label: 'RETRY GUESS', color: Colors.purpleAccent, onPressed: _isProcessing ? null : () => _maybeFetchGhostProposals(allowIndexing: true)),
           ],
         ],
       ),
@@ -1021,6 +1021,7 @@ class _TabForgeState extends State<TabForge> {
     return Padding(
       padding: const EdgeInsets.only(bottom: 12.0),
       child: TextField(
+        key: ValueKey('forge_field_$key'),
         controller: _ctrl[key],
         maxLines: multiLine ? 6 : 1,
         minLines: 1,
@@ -1040,8 +1041,9 @@ class _TabForgeState extends State<TabForge> {
     );
   }
 
-  Widget _toolButton({required IconData icon, required String label, required Color color, required VoidCallback? onPressed}) {
+  Widget _toolButton({required IconData icon, required String label, required Color color, required VoidCallback? onPressed, Key? key}) {
     return OutlinedButton.icon(
+      key: key,
       onPressed: onPressed,
       icon: Icon(icon, color: color, size: 18),
       label: Text(label, style: TextStyle(fontFamily: 'ShareTechMono', color: color, fontWeight: FontWeight.bold, fontSize: 12)),

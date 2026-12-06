@@ -2780,6 +2780,7 @@ class _TabWorkbenchState extends State<TabWorkbench> {
                           Row(
                             children: [
                               OutlinedButton(
+                                key: const ValueKey('workbench_save_preset'),
                                 onPressed: _isProcessing ? null : () async {
                                   var saved = true;
                                   String? failure;

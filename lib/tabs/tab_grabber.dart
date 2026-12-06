@@ -1600,8 +1600,9 @@ class _TabGrabberState extends State<TabGrabber> {
 
   Widget _b(String t) => Text(t, style: const TextStyle(fontFamily: 'VT323', fontSize: 15, color: Colors.white70, height: 1.35));
 
-  Widget _field(String label, TextEditingController controller, Color themeColor, {bool isNumber = false, bool enabled = true, ValueChanged<String>? onChanged, bool dense = false}) {
+  Widget _field(String label, TextEditingController controller, Color themeColor, {bool isNumber = false, bool enabled = true, ValueChanged<String>? onChanged, bool dense = false, Key? key}) {
     return TextField(
+      key: key,
       controller: controller,
       onChanged: onChanged,
       style: TextStyle(fontFamily: 'ShareTechMono', color: themeColor, fontSize: dense ? 13 : 15),
@@ -1762,6 +1763,7 @@ class _TabGrabberState extends State<TabGrabber> {
                 if (_isBusy && _lookupJobId != null) ...[
                   const SizedBox(height: 8),
                   OutlinedButton.icon(
+                    key: const ValueKey('grabber_cancel_lookup'),
                     onPressed: _cancelLookup,
                     icon: const Icon(Icons.cancel, color: Colors.redAccent),
                     label: const Text("CANCEL LOOKUP", style: TextStyle(fontFamily: 'ShareTechMono', color: Colors.white)),
@@ -1774,7 +1776,7 @@ class _TabGrabberState extends State<TabGrabber> {
                   child: Text("> $_statusMessage", textAlign: TextAlign.center, style: TextStyle(fontFamily: 'VT323', fontSize: 14, color: isErr ? Colors.redAccent : themeColor, height: 1.2)),
                 ),
                 const SizedBox(height: 14),
-                _field('LINK (PASTE OR SHARE INTO APP)', _urlController, themeColor),
+                _field('LINK (PASTE OR SHARE INTO APP)', _urlController, themeColor, key: const ValueKey('grabber_link_field')),
                 if (_siteBadge != null) ...[
                   const SizedBox(height: 8),
                   Align(
@@ -1811,6 +1813,7 @@ class _TabGrabberState extends State<TabGrabber> {
                     Expanded(
                       child: CyberTapFeedback(
                         child: OutlinedButton.icon(
+                          key: const ValueKey('grabber_max_audio'),
                           onPressed: _isBusy ? null : _quickAudio,
                           icon: Icon(Icons.graphic_eq, color: themeColor),
                           label: const Text("MAX AUDIO", style: TextStyle(fontFamily: 'ShareTechMono', color: Colors.white)),
@@ -1856,6 +1859,7 @@ class _TabGrabberState extends State<TabGrabber> {
                 ),
                 const SizedBox(height: 8),
                 OutlinedButton(
+                  key: const ValueKey('grabber_fetch_all_formats'),
                   onPressed: _isBusy ? null : _fetchAvailableFormats,
                   style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 14), side: const BorderSide(color: Colors.white24), backgroundColor: Colors.black),
                   child: Text(_isBusy ? 'WORKING...' : 'ADVANCED: FETCH ALL FORMATS / PLAYLIST', style: const TextStyle(fontFamily: 'ShareTechMono', fontSize: 13, color: Colors.white70)),
@@ -1885,9 +1889,9 @@ class _TabGrabberState extends State<TabGrabber> {
                 const SizedBox(height: 12),
                 const Text("> MEDIA HUNTER", style: TextStyle(fontFamily: 'ShareTechMono', fontSize: 14, fontWeight: FontWeight.bold, color: Colors.white70)),
                 const SizedBox(height: 10),
-                _field('ARTIST', _artistController, themeColor),
+                _field('ARTIST', _artistController, themeColor, key: const ValueKey('grabber_artist_field')),
                 const SizedBox(height: 10),
-                _field('SONG TITLE', _titleController, themeColor),
+                _field('SONG TITLE', _titleController, themeColor, key: const ValueKey('grabber_title_field')),
                 const SizedBox(height: 10),
                 Row(
                   children: [
@@ -1916,6 +1920,7 @@ class _TabGrabberState extends State<TabGrabber> {
                     Expanded(
                       flex: 2,
                       child: OutlinedButton.icon(
+                        key: const ValueKey('grabber_hunt'),
                         onPressed: _isBusy ? null : _executeHunterKiller,
                         icon: Icon(Icons.radar, color: themeColor),
                         label: Text("HUNT", style: TextStyle(fontFamily: 'ShareTechMono', color: themeColor, fontWeight: FontWeight.bold)),

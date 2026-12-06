@@ -84,7 +84,7 @@ void main() {
       isNull,
       reason: 'WaveformStudio peak extraction must fail silently, never leak an error',
     );
-    expect(find.text('SAVE PRESET'), findsOneWidget);
+    expect(find.byKey(const ValueKey('workbench_save_preset')), findsOneWidget);
   }
 
   Future<void> pumpUntil(WidgetTester tester, Finder finder) async {
@@ -121,8 +121,8 @@ void main() {
   testWidgets('SAVE PRESET shows the saved snackbar after all 15 writes land', (tester) async {
     await pumpWorkbench(tester);
 
-    await tester.ensureVisible(find.text('SAVE PRESET'));
-    await tester.tap(find.text('SAVE PRESET'));
+    await tester.ensureVisible(find.byKey(const ValueKey('workbench_save_preset')));
+    await tester.tap(find.byKey(const ValueKey('workbench_save_preset')));
     await pumpUntil(tester, find.textContaining('15-BAND EQ PRESET SAVED TO KERNEL'));
 
     for (var i = 0; i < 15; i++) {
@@ -136,8 +136,8 @@ void main() {
     writeGate = Completer<bool>();
     await pumpWorkbench(tester);
 
-    await tester.ensureVisible(find.text('SAVE PRESET'));
-    await tester.tap(find.text('SAVE PRESET'));
+    await tester.ensureVisible(find.byKey(const ValueKey('workbench_save_preset')));
+    await tester.tap(find.byKey(const ValueKey('workbench_save_preset')));
     for (var i = 0; i < 20 && !gateStarted; i++) {
       await tester.pump();
     }
@@ -155,8 +155,8 @@ void main() {
     failKey = 'flutter.eq15_band_3';
     await pumpWorkbench(tester);
 
-    await tester.ensureVisible(find.text('SAVE PRESET'));
-    await tester.tap(find.text('SAVE PRESET'));
+    await tester.ensureVisible(find.byKey(const ValueKey('workbench_save_preset')));
+    await tester.tap(find.byKey(const ValueKey('workbench_save_preset')));
     await pumpUntil(tester, find.textContaining('PRESET SAVE FAILED'));
     expect(find.textContaining('PREFERENCES WRITE REJECTED'), findsOneWidget);
     await disposeWorkbench(tester);
@@ -167,8 +167,8 @@ void main() {
     throwWrite = true;
     await pumpWorkbench(tester);
 
-    await tester.ensureVisible(find.text('SAVE PRESET'));
-    await tester.tap(find.text('SAVE PRESET'));
+    await tester.ensureVisible(find.byKey(const ValueKey('workbench_save_preset')));
+    await tester.tap(find.byKey(const ValueKey('workbench_save_preset')));
     await pumpUntil(tester, find.textContaining('PRESET SAVE FAILED'));
     expect(find.textContaining('TEST_WRITE_FAILED'), findsOneWidget);
     await disposeWorkbench(tester);

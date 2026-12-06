@@ -95,13 +95,37 @@ Future<void> _pump(WidgetTester tester) async {
   await tester.pump();
 }
 
-Finder _field(String label) => find.byWidgetPredicate((widget) => widget is TextField && widget.decoration?.labelText == label);
+Finder _field(String label) {
+  const keys = <String, ValueKey<String>>{
+    'TITLE': ValueKey('forge_field_TITLE'),
+    'ARTIST': ValueKey('forge_field_ARTIST'),
+    'ALBUM': ValueKey('forge_field_ALBUM'),
+    'ALBUM ARTIST': ValueKey('forge_field_ALBUM_ARTIST'),
+    'GENRE': ValueKey('forge_field_GENRE'),
+    'TRACK': ValueKey('forge_field_TRACK'),
+    'YEAR': ValueKey('forge_field_YEAR'),
+  };
+  final key = keys[label];
+  if (key == null) throw ArgumentError('No keyed forge field for label $label');
+  return find.byKey(key);
+}
+
+Finder _button(String label) {
+  const keys = <String, ValueKey<String>>{
+    'USE THIS': ValueKey('forge_ghost_use_this'),
+    'DISMISS': ValueKey('forge_ghost_dismiss'),
+    'RETRY GUESS': ValueKey('forge_ghost_retry'),
+  };
+  final key = keys[label];
+  if (key == null) throw ArgumentError('No keyed forge button for label $label');
+  return find.byKey(key);
+}
 
 String _value(WidgetTester tester, String label) => tester.widget<TextField>(_field(label)).controller!.text;
 
 Future<void> _tap(WidgetTester tester, String label) async {
-  await tester.ensureVisible(find.text(label));
-  await tester.tap(find.text(label));
+  await tester.ensureVisible(_button(label));
+  await tester.tap(_button(label));
   await _pump(tester);
 }
 
@@ -194,7 +218,7 @@ void main() {
     call.completion.complete(<GhostProposal>[harness.older]);
     await _pump(tester);
 
-    expect(find.text('USE THIS'), findsOneWidget);
+    expect(find.byKey(const ValueKey('forge_ghost_use_this')), findsOneWidget);
     expect(_value(tester, 'TITLE'), isEmpty);
     expect(_value(tester, 'ARTIST'), isEmpty);
     expect(_value(tester, 'ALBUM'), 'Mounted Album');
@@ -359,7 +383,7 @@ void main() {
 
     testWidgets('new retry wins over an older retry ${fail ? 'fault' : 'result'}', (tester) async {
       await harness.open(tester);
-      final retryButton = find.ancestor(of: find.text('RETRY GUESS'), matching: find.byWidgetPredicate((widget) => widget is OutlinedButton));
+      final retryButton = find.byKey(const ValueKey('forge_ghost_retry'));
       final retry = tester.widget<OutlinedButton>(retryButton).onPressed!;
       retry();
       retry();
@@ -420,7 +444,7 @@ void main() {
 
     expect(_value(tester, 'TITLE'), isEmpty);
     expect(_value(tester, 'ARTIST'), isEmpty);
-    expect(find.text('USE THIS'), findsOneWidget);
+    expect(find.byKey(const ValueKey('forge_ghost_use_this')), findsOneWidget);
     expect(find.text('UNSAVED'), findsNothing);
     await _finish(tester);
   });

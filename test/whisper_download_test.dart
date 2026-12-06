@@ -378,13 +378,13 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
     await tester.scrollUntilVisible(
-      find.text('DOWNLOAD WHISPER (~141 MB)'),
+      find.byKey(const ValueKey('settings_whisper_action')),
       300,
       scrollable: find.byType(Scrollable).first,
     );
     await tester.pump(const Duration(milliseconds: 100));
     expect(find.text('> WHISPER OFFLINE FALLBACK [141 MB]'), findsOneWidget);
-    expect(find.text('DOWNLOAD WHISPER (~141 MB)'), findsOneWidget);
+    expect(find.byKey(const ValueKey('settings_whisper_action')), findsOneWidget);
     expect(find.text('NOT INSTALLED'), findsOneWidget);
   });
 
@@ -433,17 +433,23 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
     await tester.scrollUntilVisible(
-      find.text('DOWNLOAD WHISPER (~141 MB)'),
+      find.byKey(const ValueKey('settings_whisper_action')),
       300,
       scrollable: find.byType(Scrollable).first,
     );
     await tester.pump(const Duration(milliseconds: 100));
     expect(find.text('NOT INSTALLED'), findsOneWidget);
 
-    await tester.tap(find.text('DOWNLOAD WHISPER (~141 MB)'));
+    await tester.tap(find.byKey(const ValueKey('settings_whisper_action')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
-    expect(find.text('CANCEL DOWNLOAD'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('settings_whisper_action')),
+        matching: find.text('CANCEL DOWNLOAD'),
+      ),
+      findsOneWidget,
+    );
     expect(find.byType(LinearProgressIndicator), findsOneWidget);
     for (var i = 0; i < 20 && client.requestedUris.isEmpty; i++) {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
@@ -481,8 +487,20 @@ void main() {
     }
     expect(find.text('READY'), findsOneWidget);
     expect(find.text('> INSTALLED — OFFLINE FALLBACK READY'), findsOneWidget);
-    expect(find.text('VERIFY WHISPER MODEL'), findsOneWidget);
-    expect(find.text('DOWNLOAD WHISPER (~141 MB)'), findsNothing);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('settings_whisper_action')),
+        matching: find.text('VERIFY WHISPER MODEL'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('settings_whisper_action')),
+        matching: find.text('DOWNLOAD WHISPER (~141 MB)'),
+      ),
+      findsNothing,
+    );
     expect(find.text('NOT INSTALLED'), findsNothing);
     expect(find.byType(LinearProgressIndicator), findsNothing);
     expect(find.text('> WHISPER MODEL READY — OFFLINE FALLBACK ENABLED'), findsOneWidget);
