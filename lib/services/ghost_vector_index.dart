@@ -155,6 +155,19 @@ class GhostVectorIndex {
     return File('${dir.path}/$_fileName');
   }
 
+  Future<void> clearIndex() async {
+    final f = await _indexFile();
+    if (f.existsSync()) await f.delete();
+    _records.clear();
+    _indexedMetadata.clear();
+    _warmLibrary = null;
+    _diskLoaded = false;
+    _diskLoading = null;
+    _loadedEngineId = 0;
+    _revision++;
+    state.value = const GhostVectorIndexState();
+  }
+
   void cancelIndexing() {
     _cancelRequested = true;
     _warmLibrary = null;

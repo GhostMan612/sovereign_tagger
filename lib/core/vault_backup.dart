@@ -49,6 +49,10 @@ class VaultBackupStores {
     required this.restoreVectors,
     required this.restoreMemory,
     required this.restoreLibrary,
+    required this.clearSentinel,
+    required this.clearVectors,
+    required this.clearMemory,
+    required this.clearLibrary,
   });
 
   factory VaultBackupStores.defaults() => VaultBackupStores(
@@ -76,6 +80,16 @@ class VaultBackupStores {
             .importIndexBytes(base64Decode(encoded)),
         restoreMemory: (blob) => GhostMemory.importBlob(blob),
         restoreLibrary: (json) => PlaylistStore.importLibraryJson(json),
+        clearSentinel: () => SentinelStore.instance.restoreSnapshotJson(
+            SentinelStore.instance.exportHitsJson(<SentinelHit>[])),
+        clearVectors: () => GhostVectorIndex.instance.clearIndex(),
+        clearMemory: () => GhostMemory.forgetAll(),
+        clearLibrary: () => PlaylistStore.importLibraryJson(jsonEncode(
+            <String, dynamic>{
+              'playlists': <dynamic>[],
+              'favorites': <dynamic>[],
+              'recent': <dynamic>[],
+            })),
       );
 
   final Future<String?> Function() exportSentinel;
@@ -86,6 +100,10 @@ class VaultBackupStores {
   final Future<void> Function(String encoded) restoreVectors;
   final Future<void> Function(String blob) restoreMemory;
   final Future<void> Function(String json) restoreLibrary;
+  final Future<void> Function() clearSentinel;
+  final Future<void> Function() clearVectors;
+  final Future<void> Function() clearMemory;
+  final Future<void> Function() clearLibrary;
 
   VaultBackupStores copyWith({
     Future<String?> Function()? exportSentinel,
@@ -96,6 +114,10 @@ class VaultBackupStores {
     Future<void> Function(String encoded)? restoreVectors,
     Future<void> Function(String blob)? restoreMemory,
     Future<void> Function(String json)? restoreLibrary,
+    Future<void> Function()? clearSentinel,
+    Future<void> Function()? clearVectors,
+    Future<void> Function()? clearMemory,
+    Future<void> Function()? clearLibrary,
   }) {
     return VaultBackupStores(
       exportSentinel: exportSentinel ?? this.exportSentinel,
@@ -106,6 +128,10 @@ class VaultBackupStores {
       restoreVectors: restoreVectors ?? this.restoreVectors,
       restoreMemory: restoreMemory ?? this.restoreMemory,
       restoreLibrary: restoreLibrary ?? this.restoreLibrary,
+      clearSentinel: clearSentinel ?? this.clearSentinel,
+      clearVectors: clearVectors ?? this.clearVectors,
+      clearMemory: clearMemory ?? this.clearMemory,
+      clearLibrary: clearLibrary ?? this.clearLibrary,
     );
   }
 }
