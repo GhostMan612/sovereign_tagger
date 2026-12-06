@@ -28,6 +28,7 @@ import '../core/feedback_settings.dart';
 import '../core/model_lifecycle.dart';
 import '../core/storage_client.dart';
 import '../core/vault_backup.dart';
+import '../core/vault_rollback.dart';
 import '../core/whisper_model.dart';
 import '../screens/main_shell.dart';
 import '../services/ghost_brain.dart';
@@ -704,67 +705,29 @@ class _SettingsScreenState extends State<SettingsScreen> {
       }
       
       final prefs = await SharedPreferences.getInstance();
-      
-
-      final settings = backup['settings'] as Map<String, dynamic>?;
-      if (settings != null) {
-        if (settings['genius_key'] != null) {
-          await SecretStore.write(prefs, 'genius_key', settings['genius_key'].toString());
-        }
-        await prefs.setString('acr_host', settings['acr_host'] ?? "");
-        if (settings['acr_key'] != null) {
-          await SecretStore.write(prefs, 'acr_key', settings['acr_key'].toString());
-        }
-        if (settings['acr_secret'] != null) {
-          await SecretStore.write(prefs, 'acr_secret', settings['acr_secret'].toString());
-        }
-        if (settings['hf_token'] != null) {
-          await SecretStore.write(prefs, 'hf_token', settings['hf_token'].toString());
-        }
-        await prefs.setDouble('crossfade_duration', settings['crossfade_duration'] ?? 0.0);
-        await prefs.setBool('gapless_enabled', settings['gapless_enabled'] ?? true);
-        if (settings['accent_color'] != null) {
-          await prefs.setInt('accent_color', settings['accent_color']);
-          SovereignState.accentColor.value = Color(settings['accent_color']);
-        }
-        if (settings['fx_backdrop_enabled'] != null) {
-          await FeedbackSettings.setBackdrop(settings['fx_backdrop_enabled'] == true);
-        }
-        if (settings['fx_backdrop_intensity'] is num) {
-          await FeedbackSettings.setBackdropIntensity((settings['fx_backdrop_intensity'] as num).toDouble());
-        }
-      }
-      
-
-      final eqPresets = backup['eq_presets'] as Map<String, dynamic>?;
-      if (eqPresets != null) {
-        for (int i = 0; i < 15; i++) {
-          final val = eqPresets['band_$i'];
-          if (val != null) await prefs.setDouble('eq15_band_$i', val.toDouble());
-        }
-      }
-      
-
-      final playlists = backup['playlists'] as Map<String, dynamic>?;
-      if (playlists != null && playlists['persist_queue'] != null) {
-        final queue = Map<String, dynamic>.from(playlists['persist_queue'] as Map);
-        await prefs.setString('persist_queue', jsonEncode({'paths': queue['paths'] ?? []}));
-        await prefs.setString('persist_queue_pos', jsonEncode({'index': queue['index'] ?? 0, 'positionMs': queue['positionMs'] ?? 0}));
-      }
-
-      final restoredStores = <String>[];
-      final failedStores = <String>[];
-      if (backupVersion == 2) {
-        final restoreResult = await restoreVaultBackupPayload(backup);
-        restoredStores.addAll(restoreResult.restored);
-        failedStores.addAll(restoreResult.failed);
-      }
-      
+      final result = await runStagedBackupRestore(
+        backup,
+        backupVersion: backupVersion,
+        prefs: prefs,
+      );
+      await FeedbackSettings.load(prefs);
+      final accent = prefs.getInt('accent_color');
+      if (accent != null) SovereignState.accentColor.value = Color(accent);
       if (!mounted) return;
       _loadKeys();
-      final restored = ['Settings', 'EQ', 'Queue', ...restoredStores];
-      final failed = failedStores.isEmpty ? '' : '\nFailed: ${failedStores.join('; ')}';
-      setState(() => _backupStatus = "RESTORE COMPLETE ✓\n${restored.join(' + ')} restored.$failed Restart recommended.");
+      if (result.succeeded) {
+        final retained = result.journalRetained
+            ? '\nRollback journal could not be removed: ${result.journalPath}'
+            : '';
+        setState(() => _backupStatus = "RESTORE COMPLETE ✓\n${result.restored.join(' + ')} restored.$retained Restart recommended.");
+      } else if (result.rolledBack) {
+        final rollbackNote = result.rollbackErrors.isEmpty
+            ? 'Prior state restored.'
+            : 'Rollback had errors: ${result.rollbackErrors.join('; ')}';
+        setState(() => _backupStatus = "ERR: Restore failed — $rollbackNote\nFailed: ${result.failed.join('; ')}\nPrior-state journal retained at ${result.journalPath}");
+      } else {
+        setState(() => _backupStatus = "ERR: Restore refused — nothing was written.\n${result.failed.join('; ')}");
+      }
     } catch (e) {
       if (!mounted) return;
       setState(() => _backupStatus = "ERR: Restore Fault: $e");
