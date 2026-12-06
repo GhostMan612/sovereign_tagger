@@ -84,12 +84,12 @@ class _TaggerWebScreenState extends State<TaggerWebScreen> {
             if (!mounted) return;
             final uri = Uri.tryParse(url);
             if (uri != null && !_isApprovedHost(uri)) {
-              unawaited(controller.stopLoading());
               setState(() {
                 _progress = 0;
                 _error = 'This website is not an approved in-app source.';
                 _currentUri = uri;
                 _host = uri.host;
+                _controller = null;
               });
               return;
             }
