@@ -34,8 +34,28 @@ class SecretStore {
     return '';
   }
 
-  static Future<List<String>> migrateLegacyTokens(SharedPreferences prefs) async {
+  static const String bootSweepFailurePrefsKey =
+      'secret_store_boot_sweep_failed_keys';
+
+  static List<String> bootSweepFailures(SharedPreferences prefs) {
+    return prefs.getStringList(bootSweepFailurePrefsKey) ?? const [];
+  }
+
+  static Future<void> recordBootSweepFailures(
+    SharedPreferences prefs,
+    List<String> failedKeys,
+  ) async {
+    if (failedKeys.isEmpty) {
+      await prefs.remove(bootSweepFailurePrefsKey);
+      return;
+    }
+    await prefs.setStringList(bootSweepFailurePrefsKey, failedKeys);
+  }
+
+  static Future<({List<String> migrated, Map<String, String> failed})>
+      migrateLegacyTokens(SharedPreferences prefs) async {
     final migrated = <String>[];
+    final failed = <String, String>{};
     for (final key in migratedKeys) {
       final legacy = prefs.getString(key) ?? '';
       if (legacy.isEmpty) continue;
@@ -51,9 +71,10 @@ class SecretStore {
         migrated.add(key);
       } catch (e) {
         debugPrint('SecretStore: legacy migration failed for $key, plaintext left in place: $e');
+        failed[key] = e.toString();
       }
     }
-    return migrated;
+    return (migrated: migrated, failed: failed);
   }
 
   static Future<void> write(SharedPreferences prefs, String key, String value) async {
