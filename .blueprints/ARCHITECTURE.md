@@ -6,7 +6,7 @@
 main() ──▶ SharedPreferences(accent_color) ──▶ MaterialApp(dark, seed=accent)
         └─▶ SplashScreen._bootSequence()
               ├─ FFmpegKitExtended.initialize()
-              ├─ storage/autoImportConfig (device-local SOV2:K AES-GCM, legacy XOR migration → prefs)
+              ├─ storage/autoImportConfig (device-local SOV2:K AES-GCM → prefs; legacy XOR rejected in PR-L)
               └─ pushReplacement ▶ MainShell (Stack → CyberBackdrop shader variant per tab → AnimatedTabStack → mini-player → CyberNavBar)
 ```
 
