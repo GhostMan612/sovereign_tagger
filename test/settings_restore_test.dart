@@ -508,4 +508,185 @@ void main() {
       await assertOldStores();
     });
   });
+
+  group('T2B manifest + schema versioning', () {
+    test('manifest carries app_version and per-store digests', () async {
+      final payload = await buildNewPayload();
+      final manifest = buildVaultBackupManifest(
+        payload,
+        appVersion: '1.0.0-test',
+        createdAt: '2026-12-06T00:00:00Z',
+      );
+      expect(manifest['format_version'], 1);
+      expect(manifest['app_version'], '1.0.0-test');
+      expect(manifest['created_at'], '2026-12-06T00:00:00Z');
+      final stores = manifest['stores'] as Map<String, dynamic>;
+      expect(
+        stores.keys.toSet(),
+        <String>{
+          vaultBackupSentinelKey,
+          vaultBackupVectorsKey,
+          vaultBackupMemoryKey,
+          vaultBackupLibraryKey,
+        },
+      );
+      final sentinelDigest =
+          stores[vaultBackupSentinelKey] as Map<String, dynamic>;
+      final expected = vaultBackupStoreDigest(
+        payload[vaultBackupSentinelKey] as String,
+      );
+      expect(sentinelDigest['bytes'], expected['bytes']);
+      expect(sentinelDigest['sha256'], expected['sha256']);
+      final stamped = Map<String, dynamic>.of(payload)
+        ..['manifest'] = manifest;
+      final check = verifyVaultBackupManifest(stamped);
+      expect(check.errors, isEmpty);
+      expect(check.isLegacy, isFalse);
+    });
+
+    test('tampered store fails manifest verification and refuses restore',
+        () async {
+      final payload = await buildNewPayload();
+      payload['manifest'] = buildVaultBackupManifest(
+        payload,
+        appVersion: '1.0.0-test',
+      );
+      final sentinel = payload[vaultBackupSentinelKey] as String;
+      payload[vaultBackupSentinelKey] = sentinel.replaceFirst('n1', 'nx');
+      final check = verifyVaultBackupManifest(payload);
+      expect(check.errors, <String>['Sentinel index digest mismatch']);
+      final prefs = await SharedPreferences.getInstance();
+      final result = await runStagedBackupRestore(
+        payload,
+        backupVersion: 2,
+        prefs: prefs,
+        readSecret: fakeReadSecret,
+        writeSecret: fakeWriteSecret,
+        docsDir: sandbox,
+      );
+      expect(result.succeeded, isFalse);
+      expect(result.rolledBack, isFalse);
+      expect(result.failed, <String>['Sentinel index digest mismatch']);
+      expect(await journalDir().exists(), isFalse);
+      await assertOldPrefs(prefs);
+      await assertOldStores();
+    });
+
+    test('legacy backup without a manifest restores with a notice',
+        () async {
+      final payload = await buildNewPayload();
+      final prefs = await SharedPreferences.getInstance();
+      final result = await runStagedBackupRestore(
+        payload,
+        backupVersion: 2,
+        prefs: prefs,
+        readSecret: fakeReadSecret,
+        writeSecret: fakeWriteSecret,
+        docsDir: sandbox,
+      );
+      expect(result.succeeded, isTrue);
+      expect(
+        result.warnings,
+        <String>[
+          'Legacy backup — no integrity manifest; digests not verified.',
+        ],
+      );
+      await assertNewStores();
+      expect(await journalDir().exists(), isFalse);
+    });
+
+    test('v1 restore warns that the vault stores were not included',
+        () async {
+      final payload = await buildNewPayload();
+      final prefs = await SharedPreferences.getInstance();
+      final result = await runStagedBackupRestore(
+        payload,
+        backupVersion: 1,
+        prefs: prefs,
+        readSecret: fakeReadSecret,
+        writeSecret: fakeWriteSecret,
+        docsDir: sandbox,
+      );
+      expect(result.succeeded, isTrue);
+      expect(result.restored, <String>['Settings', 'EQ', 'Queue']);
+      expect(
+        result.warnings,
+        <String>[
+          'Legacy backup — no integrity manifest; digests not verified.',
+          'Vault stores not included in this backup (v1); settings, EQ, and queue restored only.',
+        ],
+      );
+      await assertOldStores();
+      expect(await journalDir().exists(), isFalse);
+    });
+
+    test('playlist export stamps schemaVersion; import refuses future versions',
+        () async {
+      await PlaylistStore.load();
+      final exported = PlaylistStore.exportLibraryJson();
+      final decoded = jsonDecode(exported) as Map<String, dynamic>;
+      expect(decoded['schemaVersion'], 1);
+      final future = Map<String, dynamic>.of(decoded)..['schemaVersion'] = 2;
+      await expectLater(
+        PlaylistStore.importLibraryJson(jsonEncode(future)),
+        throwsA(
+          isA<FormatException>().having(
+            (e) => e.message,
+            'message',
+            contains('Unsupported playlist library schema'),
+          ),
+        ),
+      );
+      expect(
+        PlaylistStore.playlists.value.map((p) => p.name),
+        ['Road Trip'],
+      );
+      final badType = Map<String, dynamic>.of(decoded)
+        ..['schemaVersion'] = 'one';
+      await expectLater(
+        PlaylistStore.importLibraryJson(jsonEncode(badType)),
+        throwsA(isA<FormatException>()),
+      );
+      final legacy = Map<String, dynamic>.of(decoded)
+        ..remove('schemaVersion');
+      await PlaylistStore.importLibraryJson(jsonEncode(legacy));
+      expect(
+        PlaylistStore.playlists.value.map((p) => p.name),
+        ['Road Trip'],
+      );
+    });
+
+    test('library schemaVersion above 1 is refused before any write',
+        () async {
+      final payload = await buildNewPayload();
+      final library =
+          jsonDecode(payload[vaultBackupLibraryKey] as String)
+              as Map<String, dynamic>;
+      library['schemaVersion'] = 2;
+      payload[vaultBackupLibraryKey] = jsonEncode(library);
+      payload['manifest'] = buildVaultBackupManifest(
+        payload,
+        appVersion: '1.0.0-test',
+      );
+      final prefs = await SharedPreferences.getInstance();
+      final result = await runStagedBackupRestore(
+        payload,
+        backupVersion: 2,
+        prefs: prefs,
+        readSecret: fakeReadSecret,
+        writeSecret: fakeWriteSecret,
+        docsDir: sandbox,
+      );
+      expect(result.succeeded, isFalse);
+      expect(result.rolledBack, isFalse);
+      expect(result.failed, hasLength(1));
+      expect(
+        result.failed.first,
+        contains('Unsupported playlist library schema'),
+      );
+      expect(await journalDir().exists(), isFalse);
+      await assertOldPrefs(prefs);
+      await assertOldStores();
+    });
+  });
 }

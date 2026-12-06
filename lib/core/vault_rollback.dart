@@ -79,6 +79,7 @@ class StagedRestoreResult {
     required this.rollbackErrors,
     required this.journalRetained,
     required this.journalPath,
+    required this.warnings,
   });
 
   final List<String> restored;
@@ -87,6 +88,7 @@ class StagedRestoreResult {
   final List<String> rollbackErrors;
   final bool journalRetained;
   final String? journalPath;
+  final List<String> warnings;
 
   bool get succeeded => failed.isEmpty && !rolledBack;
 }
@@ -276,6 +278,14 @@ List<String> validateRestorePayload(Map<String, dynamic> backup) {
       final decoded = jsonDecode(libraryJson);
       if (decoded is! Map<String, dynamic>) {
         throw const FormatException('Playlist backup is not an object');
+      }
+      final rawVersion = decoded['schemaVersion'];
+      if (rawVersion is int && rawVersion > PlaylistStore.schemaVersion) {
+        throw const FormatException('Unsupported playlist library schema');
+      }
+      if (rawVersion != null && rawVersion is! int) {
+        throw const FormatException(
+            'Playlist library schemaVersion is not an integer');
       }
       final parsedPlaylists =
           ((decoded['playlists'] as List?) ?? const []).whereType<Map>().map(
@@ -577,6 +587,30 @@ Future<StagedRestoreResult> runStagedBackupRestore(
       rollbackErrors: <String>[],
       journalRetained: false,
       journalPath: null,
+      warnings: <String>[],
+    );
+  }
+  final warnings = <String>[];
+  final manifestCheck = verifyVaultBackupManifest(backup);
+  if (manifestCheck.errors.isNotEmpty) {
+    return StagedRestoreResult(
+      restored: <String>[],
+      failed: manifestCheck.errors,
+      rolledBack: false,
+      rollbackErrors: <String>[],
+      journalRetained: false,
+      journalPath: null,
+      warnings: warnings,
+    );
+  }
+  if (manifestCheck.isLegacy) {
+    warnings.add(
+      'Legacy backup — no integrity manifest; digests not verified.',
+    );
+  }
+  if (backupVersion == 1) {
+    warnings.add(
+      'Vault stores not included in this backup (v1); settings, EQ, and queue restored only.',
     );
   }
   final VaultRollbackSnapshot snapshot;
@@ -594,6 +628,7 @@ Future<StagedRestoreResult> runStagedBackupRestore(
       rollbackErrors: <String>[],
       journalRetained: false,
       journalPath: null,
+      warnings: warnings,
     );
   }
   try {
@@ -606,6 +641,7 @@ Future<StagedRestoreResult> runStagedBackupRestore(
       rollbackErrors: <String>[],
       journalRetained: false,
       journalPath: null,
+      warnings: warnings,
     );
   }
   final restored = <String>[];
@@ -642,6 +678,7 @@ Future<StagedRestoreResult> runStagedBackupRestore(
       rollbackErrors: rollbackErrors,
       journalRetained: true,
       journalPath: journalDir.path,
+      warnings: warnings,
     );
   }
   var journalRetained = false;
@@ -657,5 +694,6 @@ Future<StagedRestoreResult> runStagedBackupRestore(
     rollbackErrors: <String>[],
     journalRetained: journalRetained,
     journalPath: journalRetained ? journalDir.path : null,
+    warnings: warnings,
   );
 }
