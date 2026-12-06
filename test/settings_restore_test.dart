@@ -552,7 +552,7 @@ void main() {
         appVersion: '1.0.0-test',
       );
       final sentinel = payload[vaultBackupSentinelKey] as String;
-      payload[vaultBackupSentinelKey] = sentinel.replaceFirst('h1', 'hx');
+      payload[vaultBackupSentinelKey] = sentinel.replaceFirst('n1', 'nx');
       final check = verifyVaultBackupManifest(payload);
       expect(check.errors, <String>['Sentinel index digest mismatch']);
       final prefs = await SharedPreferences.getInstance();
