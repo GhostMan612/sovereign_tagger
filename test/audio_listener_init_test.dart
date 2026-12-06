@@ -32,7 +32,7 @@ void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
     loopModeCalls.clear();
-    for (var id = 0; id < 3; id++) {
+    for (var id = 0; id < 10; id++) {
       messenger.setMockMethodCallHandler(
         MethodChannel('com.ryanheise.just_audio.methods.$id'),
         (call) async {
@@ -45,6 +45,10 @@ void main() {
         (_) async => null,
       );
     }
+    messenger.setMockMethodCallHandler(
+      const MethodChannel('com.sovereign.tagger/widget'),
+      (_) async => null,
+    );
     messenger.setMockMethodCallHandler(
       const MethodChannel('com.ryanheise.audio_session'),
       (call) async {
@@ -63,7 +67,7 @@ void main() {
 
   tearDown(() {
     AudioService.resetGlobalListenerForTest();
-    for (var id = 0; id < 3; id++) {
+    for (var id = 0; id < 10; id++) {
       messenger.setMockMethodCallHandler(
         MethodChannel('com.ryanheise.just_audio.methods.$id'),
         null,
@@ -73,6 +77,10 @@ void main() {
         null,
       );
     }
+    messenger.setMockMethodCallHandler(
+      const MethodChannel('com.sovereign.tagger/widget'),
+      null,
+    );
     messenger.setMockMethodCallHandler(
       const MethodChannel('com.ryanheise.audio_session'),
       null,
