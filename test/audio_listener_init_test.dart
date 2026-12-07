@@ -10,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sovereign_tagger/core/audio_handler.dart';
+import 'package:sovereign_tagger/core/playback_fx.dart';
 import 'package:sovereign_tagger/screens/main_shell.dart';
 
 void main() {
@@ -135,5 +136,44 @@ void main() {
     second.dispose();
     expect(second.isDisposed, isTrue);
     expect(second.subscriptionCount, 0);
+  });
+
+  test('failed first init leaves the guard unset; retry recovers and attaches listeners',
+      () async {
+    expect(AudioService.globalListenerInitialized, isFalse);
+
+    PlaybackFx.initOverrideForTest = (_) async {
+      throw StateError('forced PlaybackFx.init failure');
+    };
+    addTearDown(() => PlaybackFx.initOverrideForTest = null);
+
+    await expectLater(
+      AudioService.initializeGlobalListener(),
+      throwsStateError,
+    );
+    expect(AudioService.globalListenerInitialized, isFalse);
+
+    PlaybackFx.initOverrideForTest = null;
+    await AudioService.initializeGlobalListener();
+    expect(AudioService.globalListenerInitialized, isTrue);
+
+    final loopModes = <LoopMode>[];
+    final subscription =
+        AudioService.player.loopModeStream.listen(loopModes.add);
+    addTearDown(subscription.cancel);
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    loopModes.clear();
+
+    AudioService.repeatMode.value = PlaybackRepeat.all;
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    expect(loopModes, contains(LoopMode.all));
+
+    await AudioService.initializeGlobalListener();
+    expect(AudioService.globalListenerInitialized, isTrue);
+
+    loopModes.clear();
+    AudioService.repeatMode.value = PlaybackRepeat.off;
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    expect(loopModes, contains(LoopMode.off));
   });
 }

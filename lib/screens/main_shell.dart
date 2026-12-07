@@ -230,7 +230,6 @@ class AudioService {
 
   static Future<void> initializeGlobalListener() async {
     if (_globalListenerInitialized) return;
-    _globalListenerInitialized = true;
     await PlaybackFx.init(player);
 
     player.errorStream.listen(_onPlayerError);
@@ -322,6 +321,7 @@ class AudioService {
     speedFactor.addListener(() {
       player.setSpeed(speedFactor.value);
     });
+    _globalListenerInitialized = true;
 
     SharedPreferences.getInstance().then((prefs) {
       final saved = prefs.getDouble('playback_speed');

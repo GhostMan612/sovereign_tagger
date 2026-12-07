@@ -25,6 +25,9 @@ class PlaybackFx {
   static String _attachedBackend = 'pending';
   static AudioPlayer? _player;
   static double _rgVolume = 1.0;
+
+  @visibleForTesting
+  static Future<void> Function(AudioPlayer)? initOverrideForTest;
   static double _rgBoostDb = 0.0;
   static double _fadeFactor = 1.0;
   static double _sleepFactor = 1.0;
@@ -35,6 +38,8 @@ class PlaybackFx {
   static AudioPipeline createPipeline() => AudioPipeline(androidAudioEffects: const []);
 
   static Future<void> init(AudioPlayer player) async {
+    final override = initOverrideForTest;
+    if (override != null) return override(player);
     _player = player;
     try {
       final prefs = await SharedPreferences.getInstance();
