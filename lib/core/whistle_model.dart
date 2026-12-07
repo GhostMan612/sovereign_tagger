@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'model_digest.dart';
+import 'model_download.dart';
 import 'secure_redirect.dart';
 
 class WhistleModel {
@@ -21,6 +22,13 @@ class WhistleModel {
   static HttpClient? _activeClient;
   static Future<File>? _pendingEnsure;
 
+  static HttpClient Function()? httpClientFactoryForTest;
+  static int? expectedBytesForTest;
+  static String? expectedSha256ForTest;
+
+  static int get _effectiveExpectedBytes => expectedBytesForTest ?? expectedBytes;
+  static String get _effectiveExpectedSha256 => expectedSha256ForTest ?? expectedSha256;
+
   static Future<File> file() async {
     final dir = Directory('${(await getApplicationSupportDirectory()).path}/whistle_model');
     if (!dir.existsSync()) dir.createSync(recursive: true);
@@ -29,7 +37,7 @@ class WhistleModel {
 
   static Future<bool> isReady() async {
     final f = await file();
-    return ModelDigest.matches(f, bytes: expectedBytes, sha256Hex: expectedSha256);
+    return ModelDigest.matches(f, bytes: _effectiveExpectedBytes, sha256Hex: _effectiveExpectedSha256);
   }
 
   static Future<File> ensure({void Function(String stage, double progress)? onProgress}) {
@@ -38,7 +46,7 @@ class WhistleModel {
 
   static Future<File> _ensureOnce(void Function(String stage, double progress)? onProgress) async {
     final target = await file();
-    if (await ModelDigest.matches(target, bytes: expectedBytes, sha256Hex: expectedSha256)) return target;
+    if (await ModelDigest.matches(target, bytes: _effectiveExpectedBytes, sha256Hex: _effectiveExpectedSha256)) return target;
     _prepareCanceled = false;
 
     try {
@@ -58,17 +66,19 @@ class WhistleModel {
     }
 
     final part = File('${target.path}.part');
-    final client = HttpClient()..connectionTimeout = const Duration(seconds: 25);
+    final client = (httpClientFactoryForTest?.call() ?? HttpClient())..connectionTimeout = const Duration(seconds: 25);
     _activeClient = client;
     try {
-      final response = await openFollowingSecureRedirects(
-        client,
-        Uri.parse(downloadUrl),
-        isAllowedHost: isHuggingFaceAuthHost,
-        headersFor: (uri) => <String, String>{HttpHeaders.userAgentHeader: 'SovereignTagger/2.0'},
-        checkCancelled: () {
-          if (_prepareCanceled) throw const HttpException('Model preparation canceled');
-        },
+      final response = await ModelDownloadTimeouts.timedRequest(
+        openFollowingSecureRedirects(
+          client,
+          Uri.parse(downloadUrl),
+          isAllowedHost: isHuggingFaceAuthHost,
+          headersFor: (uri) => <String, String>{HttpHeaders.userAgentHeader: 'SovereignTagger/2.0'},
+          checkCancelled: () {
+            if (_prepareCanceled) throw const HttpException('Model preparation canceled');
+          },
+        ),
       );
       if (response.statusCode != 200) {
         throw HttpException('Whistle model download failed: HTTP ${response.statusCode}');
@@ -77,7 +87,7 @@ class WhistleModel {
       var received = 0;
       final sink = part.openWrite();
       try {
-        await for (final chunk in response) {
+        await for (final chunk in ModelDownloadTimeouts.timedBody(response)) {
           if (_prepareCanceled) throw const HttpException('Model preparation canceled');
           sink.add(chunk);
           received += chunk.length;
@@ -90,8 +100,8 @@ class WhistleModel {
       await ModelDigest.installVerifiedPart(
         target,
         part,
-        expectedBytes: expectedBytes,
-        sha256Hex: expectedSha256,
+        expectedBytes: _effectiveExpectedBytes,
+        sha256Hex: _effectiveExpectedSha256,
       );
       _prepareCanceled = false;
       return target;

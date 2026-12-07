@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'model_digest.dart';
+import 'model_download.dart';
 import 'secure_redirect.dart';
 
 class WhisperModel {
@@ -68,21 +69,23 @@ class WhisperModel {
     final client = (httpClientFactoryForTest?.call() ?? HttpClient())..connectionTimeout = const Duration(seconds: 20);
     _activeClient = client;
     try {
-      final response = await openFollowingSecureRedirects(
-        client,
-        Uri.parse(downloadUrl),
-        isAllowedHost: isHuggingFaceAuthHost,
-        headersFor: (uri) => <String, String>{HttpHeaders.userAgentHeader: 'SovereignTagger/2.0'},
-        checkCancelled: () {
-          if (_prepareCanceled) throw const HttpException('Model preparation canceled');
-        },
+      final response = await ModelDownloadTimeouts.timedRequest(
+        openFollowingSecureRedirects(
+          client,
+          Uri.parse(downloadUrl),
+          isAllowedHost: isHuggingFaceAuthHost,
+          headersFor: (uri) => <String, String>{HttpHeaders.userAgentHeader: 'SovereignTagger/2.0'},
+          checkCancelled: () {
+            if (_prepareCanceled) throw const HttpException('Model preparation canceled');
+          },
+        ),
       );
       if (response.statusCode != 200) throw HttpException('Model download failed: HTTP ${response.statusCode}');
       final total = response.contentLength;
       var received = 0;
       final sink = part.openWrite();
       try {
-        await for (final chunk in response) {
+        await for (final chunk in ModelDownloadTimeouts.timedBody(response)) {
           if (_prepareCanceled) throw HttpException('Model preparation canceled');
           sink.add(chunk);
           received += chunk.length;

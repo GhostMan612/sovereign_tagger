@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 
+import 'model_download.dart';
 import 'secure_redirect.dart';
 
 class _DownloadCandidate {
@@ -77,6 +78,8 @@ class EmbeddingModel {
 
   static bool _downloadCanceled = false;
   static HttpClient? _activeClient;
+
+  static HttpClient Function()? httpClientFactoryForTest;
 
   static String _sanitizeToken(String? raw) {
     var t = (raw ?? '').trim();
@@ -363,10 +366,12 @@ class EmbeddingModel {
     void Function(String stage, double progress)? onProgress,
   }) async {
     final part = File('${target.path}.part');
-    final client = HttpClient()..connectionTimeout = const Duration(seconds: 30);
+    final client = (httpClientFactoryForTest?.call() ?? HttpClient())..connectionTimeout = const Duration(seconds: 30);
     _activeClient = client;
     try {
-      final resp = await _openFollowingRedirects(client, Uri.parse(url), hfToken);
+      final resp = await ModelDownloadTimeouts.timedRequest(
+        _openFollowingRedirects(client, Uri.parse(url), hfToken),
+      );
       if (resp.statusCode == 401 || resp.statusCode == 403) {
         await resp.drain<void>();
         throw HttpException('HTTP ${resp.statusCode} (gated auth/license required)');
@@ -384,7 +389,7 @@ class EmbeddingModel {
       var received = 0;
       final sink = part.openWrite();
       try {
-        await for (final chunk in resp) {
+        await for (final chunk in ModelDownloadTimeouts.timedBody(resp)) {
           if (_downloadCanceled) {
             throw const HttpException('Model download canceled');
           }
