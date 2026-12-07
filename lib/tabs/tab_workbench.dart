@@ -41,6 +41,23 @@ class TabWorkbench extends StatefulWidget {
 
   static final ValueNotifier<bool> processingNotifier = ValueNotifier<bool>(false);
 
+  static Future<String> writeReplayGainTags({
+    required String filePath,
+    required Map<String, String> metadata,
+  }) async {
+    const id3Channel = MethodChannel('com.sovereign.tagger/id3');
+    try {
+      final ok = await id3Channel.invokeMethod(
+        'writeTags',
+        {'filePath': filePath, 'metadata': metadata},
+      );
+      if (ok == true) return 'TAGS WRITTEN ✓';
+      return 'Scan Complete (Tag Write Failed: writeTags returned false)';
+    } catch (e) {
+      return 'Scan Complete (Tag Write Failed: $e)';
+    }
+  }
+
   @override
   State<TabWorkbench> createState() => _TabWorkbenchState();
 }
@@ -241,22 +258,19 @@ class _TabWorkbenchState extends State<TabWorkbench> {
         _replayGainReport = "Track Gain: ${tg.toStringAsFixed(2)} dB\nTrack Peak: ${tp.toStringAsFixed(6)}\nAlbum Gain: ${ag.toStringAsFixed(2)} dB\nAlbum Peak: ${ap.toStringAsFixed(6)}";
 
 
-        const id3Channel = MethodChannel('com.sovereign.tagger/id3');
         final metadata = <String, String>{
           'REPLAYGAIN_TRACK_GAIN': '${tg.toStringAsFixed(2)} dB',
           'REPLAYGAIN_TRACK_PEAK': tp.toStringAsFixed(6),
           'REPLAYGAIN_ALBUM_GAIN': '${ag.toStringAsFixed(2)} dB',
           'REPLAYGAIN_ALBUM_PEAK': ap.toStringAsFixed(6),
         };
-        
-        try {
-          await id3Channel.invokeMethod('writeTags', {'filePath': _selectedFilePath, 'metadata': metadata});
-          if (!mounted) return;
-          setState(() => _replayGainReport = "TAGS WRITTEN ✓\n$_replayGainReport");
-        } catch (e) {
-          if (!mounted) return;
-          setState(() => _replayGainReport = "Scan Complete (Tag Write Failed: $e)\n$_replayGainReport");
-        }
+
+        final line = await TabWorkbench.writeReplayGainTags(
+          filePath: _selectedFilePath,
+          metadata: metadata,
+        );
+        if (!mounted) return;
+        setState(() => _replayGainReport = "$line\n$_replayGainReport");
       } else {
         setState(() => _replayGainReport = "Scan Complete. No ReplayGain Values Parsed.");
       }
