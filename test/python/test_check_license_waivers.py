@@ -229,6 +229,42 @@ class CheckerTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn("::warning::waived license finding", out)
 
+    def test_missing_justification_is_shape_error(self):
+        entry = waiver(purl=FFMPEG_PURL)
+        del entry["justification"]
+        code, _out = self.run_checker(
+            trivy_report((FFMPEG_PURL, "GPL-3.0", "HIGH")),
+            [entry],
+        )
+        self.assertEqual(code, 2)
+
+    def test_whitespace_only_justification_is_shape_error(self):
+        entry = waiver(purl=FFMPEG_PURL)
+        entry["justification"] = "   "
+        code, _out = self.run_checker(
+            trivy_report((FFMPEG_PURL, "GPL-3.0", "HIGH")),
+            [entry],
+        )
+        self.assertEqual(code, 2)
+
+    def test_missing_reviewer_is_shape_error(self):
+        entry = waiver(purl=FFMPEG_PURL)
+        del entry["reviewer"]
+        code, _out = self.run_checker(
+            trivy_report((FFMPEG_PURL, "GPL-3.0", "HIGH")),
+            [entry],
+        )
+        self.assertEqual(code, 2)
+
+    def test_whitespace_only_reviewer_is_shape_error(self):
+        entry = waiver(purl=FFMPEG_PURL)
+        entry["reviewer"] = "\t\n"
+        code, _out = self.run_checker(
+            trivy_report((FFMPEG_PURL, "GPL-3.0", "HIGH")),
+            [entry],
+        )
+        self.assertEqual(code, 2)
+
     def test_shipped_waivers_file_loads_and_is_live(self):
         waivers = checker.load_waivers(str(REPO_WAIVERS_PATH))
         self.assertEqual(len(waivers), 2)
@@ -240,6 +276,8 @@ class CheckerTests(unittest.TestCase):
         )
         for w in waivers:
             self.assertGreater(w["expires"].isoformat(), TODAY)
+            self.assertTrue(w["justification"])
+            self.assertTrue(w["reviewer"])
 
 
 if __name__ == "__main__":

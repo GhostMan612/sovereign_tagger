@@ -128,12 +128,18 @@ def load_waivers(path):
         repo_path = (entry.get("path") or "").strip()
         license_id = (entry.get("license") or "").strip()
         expires = (entry.get("expires") or "").strip()
+        justification = (entry.get("justification") or "").strip()
+        reviewer = (entry.get("reviewer") or "").strip()
         if bool(purl) == bool(repo_path):
             raise ValueError(
                 f"waiver #{index} must carry exactly one of 'purl' or 'path'"
             )
         if not license_id:
             raise ValueError(f"waiver #{index} is missing 'license'")
+        if not justification:
+            raise ValueError(f"waiver #{index} is missing 'justification'")
+        if not reviewer:
+            raise ValueError(f"waiver #{index} is missing 'reviewer'")
         if not expires:
             raise ValueError(f"waiver #{index} is missing 'expires'")
         try:
@@ -148,8 +154,8 @@ def load_waivers(path):
                 "path": repo_path,
                 "license": license_id,
                 "expires": expiry,
-                "justification": (entry.get("justification") or "").strip(),
-                "reviewer": (entry.get("reviewer") or "").strip(),
+                "justification": justification,
+                "reviewer": reviewer,
             }
         )
     return waivers
