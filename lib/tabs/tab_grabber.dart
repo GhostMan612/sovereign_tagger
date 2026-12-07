@@ -486,7 +486,7 @@ class _TabGrabberState extends State<TabGrabber> {
       } else if (result.isError) {
         debugPrint("GRABBER DOWNLOAD ERROR: ${result.message}");
         setState(() {
-          job.error = formatGrabberError(result.message, cookiesInstalled: _cookiesInstalled);
+          job.error = formatGrabberError(result.message, cookiesInstalled: _cookiesInstalled, errorCode: result.errorCode);
           job.stage = "FAILED";
         });
       } else if (result.isSuccess) {
@@ -1040,7 +1040,7 @@ class _TabGrabberState extends State<TabGrabber> {
       } else {
         setState(() {
           _isBusy = false;
-          _statusMessage = formatGrabberError("Search Failed: ${data['message']}", cookiesInstalled: _cookiesInstalled);
+          _statusMessage = formatGrabberError("Search Failed: ${data['message']}", cookiesInstalled: _cookiesInstalled, errorCode: data['error_code']?.toString());
         });
       }
     } catch (e) {
@@ -1167,7 +1167,7 @@ class _TabGrabberState extends State<TabGrabber> {
         debugPrint("GRABBER FETCH ERROR: $raw");
         setState(() {
           _isBusy = false;
-          _statusMessage = formatGrabberError(raw, cookiesInstalled: _cookiesInstalled);
+          _statusMessage = formatGrabberError(raw, cookiesInstalled: _cookiesInstalled, errorCode: data['error_code']?.toString());
         });
         return;
       }

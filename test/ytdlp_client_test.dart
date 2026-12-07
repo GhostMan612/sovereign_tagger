@@ -65,6 +65,21 @@ void main() {
 
       expect(result.isError, isTrue);
       expect(result.message, 'yt-dlp failed');
+      expect(result.errorCode, isNull);
+    });
+
+    test('typed error reply parses with error code and remedy', () async {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
+        channel,
+        (MethodCall call) async =>
+            '{"status":"error","error_code":"bot_wall","message":"Sign in to confirm you are not a bot","remedy":"Import a fresh cookies.txt","retryable":false,"jobId":"1700000000000_123456"}',
+      );
+
+      final result = await client.downloadMedia(url: 'https://example.test/watch?v=sample', formatId: 'bestaudio/best', jobId: '1700000000000_123456', optionsJson: '{}');
+
+      expect(result.isError, isTrue);
+      expect(result.errorCode, 'bot_wall');
+      expect(result.remedy, 'Import a fresh cookies.txt');
     });
 
     test('malformed reply becomes an error result instead of throwing', () async {
