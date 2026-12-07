@@ -66,7 +66,8 @@ class _WaveformStudioState extends State<WaveformStudio> {
     List<double>? data;
     try {
       data = await _extractPeaks(widget.filePath);
-    } catch (_) {
+    } catch (e) {
+      debugPrint('WaveformStudio: peak extraction failed for ${widget.filePath}: $e');
       return;
     }
     if (!mounted) return;
