@@ -9,13 +9,15 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 
 class YtdlpDownloadResult {
-  const YtdlpDownloadResult({required this.status, required this.jobId, this.message = ""});
+  const YtdlpDownloadResult({required this.status, required this.jobId, this.message = "", this.errorCode, this.remedy});
 
   factory YtdlpDownloadResult.fromJson(Map<String, dynamic> json) {
     return YtdlpDownloadResult(
       status: json["status"]?.toString() ?? "error",
       jobId: json["jobId"]?.toString() ?? "",
       message: json["message"]?.toString() ?? "Unknown yt-dlp error",
+      errorCode: json["error_code"]?.toString(),
+      remedy: json["remedy"]?.toString(),
     );
   }
 
@@ -26,6 +28,8 @@ class YtdlpDownloadResult {
   final String status;
   final String jobId;
   final String message;
+  final String? errorCode;
+  final String? remedy;
 
   bool get isSuccess => status == "success";
   bool get isCanceled => status == "canceled";

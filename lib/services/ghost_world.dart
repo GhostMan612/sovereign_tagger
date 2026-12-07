@@ -435,7 +435,7 @@ class AppGhostWorld implements GhostWorld {
       final data = jsonDecode(raw.toString()) as Map<String, dynamic>;
       if (data['status'] != 'success') {
         final message = (data['message'] ?? 'unknown error').toString();
-        throw StateError(youTubeBotCheckHint(message, cookiesInstalled: cookiePath != null) ?? 'Search failed: $message');
+        throw StateError(youTubeErrorHintForCode(data['error_code']?.toString(), cookiesInstalled: cookiePath != null) ?? youTubeBotCheckHint(message, cookiesInstalled: cookiePath != null) ?? 'Search failed: $message');
       }
       final list = (data['results'] as List<dynamic>? ?? const []);
       final hits = <GrabberSearchHit>[];

@@ -19,6 +19,184 @@ active_jobs = {}
 USER_AGENT = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Mobile Safari/537.36"
 
 
+# Error taxonomy modelled on the NewPipe behavioral spec; fresh implementation, no NewPipe source used.
+#
+# NewPipe types extraction failures at the point of detection (bot wall as a
+# typed failure, HTTP 429 as a reCAPTCHA challenge, a missing JSON field as a
+# parse failure naming the field) and maps each type to its own user-facing
+# remedy. Tagger adopts the taxonomy shape only: the types below are written
+# from the spec's behavior descriptions, in Python, against yt-dlp errors.
+# Two deliberate divergences from NewPipe, per the spec's own pitfalls:
+# HTTP 429 is rate-limiting, NOT a challenge (NewPipe mislabels every 429 as
+# CAPTCHA); and the bot-wall remedy is cookie import, never a retry loop.
+# PO-token generation stays Glenn-gated: spec only, no minting path here.
+
+class ExtractionError(Exception):
+    """Typed extraction failure: a stable code, a user-facing remedy, and
+    whether the caller may retry. The Dart side reads ``error_code`` /
+    ``remedy`` / ``retryable`` off the JSON error payload and shows the
+    remedy instead of the raw yt-dlp string."""
+
+    code = "extraction_failed"
+    remedy = "Try again; if it keeps failing, update yt-dlp."
+    retryable = True
+
+    def __init__(self, detail=""):
+        self.detail = detail or ""
+        super().__init__(self.detail or self.code)
+
+    def payload(self):
+        return {
+            "status": "error",
+            "error_code": self.code,
+            "message": self.detail,
+            "remedy": self.remedy,
+            "retryable": self.retryable,
+        }
+
+
+class BotWallError(ExtractionError):
+    """YouTube demands bot verification. The honest remedy is cookie import
+    from the user's own signed-in browser session, not a retry loop."""
+
+    code = "bot_wall"
+    remedy = (
+        "YouTube requested bot verification. Import a fresh cookies.txt "
+        "(COOKIE LOGIN) — do not retry; a retry loop will not clear the wall."
+    )
+    retryable = False
+
+
+class AgeRestrictedError(ExtractionError):
+    code = "age_restricted"
+    remedy = (
+        "This video is age-restricted. Import cookies from a signed-in "
+        "account to view it."
+    )
+    retryable = False
+
+
+class UnavailableError(ExtractionError):
+    code = "unavailable"
+    remedy = (
+        "This video is unavailable (removed, private, or blocked in your "
+        "region). Check the link and try a different video."
+    )
+    retryable = False
+
+
+class ParseError(ExtractionError):
+    """The extractor ran but the page/JSON could not be read — one field,
+    one error, naming the field."""
+
+    code = "parse_failed"
+    remedy = (
+        "YouTube changed its page format and the extractor could not read "
+        "it. Update yt-dlp and try again."
+    )
+    retryable = False
+
+
+class RateLimitedError(ExtractionError):
+    """HTTP 429 / too-many-requests. Distinct from a challenge: the fix is
+    waiting, not solving anything."""
+
+    code = "rate_limited"
+    remedy = "YouTube is rate-limiting requests. Wait a few minutes and try again."
+    retryable = True
+
+
+# 429 is checked first: a rate limit must never be misread as a challenge.
+_RATE_LIMIT_PATTERNS = (r"429", r"too many requests")
+_AGE_PATTERNS = (
+    r"age[ -]restricted",
+    r"confirm your age",
+    r"age[ -]gated",
+    r"age verification",
+)
+_BOT_WALL_PATTERNS = (
+    r"sign in to confirm you(?:'|’)re not a bot",
+    r"confirm you are not a bot",
+    r"login[ _]required",
+    r"bot verification",
+    r"android.*player.*not available",
+)
+_UNAVAILABLE_PATTERNS = (
+    r"private video",
+    r"video unavailable",
+    r"this video is unavailable",
+    r"no longer available",
+    r"has been removed",
+    r"not available in your country",
+    r"geographic restriction",
+    r"content not available",
+)
+_PARSE_PATTERNS = (
+    r"unable to extract",
+    r"failed to parse",
+    r"could not parse",
+    r"invalid json",
+)
+
+
+def _classify_extraction_error(exc):
+    """Map a raw yt-dlp failure to its typed error. Already-typed errors
+    pass through untouched."""
+    if isinstance(exc, ExtractionError):
+        return exc
+    text = str(exc or "")
+    lowered = text.lower()
+    detail = text
+    for pattern in _RATE_LIMIT_PATTERNS:
+        if re.search(pattern, lowered):
+            return RateLimitedError(detail)
+    for pattern in _AGE_PATTERNS:
+        if re.search(pattern, lowered):
+            return AgeRestrictedError(detail)
+    for pattern in _BOT_WALL_PATTERNS:
+        if re.search(pattern, lowered):
+            return BotWallError(detail)
+    for pattern in _UNAVAILABLE_PATTERNS:
+        if re.search(pattern, lowered):
+            return UnavailableError(detail)
+    for pattern in _PARSE_PATTERNS:
+        if re.search(pattern, lowered):
+            return ParseError(detail)
+    if type(exc).__name__ == "ExtractorError":
+        return ParseError(detail)
+    return ExtractionError(detail)
+
+
+def _error_payload(exc):
+    return _classify_extraction_error(exc).payload()
+
+
+def _fetch_info(ydl, url, download=False):
+    """Phase 1 — transport: run yt-dlp extraction. Any failure is classified
+    by the caller into the typed taxonomy."""
+    return ydl.extract_info(url, download=download)
+
+
+def _assert_info(info):
+    """Phase 2 — parse: a successful extraction must yield an info dict.
+    Anything else is a parse failure at a known seam, not a crash downstream."""
+    if not isinstance(info, dict):
+        raise ParseError(
+            "Could not get info: extractor returned %s" % type(info).__name__
+        )
+    return info
+
+
+def _typed_entries(info):
+    """One field, one error: a playlist's ``entries`` must be a list when
+    present; a wrongly-typed value is a parse failure naming the field."""
+    entries = info.get("entries")
+    if entries is not None and not isinstance(entries, list):
+        raise ParseError("Could not get entries")
+    return [e for e in (entries or []) if e]
+
+
+
 def _best_thumbnail(info):
     thumbs = info.get("thumbnails") or []
     if not isinstance(thumbs, list):
@@ -419,7 +597,7 @@ def _search_media_impl(query, source, limit=15, cookiefile=None):
         else:
             target = f"ytsearch{limit}:{query}"
         with yt_dlp.YoutubeDL(opts) as ydl:
-            info = ydl.extract_info(target, download=False)
+            info = _assert_info(_fetch_info(ydl, target, download=False))
             results = []
             for e in (info.get("entries") or [])[:limit]:
                 if not isinstance(e, dict):
@@ -443,7 +621,7 @@ def _search_media_impl(query, source, limit=15, cookiefile=None):
                 })
             return json.dumps({"status": "success", "results": results})
     except Exception as e:
-        return json.dumps({"status": "error", "message": str(e)})
+        return json.dumps(_error_payload(e))
 
 
 def get_available_formats(url, cookiefile=None, job_id=None):
@@ -464,10 +642,15 @@ def _get_available_formats_impl(url, cookiefile=None):
         opts["extract_flat"] = "in_playlist"
         opts["noplaylist"] = True
         with yt_dlp.YoutubeDL(opts) as ydl:
-            info = ydl.extract_info(url, download=False)
+            # Stream info is never cached or persisted: resolved stream URLs
+            # carry expiring signatures, so every call re-resolves at use
+            # time (NewPipe's 5-minute stream-info TTL rule). History of
+            # completed downloads is durable; fetched format lists are
+            # volatile and live only in this reply.
+            info = _assert_info(_fetch_info(ydl, url, download=False))
 
             if info.get("_type") == "playlist" or "entries" in info:
-                entries = [e for e in (info.get("entries") or []) if e]
+                entries = _typed_entries(info)
                 return json.dumps({
                     "status": "success",
                     "is_playlist": True,
@@ -507,7 +690,7 @@ def _get_available_formats_impl(url, cookiefile=None):
                 "formats": parsed_formats,
             })
     except Exception as e:
-        return json.dumps({"status": "error", "message": str(e)})
+        return json.dumps(_error_payload(e))
 
 
 def cancel(job_id):
@@ -626,12 +809,12 @@ def download(url, options_json, job_id, out_dir, progress_callback):
         if "+" in format_id:
             vid_fmt, aud_fmt = format_id.split("+", 1)
             with yt_dlp.YoutubeDL(opts(vid_fmt, f"{job_id}_v.%(ext)s", "video")) as ydl:
-                info_v = ydl.extract_info(url, download=True)
+                info_v = _assert_info(_fetch_info(ydl, url, download=True))
                 _note_postprocess_cancel()
                 video_file = _requested_path(ydl, info_v)
             try:
                 with yt_dlp.YoutubeDL(opts(aud_fmt, f"{job_id}_a.%(ext)s", "audio")) as ydl:
-                    info_a = ydl.extract_info(url, download=True)
+                    info_a = _assert_info(_fetch_info(ydl, url, download=True))
                     _note_postprocess_cancel()
                     audio_file = _requested_path(ydl, info_a)
             except Exception:
@@ -654,9 +837,9 @@ def download(url, options_json, job_id, out_dir, progress_callback):
         else:
             template = f"{job_id}_%(playlist_index|0)s_%(id)s.%(ext)s"
             with yt_dlp.YoutubeDL(opts(format_id, template, "single")) as ydl:
-                info = ydl.extract_info(url, download=True)
+                info = _assert_info(_fetch_info(ydl, url, download=True))
                 _note_postprocess_cancel()
-                entries = [e for e in (info.get("entries") or []) if e] if (info.get("_type") == "playlist" or "entries" in info) else None
+                entries = _typed_entries(info) if (info.get("_type") == "playlist" or "entries" in info) else None
                 if entries is not None:
                     items = []
                     errors = []
@@ -712,4 +895,6 @@ def download(url, options_json, job_id, out_dir, progress_callback):
                     except Exception:
                         pass
             return json.dumps({"status": "canceled", "jobId": job_id})
-        return json.dumps({"status": "error", "message": str(e), "jobId": job_id})
+        payload = _error_payload(e)
+        payload["jobId"] = job_id
+        return json.dumps(payload)
