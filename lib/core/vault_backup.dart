@@ -6,6 +6,7 @@
 import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
+import 'package:sovereign_tagger/core/backup_status.dart';
 import 'package:sovereign_tagger/core/ghost_memory.dart';
 import 'package:sovereign_tagger/core/playlists.dart';
 import 'package:sovereign_tagger/services/ghost_vector_index.dart';
@@ -22,20 +23,31 @@ const String _memoryLabel = 'Play history';
 const String _libraryLabel = 'Playlists';
 
 class VaultBackupFailure implements Exception {
-  const VaultBackupFailure(this.store, this.error);
+  const VaultBackupFailure(
+    this.store,
+    this.error, [
+    this.state = VaultStoreState.unknownError,
+  ]);
 
   final String store;
   final Object error;
+  final VaultStoreState state;
 
   @override
-  String toString() => 'Vault backup failed at $store: $error';
+  String toString() =>
+      'Vault backup failed at $store [${state.displayName}]: $error';
 }
 
 class VaultRestoreResult {
-  const VaultRestoreResult({required this.restored, required this.failed});
+  const VaultRestoreResult({
+    required this.restored,
+    required this.failed,
+    this.outcomes = const <VaultStoreOutcome>[],
+  });
 
   final List<String> restored;
   final List<String> failed;
+  final List<VaultStoreOutcome> outcomes;
 
   bool get hasFailures => failed.isNotEmpty;
 }
@@ -240,7 +252,7 @@ VaultManifestVerification verifyVaultBackupManifest(
   return VaultManifestVerification(errors: errors, isLegacy: false);
 }
 
-String _vaultStoreLabel(String key) {
+String vaultBackupStoreLabel(String key) {
   switch (key) {
     case vaultBackupSentinelKey:
       return _sentinelLabel;
@@ -255,6 +267,8 @@ String _vaultStoreLabel(String key) {
   }
 }
 
+String _vaultStoreLabel(String key) => vaultBackupStoreLabel(key);
+
 Future<String?> _exportOrThrow(
   Future<String?> Function() export,
   String store,
@@ -262,7 +276,7 @@ Future<String?> _exportOrThrow(
   try {
     return await export();
   } catch (e) {
-    throw VaultBackupFailure(store, e);
+    throw VaultBackupFailure(store, e, classifyVaultStoreError(e));
   }
 }
 
@@ -291,6 +305,49 @@ Future<Map<String, dynamic>> buildVaultBackupPayload({
   return payload;
 }
 
+Future<void> _restoreOneStore(
+  Object? payload,
+  Future<void> Function(String value) restore,
+  String storeKey,
+  List<String> restored,
+  List<String> failed,
+  List<VaultStoreOutcome> outcomes,
+) async {
+  if (payload == null || (payload is String && payload.isEmpty)) {
+    outcomes.add(VaultStoreOutcome(
+      storeKey: storeKey,
+      state: VaultStoreState.empty,
+    ));
+    return;
+  }
+  if (payload is! String) {
+    failed.add(
+      '${vaultBackupStoreLabel(storeKey)}: Store payload is not a string',
+    );
+    outcomes.add(VaultStoreOutcome(
+      storeKey: storeKey,
+      state: VaultStoreState.corrupt,
+      detail: 'Store payload is not a string',
+    ));
+    return;
+  }
+  try {
+    await restore(payload);
+    restored.add(vaultBackupStoreLabel(storeKey));
+    outcomes.add(VaultStoreOutcome(
+      storeKey: storeKey,
+      state: VaultStoreState.backedUp,
+    ));
+  } catch (e) {
+    failed.add('${vaultBackupStoreLabel(storeKey)}: $e');
+    outcomes.add(VaultStoreOutcome(
+      storeKey: storeKey,
+      state: classifyVaultStoreError(e),
+      detail: e.toString(),
+    ));
+  }
+}
+
 Future<VaultRestoreResult> restoreVaultBackupPayload(
   Map<String, dynamic> backup, {
   VaultBackupStores? stores,
@@ -298,41 +355,42 @@ Future<VaultRestoreResult> restoreVaultBackupPayload(
   final active = stores ?? VaultBackupStores.defaults();
   final restored = <String>[];
   final failed = <String>[];
-  final sentinelJson = backup[vaultBackupSentinelKey];
-  if (sentinelJson is String && sentinelJson.isNotEmpty) {
-    try {
-      await active.restoreSentinel(sentinelJson);
-      restored.add(_sentinelLabel);
-    } catch (e) {
-      failed.add('$_sentinelLabel: $e');
-    }
-  }
-  final vectorBase64 = backup[vaultBackupVectorsKey];
-  if (vectorBase64 is String && vectorBase64.isNotEmpty) {
-    try {
-      await active.restoreVectors(vectorBase64);
-      restored.add(_vectorsLabel);
-    } catch (e) {
-      failed.add('$_vectorsLabel: $e');
-    }
-  }
-  final memoryBlob = backup[vaultBackupMemoryKey];
-  if (memoryBlob is String && memoryBlob.isNotEmpty) {
-    try {
-      await active.restoreMemory(memoryBlob);
-      restored.add(_memoryLabel);
-    } catch (e) {
-      failed.add('$_memoryLabel: $e');
-    }
-  }
-  final libraryJson = backup[vaultBackupLibraryKey];
-  if (libraryJson is String && libraryJson.isNotEmpty) {
-    try {
-      await active.restoreLibrary(libraryJson);
-      restored.add(_libraryLabel);
-    } catch (e) {
-      failed.add('$_libraryLabel: $e');
-    }
-  }
-  return VaultRestoreResult(restored: restored, failed: failed);
+  final outcomes = <VaultStoreOutcome>[];
+  await _restoreOneStore(
+    backup[vaultBackupSentinelKey],
+    active.restoreSentinel,
+    vaultBackupSentinelKey,
+    restored,
+    failed,
+    outcomes,
+  );
+  await _restoreOneStore(
+    backup[vaultBackupVectorsKey],
+    active.restoreVectors,
+    vaultBackupVectorsKey,
+    restored,
+    failed,
+    outcomes,
+  );
+  await _restoreOneStore(
+    backup[vaultBackupMemoryKey],
+    active.restoreMemory,
+    vaultBackupMemoryKey,
+    restored,
+    failed,
+    outcomes,
+  );
+  await _restoreOneStore(
+    backup[vaultBackupLibraryKey],
+    active.restoreLibrary,
+    vaultBackupLibraryKey,
+    restored,
+    failed,
+    outcomes,
+  );
+  return VaultRestoreResult(
+    restored: restored,
+    failed: failed,
+    outcomes: outcomes,
+  );
 }

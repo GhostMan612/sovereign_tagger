@@ -37,6 +37,7 @@ The following table provides an exhaustive breakdown of every subsystem, runtime
 | **Cactus Compute Whistle Engine** (`libneedle.a`, `needle.h`, `whistle.cact`) | Cactus Compute | **Apache License 2.0** | Compatible with GPLv3 (§7 notice) |
 | **LiteRT Edge Inference Engine** (`com.google.ai.edge.litert:litert:1.4.0`) | Google AI Edge / TensorFlow Lite | **Apache License 2.0** | Compatible with GPLv3 |
 | **SentencePiece Tokenizer** (`SentencePieceTokenizer.kt`) | Google / Sovereign Tagger Kotlin port | **Apache License 2.0** | Compatible with GPLv3 |
+| **Seedvault backup patterns** (`lib/core/backup_status.dart` — per-store failure taxonomy + percent-sampled integrity verification, adapted from `Metadata.kt` `PackageState` and `repo/Checker.kt`) | The Calyx Institute / seedvault-app/seedvault | **Apache License 2.0** | Compatible with GPLv3 (§7 notice) |
 | **jaudiotagger Android Port** (`Id3Tagger.kt`) | Paul Taylor / jaudiotagger | **LGPL-2.1-or-later** | Compatible with GPLv3 |
 | **just_audio & audio_service** | Ryan Heise | **MIT License** | Compatible with GPLv3 |
 | **audio_session** | Ryan Heise | **MIT License** | Compatible with GPLv3 |
