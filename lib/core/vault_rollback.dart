@@ -8,6 +8,7 @@ import 'dart:io';
 
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:sovereign_tagger/core/backup_status.dart';
 import 'package:sovereign_tagger/core/ghost_memory.dart';
 import 'package:sovereign_tagger/core/playlists.dart';
 import 'package:sovereign_tagger/core/secret_store.dart';
@@ -90,6 +91,7 @@ class StagedRestoreResult {
     required this.journalRetained,
     required this.journalPath,
     required this.warnings,
+    this.storeOutcomes = const <VaultStoreOutcome>[],
   });
 
   final List<String> restored;
@@ -99,6 +101,7 @@ class StagedRestoreResult {
   final bool journalRetained;
   final String? journalPath;
   final List<String> warnings;
+  final List<VaultStoreOutcome> storeOutcomes;
 
   bool get succeeded => failed.isEmpty && !rolledBack;
 }
@@ -610,6 +613,7 @@ Future<StagedRestoreResult> runStagedBackupRestore(
       journalRetained: false,
       journalPath: null,
       warnings: <String>[],
+      storeOutcomes: vaultStoreOutcomesFromErrors(validationErrors),
     );
   }
   final warnings = <String>[];
@@ -623,6 +627,7 @@ Future<StagedRestoreResult> runStagedBackupRestore(
       journalRetained: false,
       journalPath: null,
       warnings: warnings,
+      storeOutcomes: vaultStoreOutcomesFromErrors(manifestCheck.errors),
     );
   }
   if (manifestCheck.isLegacy) {
@@ -699,6 +704,7 @@ Future<StagedRestoreResult> runStagedBackupRestore(
   }
   final restored = <String>[];
   final failed = <String>[];
+  var storeOutcomes = <VaultStoreOutcome>[];
   Object? applyError;
   try {
     restored.addAll(await _applyBackupPrefs(backup, prefs, writeSecret));
@@ -707,6 +713,7 @@ Future<StagedRestoreResult> runStagedBackupRestore(
           await restoreVaultBackupPayload(backup, stores: active);
       restored.addAll(vaultResult.restored);
       failed.addAll(vaultResult.failed);
+      storeOutcomes = vaultResult.outcomes;
     }
   } catch (e) {
     applyError = e;
@@ -732,6 +739,7 @@ Future<StagedRestoreResult> runStagedBackupRestore(
       journalRetained: true,
       journalPath: journalDir.path,
       warnings: warnings,
+      storeOutcomes: storeOutcomes,
     );
   }
   var journalRetained = false;
@@ -748,5 +756,6 @@ Future<StagedRestoreResult> runStagedBackupRestore(
     journalRetained: journalRetained,
     journalPath: journalRetained ? journalDir.path : null,
     warnings: warnings,
+    storeOutcomes: storeOutcomes,
   );
 }

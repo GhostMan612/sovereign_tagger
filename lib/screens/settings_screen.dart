@@ -28,6 +28,7 @@ import '../core/ghost_settings.dart';
 import '../core/feedback_settings.dart';
 import '../core/model_lifecycle.dart';
 import '../core/storage_client.dart';
+import '../core/backup_status.dart';
 import '../core/vault_backup.dart';
 import '../core/vault_rollback.dart';
 import '../core/whisper_model.dart';
@@ -91,6 +92,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   bool _isBackingUp = false;
   bool _isRestoring = false;
+  bool _isVerifying = false;
   String _backupStatus = "System Ready.";
   List<Map<String, String>> _pendingRecoveries = [];
   bool _isLoadingRecoveries = false;
@@ -703,36 +705,73 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
+  Future<Map<String, dynamic>?> _pickAndDecryptBackup(String action) async {
+    final picked = await FilePicker.pickFile(type: FileType.any);
+    if (picked == null || picked.path == null) return null;
+    final file = File(picked.path!);
+    final encryptedData = (await file.readAsString()).trim();
+    String? passphrase;
+    if (encryptedData.startsWith('SOV2:P:') || (encryptedData.startsWith('SOV2:') && !encryptedData.startsWith('SOV2:K:'))) {
+      if (!mounted) return null;
+      passphrase = await _promptPassphrase(
+        title: 'AUTHENTICATION REQUIRED',
+        description: 'ENTER THE PASSPHRASE USED TO ENCRYPT THIS FULL BACKUP BINARY.',
+        confirmText: action,
+        allowEmpty: false,
+      );
+      if (passphrase == null) return null;
+    }
+    final decrypted = await _decrypt(encryptedData, passphrase: passphrase);
+    return jsonDecode(decrypted) as Map<String, dynamic>;
+  }
+
+  Future<void> _verifyBackupFile() async {
+    TapFeedback.machineTap();
+    setState(() { _isVerifying = true; _backupStatus = "Select backup binary to verify..."; });
+    try {
+      final backup = await _pickAndDecryptBackup('VERIFY');
+      if (backup == null) {
+        if (!mounted) return;
+        setState(() => _backupStatus = "Verify canceled.");
+        return;
+      }
+      final result = await checkVaultBackupIntegrity(
+        backup,
+        percent: 25,
+        onProgress: (progress) {
+          if (!mounted) return;
+          setState(() => _backupStatus = "VERIFYING... ${(progress.fraction * 100).toStringAsFixed(0)}% (${progress.checkedStores}/${progress.totalStores} stores, ${progress.checkedBytes}/${progress.sampleBytes} bytes)");
+        },
+      );
+      if (!mounted) return;
+      if (!result.ran) {
+        setState(() => _backupStatus = "ERR: Verify refused - ${result.error}");
+        return;
+      }
+      if (result.passed) {
+        setState(() => _backupStatus = "VERIFY COMPLETE ✓\n${result.checkedStores} store(s) sampled at ${result.percent}% (${result.checkedBytes} bytes) - digests match.");
+      } else {
+        final bad = result.outcomes.where((o) => o.isFailure).map((o) => o.display).join('; ');
+        setState(() => _backupStatus = "ERR: VERIFY FAILED - $bad\nChecked ${result.checkedBytes}/${result.sampleBytes} bytes at ${result.percent}%.");
+      }
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _backupStatus = "ERR: Verify Fault: $e");
+    } finally {
+      if (mounted) setState(() => _isVerifying = false);
+    }
+  }
+
   Future<void> _restoreAll() async {
     TapFeedback.machineTap();
     setState(() { _isRestoring = true; _backupStatus = "Select backup binary..."; });
     try {
-      final picked = await FilePicker.pickFile(type: FileType.any);
-      if (picked == null || picked.path == null) {
+      final backup = await _pickAndDecryptBackup('RESTORE');
+      if (backup == null) {
         if (!mounted) return;
         setState(() => _backupStatus = "Restore canceled.");
         return;
       }
-      
-      final file = File(picked.path!);
-      final encryptedData = (await file.readAsString()).trim();
-      String? passphrase;
-      if (encryptedData.startsWith('SOV2:P:') || (encryptedData.startsWith('SOV2:') && !encryptedData.startsWith('SOV2:K:'))) {
-        if (!mounted) return;
-        passphrase = await _promptPassphrase(
-          title: 'AUTHENTICATION REQUIRED',
-          description: 'ENTER THE PASSPHRASE USED TO ENCRYPT THIS FULL BACKUP BINARY.',
-          confirmText: 'RESTORE',
-          allowEmpty: false,
-        );
-        if (passphrase == null) {
-          if (!mounted) return;
-          setState(() => _backupStatus = "Restore canceled.");
-          return;
-        }
-      }
-      final decrypted = await _decrypt(encryptedData, passphrase: passphrase);
-      final backup = jsonDecode(decrypted) as Map<String, dynamic>;
       
       final backupVersion = backup['version'];
       if (!isSupportedBackupVersion(backupVersion)) {
@@ -764,9 +803,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
         final rollbackNote = result.rollbackErrors.isEmpty
             ? 'Prior state restored.'
             : 'Rollback had errors: ${result.rollbackErrors.join('; ')}';
-        setState(() => _backupStatus = "ERR: Restore failed — $rollbackNote\nFailed: ${result.failed.join('; ')}\nPrior-state journal retained at ${result.journalPath}");
+        final perStore = result.storeOutcomes.isEmpty
+            ? ''
+            : '\nPer-store: ${result.storeOutcomes.map((o) => o.display).join('; ')}';
+        setState(() => _backupStatus = "ERR: Restore failed — $rollbackNote\nFailed: ${result.failed.join('; ')}$perStore\nPrior-state journal retained at ${result.journalPath}");
       } else {
-        setState(() => _backupStatus = "ERR: Restore refused — nothing was written.\n${result.failed.join('; ')}");
+        final perStore = result.storeOutcomes.isEmpty
+            ? ''
+            : '\nPer-store: ${result.storeOutcomes.map((o) => o.display).join('; ')}';
+        setState(() => _backupStatus = "ERR: Restore refused — nothing was written.\n${result.failed.join('; ')}$perStore");
       }
     } catch (e) {
       if (!mounted) return;
@@ -2607,6 +2652,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             : const Icon(Icons.restore, color: Colors.amberAccent),
                         label: const Text("RESTORE ALL", style: TextStyle(fontFamily: 'ShareTechMono', color: Colors.amberAccent, fontWeight: FontWeight.bold)),
                         style: OutlinedButton.styleFrom(side: const BorderSide(color: Colors.amberAccent), backgroundColor: Colors.black, padding: const EdgeInsets.symmetric(vertical: 16)),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: _isVerifying ? null : _verifyBackupFile,
+                        icon: _isVerifying
+                            ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.cyanAccent))
+                            : const Icon(Icons.verified, color: Colors.cyanAccent),
+                        label: const Text("VERIFY BACKUP (25% SAMPLE)", style: TextStyle(fontFamily: 'ShareTechMono', color: Colors.cyanAccent, fontWeight: FontWeight.bold)),
+                        style: OutlinedButton.styleFrom(side: const BorderSide(color: Colors.cyanAccent), backgroundColor: Colors.black, padding: const EdgeInsets.symmetric(vertical: 16)),
                       ),
                     ),
                   ],
