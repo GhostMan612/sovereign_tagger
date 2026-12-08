@@ -433,6 +433,46 @@ Future<List<String>> recoverRetainedJournal({
   return errors;
 }
 
+class RetainedJournalRecovery {
+  const RetainedJournalRecovery({
+    required this.journalFound,
+    required this.errors,
+  });
+
+  final bool journalFound;
+  final List<String> errors;
+
+  bool get recovered => journalFound && errors.isEmpty;
+}
+
+Future<RetainedJournalRecovery> recoverRetainedJournalIfPresent({
+  VaultBackupStores? stores,
+  required SharedPreferences prefs,
+  required Directory docsDir,
+}) async {
+  final file =
+      File('${rollbackJournalDir(docsDir).path}/$vaultRollbackJournalName');
+  if (!await file.exists()) {
+    return const RetainedJournalRecovery(
+      journalFound: false,
+      errors: <String>[],
+    );
+  }
+  try {
+    final errors = await recoverRetainedJournal(
+      stores: stores,
+      prefs: prefs,
+      docsDir: docsDir,
+    );
+    return RetainedJournalRecovery(journalFound: true, errors: errors);
+  } catch (e) {
+    return RetainedJournalRecovery(
+      journalFound: true,
+      errors: <String>['$e'],
+    );
+  }
+}
+
 Future<void> _setString(
   SharedPreferences prefs,
   String key,
