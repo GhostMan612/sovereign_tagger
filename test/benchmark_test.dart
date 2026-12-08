@@ -8,10 +8,12 @@ import 'dart:math' as math;
 import 'dart:ui' show FrameTiming;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sovereign_tagger/core/embedding_service.dart';
 import 'package:sovereign_tagger/core/eq15_contract.dart';
 import 'package:sovereign_tagger/core/frame_telemetry.dart';
+import 'package:sovereign_tagger/main.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -107,6 +109,24 @@ void main() {
     debugPrint('T4C BENCHMARK BASELINE sentinel_json_500_encode_decode_ms=${stopwatch.elapsedMilliseconds} byUri_scan_ms=${scanStopwatch.elapsedMicroseconds ~/ 1000} encoded_bytes=${encoded.length}');
     expect(decodedHits.length, 500);
     expect(found?['id'], 'hit-499');
+    expect(stopwatch.elapsedMilliseconds, lessThan(5000));
+  });
+
+  testWidgets('benchmark: startup time to first splash frame', (tester) async {
+    final stopwatch = Stopwatch()..start();
+    await tester.pumpWidget(const SovereignApp());
+    await tester.pump();
+    stopwatch.stop();
+    debugPrint('T4C BENCHMARK BASELINE startup_first_frame_ms=${stopwatch.elapsedMilliseconds}');
+    expect(find.byType(SplashScreen), findsOneWidget);
+    // Drain the splash boot sequence's delay chain (400 + 500 + 400 +
+    // 800 ms) before the test ends, or its pending timer trips the
+    // post-test invariant. Pump the app out first so the final
+    // navigation is skipped via the mounted guard and MainShell never
+    // mounts. The measurement above is already stopped, so this
+    // changes no assertion.
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 3));
     expect(stopwatch.elapsedMilliseconds, lessThan(5000));
   });
 }
