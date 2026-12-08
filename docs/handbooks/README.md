@@ -312,3 +312,24 @@ Strongest language-level fit still open: the Tagger's entire Android embedding i
 ### Decisions
 
 - None open. No pin or home decision attached to this set.
+
+## Python & API — Complete 4-Pack Masterbook
+
+- **Source PDF:** `python_api_complete_masterbook.pdf`
+- **Size:** 908,395 bytes, 13 pages (A4)
+- **Set:** Python & API Cheat Sheets (4-Pack), "00 - Master Python & API Handbook (All 4 Packs Combined)". Drive folder `1Tqr7UjIAY7ar-6sDOoyz55tWtdMm7HjO`, file `1j9M5Ik8j2T4wYdkVYSbvV9Rv_YaWQxzv`, md5 `da3c0462828b83c1e8fcd822fafb09a5` (verified against the download in this run).
+- **Packs:** 1 Python & FastAPI Routes, Pydantic v2 & Async; 2 Python APIs Auth, Databases, Streaming & Background Jobs; 3 Python APIs Testing, uv-ruff, MCP Tools & Pitfalls; 4 Python & FastAPI Visual Architecture Gallery & Prompt-Builder.
+
+### Fit for Sovereign Tagger
+
+Tagger embeds a Python 3.14 runtime via Chaquopy with four Python modules forming the download/metadata pipeline (`sovereign_yt.bridge`, `spider`, `updater`, `doctor`) plus pinned `mutagen`/`lyricsgenius`. No placed book covered the Python language or Python API usage before this one (Media/FFmpeg covers yt-dlp CLI behavior, not the Python bridge).
+
+### Corrections to the book
+
+- **C1:** The book is FastAPI-server oriented (routers, auth, background jobs as server patterns). The Tagger's Python is an embedded Chaquopy bridge, not a FastAPI server — use Packs 1–3 as API-design and async reference, not as a server to build.
+- No QA D15 contradiction found in the book (no run-storage prescription).
+
+### Decisions
+
+- None open. No pin or home decision attached to this set.
+- Scope note: this book is reference only. It does not authorize edits to `spider.py`/`updater.py` (PR-M blocked).
