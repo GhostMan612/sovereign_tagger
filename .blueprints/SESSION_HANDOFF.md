@@ -1,5 +1,5 @@
 # SESSION_HANDOFF.md — Sovereign Tagger v2
-> Read this FIRST every session. Updated 2026-12-02: Sentinel/GhostBrain PRs #91–#94 are MERGED; final runtime merge `d19c9fa` matches accepted `d495f95`. Baseline: 370 Flutter / 45 Python, strict analysis, bounded Moto and exact-head CI 3/3 PASS. Zero open PRs; only main locally/remotely. Fresh main-provenance APK is optional and awaits approval.
+> Read this FIRST every session. Updated 2026-12-08: recon run CLOSED, main `f827786` (see "Living-repo placement — 8 Dec 2026" below). One open PR: #190 (Aves EXIF, draft, device-gated — Moto G check owed). Audits/REA/ledger/handoff now live in `docs/`; `docs/REPO_STATE.md` is the live state snapshot. Prior 2 Dec closeout (PRs #91–#94 MERGED, final runtime merge `d19c9fa` matches accepted `d495f95`; 370 Flutter / 45 Python, strict analysis, bounded Moto, exact-head CI 3/3 PASS) is preserved below.
 
 ## DOCUMENT MAP — cold-start hooks (read top-to-bottom)
 
@@ -21,6 +21,14 @@ Conflict law: RULES.md > other docs; executable files > prose.
 Session-end law: update rows 2–4 every session (+ row 5 when a new gotcha is learned).
 
 ## Where we are
+
+### Living-repo placement — 8 Dec 2026 (main `f827786`)
+
+- Recon run CLOSED: #186 `af27268`, #188 `f827786`, #192 `688fef6`, #195 `7064be2`, #196 `3aed906` merged (all green+clean, squash, pruned). 4-file foundation on main (#184 `d81e18a`). 20 handbook PDFs. Chain clean; harness cleaned (33 dead worktrees, ~23 GB freed).
+- ONE open PR: #190 (Aves EXIF orientation, draft, head `25ddd56`, CI 3/3 green, mergeable clean) — DEVICE-GATED: Moto G EXIF 6/8 check required before merge (double-correction unknown).
+- Living-repo placement: audits #2–#7 + audit #7 tracks + 7 Dec sweep → `docs/audits/`; REA pass 1 + pass 2 + auto-copy run log → `docs/rea/`; recon ledger + laptop handoff → `docs/state/`; workorders spec → `docs/audit-workorders/`. `docs/REPO_STATE.md` + `docs/state/REPO_STATE.md` refreshed to `f827786`.
+- Living-repo rule (Glenn, 8 Dec 2026): "We want our local laptop team to be able to git pull then see exactly where we stand in the repo and be able to pick up right where we left off."
+- Still owed (laptop/device): #190 Moto G check; M7 + license-gate workflow application (Glenn's step); Moto G legs (T2A–D, T4Q1/Q3, T4B, T7-R2 device check, P6); signing/release; open decisions (slice-5 allowlist A1–A7, Media/FFmpeg D2 pin, T3-MAJ1 D1/D2, PR-N, D-T2-1/2/3, D5); chain-consistency check script (prescribed by CHAIN.md, not built); 4 retained t7r*-fix worktrees (keep as audit trail or delete — Glenn's call).
 
 ### Stack CLOSED — PRs #91–#94 MERGED (2026-12-02)
 

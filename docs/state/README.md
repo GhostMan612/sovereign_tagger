@@ -1,16 +1,18 @@
 # docs/state — live-state index (Sovereign Tagger)
 
 State-handoff snapshot placed 7 Dec 2026, refreshed 8 Dec 2026 to main
-`cf43e4b7`. This directory is the repo's live-state record: what main is,
-what's open, what's decided, and where the work lives. It is a snapshot,
-not a source of truth for code — code on main is the truth; this index
-says where to look and when it was last verified.
+`f827786` (living-repo placement). This directory is the repo's live-state
+record: what main is, what's open, what's decided, and where the work
+lives. It is a snapshot, not a source of truth for code — code on main is
+the truth; this index says where to look and when it was last verified.
 
 ## What lives here
 
 | File | What it is | Verified |
 |------|-----------|----------|
-| `REPO_STATE.md` | Refreshed repo snapshot — head, open PRs, audit state, decisions, standing rules | Live via `gh api`, 8 Dec 2026, head `cf43e4b7` |
+| `REPO_STATE.md` | Refreshed repo snapshot — head, open PRs, audit state, decisions, standing rules | Live via `gh api`, 8 Dec 2026, head `f827786` |
+| `reconciliation-ledger-2026-12-08.md` | Recon-run finding ledger (76 rows, NOT RECONCILED) + 8 Dec addendum (post-ledger merges, worktree verdicts) | Placed 8 Dec 2026, head `f827786` |
+| `laptop-handoff-2026-12-08.md` | Laptop handoff spec — snapshot written 8 Dec 2026 04:00 CST (main `cf43e4b7` at write time; main has since advanced — see `REPO_STATE.md`) | Placed 8 Dec 2026, head `f827786` |
 | `artifact-chain/` | Canonical artifact chain (16 files) — intent, spec, plan, review, templates | Tree B verbatim + one folded-in file, see below |
 | `README.md` | This index | — |
 
@@ -67,12 +69,14 @@ is now addressed at both locations: `docs/REPO_STATE.md` on main and
 
 The 7 Dec 2026 full-repo sweep (`~/workspace/sweeps/2026-12-07/`,
 TG-1..TG-10, 0 blocker / 4 major / 6 minor) audited main `5f90028`,
-**pre-REA-wave-1**. Main is now `cf43e4b7` (waves 1+2, splash #183, 16
-handbook merges, #147, recon #185/#187/#194, handbooks #191/#193 — all
-merged after the sweep). TG-1 and T6-M2 were addressed after the sweep
+**pre-REA-wave-1**. Main is now `f827786` (waves 1+2, splash #183, 16
+handbook merges, #147, recon #185/#187/#194/#192/#195/#186/#188, handbooks
+#191/#193, chain refresh #196 — all merged after the sweep). The sweep
+itself now lives in the repo at `docs/audits/sweep-2026-12-07.md`.
+TG-1 and T6-M2 were addressed after the sweep
 (#176 and #174 respectively); TG-3 addressed by #194 (T2-M1 boot hook);
 TG-4 (handbook PRs) and TG-6 (REPO_STATE) are addressed as of 8 Dec;
-TG-7/TG-8 are in flight in open draft #186; the sweep's "Already covered"
+TG-7/TG-8 addressed by #186 (merged `af27268`); the sweep's "Already covered"
 audit #5 list is stale on the backup-wave fixes, and its T4-M3/T6-M1
 "still open" listing conflicts with audit #7 — see `REPO_STATE.md` for
 the per-finding status. Treat the sweep as a `5f90028` record, not a
@@ -86,26 +90,33 @@ Full file list (110 files):
 **Placed in this PR:** `REPO_STATE.md`, `artifact-chain/` (16 files),
 this `README.md` — 18 files under `docs/state/`.
 
-**Not placed — they stay in the workspace, listed here with paths:**
+**Placed 8 Dec 2026 by the living-repo placement (this refresh) — no
+longer workspace-only:**
 
-- Audit reports 1–7: `~/workspace/your_files/sovereign-tagger-adversarial-audit-*.md`
-  (incl. the audit #7 re-verification, 6 Dec 2026)
-- REA pass 1 + pass 2 reports:
-  `~/workspace/your_files/sovereign-tagger-rea-2026-12-07.md`,
-  `~/workspace/your_files/sovereign-tagger-rea-pass-2-2026-12-07.md`
-- Local-model workorders:
-  `~/workspace/your_files/sovereign-tagger-local-model-workorders-2026-12-06.md`
-  (the working spec; §0 carries the running state log)
-- REA track files + wave-1 run log:
-  `~/workspace/tagger-prs/rea-2026-12-07/`,
-  `~/workspace/tagger-prs/rea-pass2-2026-12-07/`,
-  `~/workspace/tagger-prs/rea-copy-2026-12-07/RUN_LOG.md`
-- Audit #7 track reports: `~/workspace/tagger-prs/audit7/track-reports/`
-- 7 Dec sweep: `~/workspace/sweeps/2026-12-07/sovereign_tagger.md` (+
-  `tagger-tree.txt`)
+- Audit reports 2–7 + audit #7 track reports + 7 Dec sweep: now in the
+  repo at `docs/audits/` (index: `docs/audits/README.md`). Audit #1 was
+  already on main at `docs/adversarial-audit-2026-12-04.md`.
+- REA pass 1 + pass 2 reports + auto-copy run log: now in the repo at
+  `docs/rea/` (index: `docs/rea/README.md`).
+- Local-model workorders: now in the repo at
+  `docs/audit-workorders/local-model-workorders-2026-12-06.md` (§0
+  updated to main `f827786`).
+- Recon ledger + laptop handoff: now in this directory (see the table
+  above).
+
+**Still in the workspace only (not placed):**
+
 - `.blueprints/` (RULES / SESSION_HANDOFF / CURRENT_STATE / ROADMAP /
-  ARCHITECTURE / BLUEPRINTS) — the audit workspace's tracked docs; not
-  placed in the repo by this handoff.
+  ARCHITECTURE / BLUEPRINTS) — the audit workspace's tracked docs; they
+  live in the repo at `.blueprints/` already, not placed by this handoff.
+- Poweramp clean room (`~/workspace/rea-cleanrooms/sovereign-tagger/poweramp/`)
+  — decompiled proprietary code, understanding-only, never placed in any
+  repo.
+- Placement work dirs (payload JSONs, CI logs, scratch repros):
+  `~/workspace/tagger-prs/{chain-investigation,shepherd-2026-12-08,fix-red-2026-12-08,living-repo-2026-12-08}/`
+  — referenced from the ledger / REPO_STATE, not placed. Reusable scripts:
+  `shepherd-2026-12-08/rebase_api.py` (pure-API rebase),
+  `fix-red-2026-12-08/push_fix.py` (single-file API push).
 
 ## What landed since the 7 Dec placement
 
@@ -127,6 +138,18 @@ this `README.md` — 18 files under `docs/state/`.
 - This snapshot was refreshed to main `cf43e4b7` after all of the above
   settled. Open PRs at refresh time: 5 reconciliation-run drafts (#186,
   #188, #190, #192, #195) + this refresh PR.
+- Recon run closed 8 Dec: #192 merged (squash `688fef6`), #195 merged
+  (squash `7064be2`), #186 merged (squash `af27268`), #188 merged (squash
+  `f827786`), #196 chain refresh merged (squash `3aed906`). #190 is the
+  only open PR (draft, device-gated — Moto G EXIF 6/8 check owed).
+- Living-repo placement 8 Dec (Glenn, ~08:22 CST: "We want our local
+  laptop team to be able to git pull then see exactly where we stand in
+  the repo and be able to pick up right where we left off"): audits #2–#7
+  + sweep + REA reports + recon ledger + laptop handoff + workorders spec
+  placed in the repo (`docs/audits/`, `docs/rea/`, `docs/state/`,
+  `docs/audit-workorders/`); harness cleaned (33 dead worktrees removed,
+  ~23 GB freed); this snapshot refreshed to main `f827786`. Open PRs at
+  refresh time: #190 only + this placement PR.
 
 ## What is NOT here
 

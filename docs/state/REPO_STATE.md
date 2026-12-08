@@ -1,10 +1,18 @@
 # REPO_STATE — Sovereign Tagger (GhostMan612/sovereign_tagger)
 
-Snapshot date: **8 Dec 2026**. Generated from live remote state (`gh api`,
-verified 8 Dec 2026). This file supersedes the 8 Dec snapshot at main
-`345ae41` in content; the reconciliation run has since merged #185/#187/#191/
-#193/#194, and main is now `cf43e4b7`. `docs/REPO_STATE.md` is on main and
-is refreshed to the same head by the same PR as this file.
+Snapshot date: **8 Dec 2026**, refreshed to main `f827786` (living-repo
+placement). Generated from live remote state (`gh api`, verified 8 Dec
+2026). This file supersedes the 8 Dec snapshot at main `cf43e4b7` in
+content; the reconciliation run has since merged #186/#188/#192/#195/#196,
+and main is now `f827786`. `docs/REPO_STATE.md` is on main and is refreshed
+to the same head by the same PR as this file.
+
+Living-repo rule (Glenn, 8 Dec 2026 ~08:22 CST, in his words): "We want our
+local laptop team to be able to git pull then see exactly where we stand in
+the repo and be able to pick up right where we left off." Standing rule:
+everything the VM knows that the laptop team needs lives IN this repo on
+main, committed and pushed — audits, REA reports, the recon ledger, the
+laptop handoff, the workorders spec, and these state snapshots.
 
 Merge rule (Glenn, 7 Dec 2026 ~17:17 CST auto-merge order): all green PRs
 auto-merge + auto-prune — CI verified green on the PR head AND the PR
@@ -14,26 +22,25 @@ merge authority" line was superseded by that order.)
 
 ## Head
 
-- **main:** `cf43e4b79a207861ba58d3a23f0a0cce5c5f1924` (`cf43e4b7`)
-  ("feat(vault): boot hook + Settings action for retained restore journal
-  (T2-M1/TG-3) (#194)")
-- **CI on head:** `build` + both Android debug legs success on `cf43e4b7`
+- **main:** `f827786925d3bfce9ed957a65a9e4aa9957d50f6` (`f827786`)
+  ("rea(llamadart): vendor GGUF fd-load + GPU-memory-fit contract surface
+  (MIT) (#188)")
+- **CI on head:** `build` + both Android debug legs success on `f827786`
   (verified live via `gh api` check-runs). Main is green as of this merge.
 - **Open issues (standalone):** 0.
+- **Open PRs:** 1 — #190 only (draft, device-gated; see below).
 
-## Open PRs — 5, all DRAFT (reconciliation run)
+## Open PRs — 1, DRAFT (device-gated)
 
 | PR | Branch | Title / book | Draft |
 |----|--------|--------------|-------|
-| #186 | recon/docs-benchmark-2026-12-08 | docs(recon): refresh CURRENT_STATE (TG-7), correct AGENTS toolchain line (TG-8), add startup-time benchmark (T4C residual) | yes |
-| #188 | rea/llamadart-2026-12-08 | rea(llamadart): vendor GGUF fd-load + GPU-memory-fit contract surface (MIT) | yes |
-| #190 | rea/aves-2026-12-08 | feat(photos): apply EXIF orientation to grid thumbnails (Aves port, B2) | yes |
-| #192 | recon/ffmpeg-watchdog-faststart-2026-12-08 | fix(workbench): FFmpeg watchdog timeout + faststart on copy branches (T3-M4, T6-m3, T3-M1) | yes |
-| #195 | recon/transcription-2026-12-08 | fix(transcription): keep .srt sidecar + LRC/VTT, Range-resume Whisper download, energy gate before Whisper | yes |
+| #190 | rea/aves-2026-12-08 | feat(photos): apply EXIF orientation to grid thumbnails (Aves port, B2) — CI 3/3 green on head `25ddd56`, mergeable clean; **Moto G device check REQUIRED before merge** (EXIF 6/8 photos, double-correction unknown, per the REA copy report) | yes |
 
-#177 merged 8 Dec (squash `ab05c2c`). Zero open handbook PRs. Mergeability
-of the open drafts was not re-checked for this snapshot (drafts; red stays
-open).
+#177 merged 8 Dec (squash `ab05c2c`). Zero open handbook PRs.
+
+Reconciliation run closed 8 Dec: #186 merged (squash `af27268`), #188 merged
+(squash `f827786`), #192 merged (squash `688fef6`), #195 merged (squash
+`7064be2`), #196 chain refresh merged (squash `3aed906`). Only #190 remains.
 
 ## Merged since the 7 Dec snapshot
 
@@ -73,11 +80,24 @@ open).
   wording (Local AI, Media/FFmpeg true-peak, QA v1.2 vs D15, API-36 gaps);
   Local AI + QA need Drive rebuilds, Media/FFmpeg needs Glenn's D2 pin.
 
+- **Merged since the `cf43e4b7` snapshot (this refresh):** #192 (FFmpeg
+  watchdog + faststart, squash `688fef6`); #195 (transcription sidecars +
+  Whisper Range-resume, squash `7064be2`); #186 (CURRENT_STATE refresh
+  TG-7, AGENTS toolchain TG-8, startup-time benchmark, squash `af27268`);
+  #188 (llamadart GGUF fd-load, MIT, squash `f827786`); #196 (chain
+  refresh — `plan/sentinel.md` restored, CHAIN.md + both REPO_STATEs
+  refreshed, squash `3aed906`). Only #190 remains open (draft,
+  device-gated). Living-repo placement (this PR): audits #2–#7 + sweep +
+  REA reports + recon ledger + laptop handoff + workorders spec now live
+  in the repo (`docs/audits/`, `docs/rea/`, `docs/state/`,
+  `docs/audit-workorders/`); harness cleaned (33 dead worktrees removed,
+  ~23 GB freed).
+
 ## Audit state
 
 - **Audits #1–#5 and #7: NOT RECONCILED. Audit #6 (QA v1.2 delta): 0 new
-  findings.** Reports live in `~/workspace/your_files/`
-  (`sovereign-tagger-adversarial-audit-*.md`).
+  findings.** Reports live in `docs/audits/` (audit #1 at
+  `docs/adversarial-audit-2026-12-04.md`).
 - **Audit #7 re-verification (6 Dec, head `94d604e`): NOT RECONCILED.**
   Audit #4: 4/7 majors FIXED (T4-M1, T4-M2, T4-M3, T6-M1), 3 STILL OPEN
   (T3-MAJ1, T6-M2, T6-M3); minors 12 FIXED / 2 PARTIAL / 18 STILL OPEN.
@@ -115,12 +135,13 @@ open).
   a closure. **T6-M2 read-timeout limb landed via #174**; total-deadline
   hardening and the pCloud limb remain.
 - **Stream B (media wave) as planned: now partially built** — #185 merged
-  (T3-M2 cover-art cap, T3-M6 VOICE_RECOGNITION); #192 open draft (T3-M4 +
-  T6-m3 watchdog, T3-M1 faststart); #190 open draft (EXIF orientation,
-  Aves port). T3-MAJ1 (central ThumbnailRepository) still open — blocked
-  on Glenn's D1/D2 call. The 6 Dec flag block no longer stands for these
-  rows; re-verification against the audit premises is owed (no new audit
-  run yet against `cf43e4b7`).
+  (T3-M2 cover-art cap, T3-M6 VOICE_RECOGNITION); #192 merged (T3-M4 +
+  T6-m3 watchdog, T3-M1 faststart, squash `688fef6`); #190 open draft
+  (EXIF orientation, Aves port, device-gated). T3-MAJ1 (central
+  ThumbnailRepository) still open — blocked on Glenn's D1/D2 call. The
+  6 Dec flag block no longer stands for these rows; re-verification
+  against the audit premises is owed (no new audit run yet against
+  `f827786`).
 - **7 Dec sweep TG-1..TG-10 (audited `5f90028`, pre-wave-1): 0 blocker,
   4 major, 6 minor.** Status now: TG-1 addressed by #176
   (`embedding_model.dart` now hash-verified via `gguf_integrity.dart`);
@@ -129,8 +150,8 @@ open).
   merged 8 Dec); TG-5 open (QA D15 ledger empty — `docs/qa/runs/` holds
   only the template example); TG-6 addressed at BOTH locations now
   (`docs/state/` here and `docs/REPO_STATE.md` on main via #147); TG-7 /
-  TG-8 in flight in open draft #186 (CURRENT_STATE refresh + AGENTS
-  toolchain correction, not merged); TG-9 open (ACRCloud F-Droid isolation
+  TG-8 addressed by #186 (merged `af27268`: CURRENT_STATE refresh +
+  AGENTS toolchain correction + startup-time benchmark); TG-9 open (ACRCloud F-Droid isolation
   is doc-only — no `productFlavors`, proprietary binaries ship in every
   build, evaluation-license terms not recorded); TG-10 open (FFmpegKit
   hook SHA verification silently skips when no digest is published).
@@ -236,6 +257,15 @@ open).
   smoke for the merged PRs since 6 Dec, T7-R2 device check (ReplayGain on
   an unwritable file), P6 thread-count measurement.
 - License-gate workflow application; M7 workflow patch application.
-- Stream B plans (T3A/T3D/T3B/T3C/T6B) remain partly unbuilt — #185 merged,
-  #192/#190 open drafts; T3-MAJ1 still blocked on Glenn's D1/D2 call.
+- Stream B plans (T3A/T3D/T3B/T3C/T6B) remain partly unbuilt — #185 +
+  #192 merged, #190 open draft (device-gated); T3-MAJ1 still blocked on
+  Glenn's D1/D2 call.
+- #190 Moto G EXIF 6/8 device check — blocks its merge (double-correction
+  unknown); if double-correction is confirmed, a fix is needed first.
+- Chain-consistency check script — `CHAIN.md` prescribes one ("run before
+  any merge") but none exists in the repo or workspace; building it is
+  laptop/decision work.
+- 4 retained `t7r*-fix` worktrees — uncommitted content is byte-identical
+  to main (merged via #167–#170); keep as audit trail or delete (Glenn's
+  call).
 - Signing/release decisions and setup.
