@@ -196,3 +196,15 @@ Corrections: Pack 5 is wrong for Glenn's phone twice ("1B–4B on mid-range phon
 Decisions for Glenn: D6 Pack 10 Template 1 as the LexiForge/Tagger engine work order; D10 llama-bench acceptance run on Moto G + Latitude (still unrun).
 
 Working notes (tuned to this repo): `~/workspace/research_notes/local-ai-master-handbook-notes.md` (580 → 1,509 lines) on Phoenix's side.
+
+# Play Billing & Store Release Engineering Complete 10-Pack Masterbook (Dec 2026)
+
+Reference set handed over by Glenn, 5 Dec 2026. Keep in repo so any agent working the app can read the same source.
+
+- `play_billing_release_complete_masterbook_4_eitb.pdf` — Play Billing & Store Release Engineering Complete 10-Pack Masterbook, all 10 packs, 14 pp (Pack 10 sits first in the PDF file order, then Packs 1–9). Packs: 1 PBL 9.1 Core & Products; 2 Ack, Pending & Restore; 3 Offline Entitlements & Flavors; 4 Subscriptions & RTDN; 5 Play Integrity API; 6 App Signing & AAB Hygiene; 7 R8, Symbols & 16 KB / API 36; 8 Tracks, Vitals & Auto Backup; 9 Billing QA & Release CI; 10 Gallery, Decoder & Index (4 blueprints, 22-row decoder, 3 prompt templates, Top 8 Golden Rules).
+
+Fit here: Pack 7 is the FFmpegKit AAR check (the Tagger's live 16 KB case is the prebuilt FFmpegKit AARs, not the NDK pin rule); Pack 6 is the signing shape (release falls back to debug keystore per AGENTS.md). Corrections: C3 — the book never states the billing-ktx Kotlin floor (2.2+); Tagger KGP 2.3.20 meets it. C5 — Feb 1, 2027 16 KB date VERIFIED against Google's official page-size guide — but Google has moved this date before, so re-check Play Console before release. C10 — versionCode is "1" (default). C11 — no release.yml in any repo's own workflows; no bundleRelease in any CI. C4 — Pack 9's CI gate is broken three ways, do not copy verbatim. C13 — Pack 4 (RTDN) and Pack 5 (Integrity server-decode) have no backend to run on. C12 — allowBackup="false" here (AndroidManifest.xml:30) — Pack 8's exclusion advice is moot here. Still holding: audit #3 NOT RECONCILED (9 MAJOR, 35 MINOR; SEC1/SEC2 CLOSED); W2-11 (Q2) + W2-16 (Q10) not built — fetch tripped execution-risk flag, needs Glenn's go-ahead; audit #4 queued behind the same go-ahead; M7 workflow fix still unpushed (token lacks workflow scope; patch at ~/workspace/tagger-prs/audit-fixes/m7-workflow.patch).
+
+Decisions for Glenn: D2 signing route (upload key + CI secret vs Azure Trusted Signing ~$10/mo vs SignPath free for OSS — still open; no keystore exists anywhere); D3 release.yml adoption order (token-blocked, draft-from-here, Glenn applies).
+
+Working notes (tuned to this repo): `~/workspace/research_notes/play-billing-release-master-handbook-notes.md` (338 lines) on Phoenix's side.
