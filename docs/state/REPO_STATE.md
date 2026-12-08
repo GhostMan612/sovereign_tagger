@@ -7,12 +7,19 @@ content; the reconciliation run has since merged #186/#188/#192/#195/#196,
 and main is now `f827786`. `docs/REPO_STATE.md` is on main and is refreshed
 to the same head by the same PR as this file.
 
-Living-repo rule (Glenn, 8 Dec 2026 ~08:22 CST, in his words): "We want our
-local laptop team to be able to git pull then see exactly where we stand in
-the repo and be able to pick up right where we left off." Standing rule:
-everything the VM knows that the laptop team needs lives IN this repo on
-main, committed and pushed — audits, REA reports, the recon ledger, the
-laptop handoff, the workorders spec, and these state snapshots.
+Living-repo rule (Glenn, 8 Dec 2026 ~08:21 CST, expanded ~13:57 CST): commit and
+push everything so the local laptop team can git pull and see exactly where the
+repo stands and pick up right where work left off — nothing essential stranded
+only in ~/workspace/. Add the "life" to the repo: the fresh (or merged) artifact
+chain, the fresh sovereign council chain, and the fresh (or merged) quad-found
+4-part .md files (soul.md, intent.md, memory.md, brain.md), etc. EVERY push must
+include audit reports and docs and stuff — everything from local must be cloned
+to git (committed and pushed to the repo).
+
+Side-chat scan 8 Dec 2026 ~14:06 CST: 27 Glenn-authored mentions across 9 chats;
+first "live and self-aware repo" 6 Dec main chat; first "living repo" 7 Dec
+23:38 Metro IntelliTrip — full report:
+docs/state/living-repo-self-aware-scan-2026-12-08.md.
 
 Merge rule (Glenn, 7 Dec 2026 ~17:17 CST auto-merge order): all green PRs
 auto-merge + auto-prune — CI verified green on the PR head AND the PR
