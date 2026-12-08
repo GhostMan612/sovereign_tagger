@@ -37,6 +37,7 @@ The following table provides an exhaustive breakdown of every subsystem, runtime
 | **Beets matching algorithm (Dart port)** (`lib/services/ghost_matcher.dart` — weighted Distance accumulator, music-aware string distance, optimal track assignment, Recommendation tiers, no-match discipline) | beetbox/beets (Adrian Sampson, Copyright (c) 2010-2016), master `34723d8`, v2.15.0 | **MIT License** | Compatible with GPLv3 — MIT notice kept in full in the file header; see also `lib/services/ghost_matcher.dart` porting notes |
 | **Cactus Compute Whistle Engine** (`libneedle.a`, `needle.h`, `whistle.cact`) | Cactus Compute | **Apache License 2.0** | Compatible with GPLv3 (§7 notice) |
 | **llama.cpp — GGUF validation checklist, gguf-hash manifest shape, quantization policy** (`lib/core/gguf_integrity.dart`, re-implemented in Dart; no vendored code) | ggml-org / The ggml authors | **MIT License** | Compatible with GPLv3 (notice kept in §4.4) |
+| **whisper.cpp — async job primitives + subtitle writers (design lineage)** (`lib/core/transcription_job.dart`, `lib/core/srt_format.dart` — fresh Dart implementation from spec; no whisper.cpp source copied) | ggml-org / The ggml authors | **MIT License** | Compatible with GPLv3 (notice kept in §4.2) |
 | **LiteRT Edge Inference Engine** (`com.google.ai.edge.litert:litert:1.4.0`) | Google AI Edge / TensorFlow Lite | **Apache License 2.0** | Compatible with GPLv3 |
 | **SentencePiece Tokenizer** (`SentencePieceTokenizer.kt`) | Google / Sovereign Tagger Kotlin port | **Apache License 2.0** | Compatible with GPLv3 |
 | **Seedvault backup patterns** (`lib/core/backup_status.dart` — per-store failure taxonomy + percent-sampled integrity verification, adapted from `Metadata.kt` `PackageState` and `repo/Checker.kt`) | The Calyx Institute / seedvault-app/seedvault | **Apache License 2.0** | Compatible with GPLv3 (§7 notice) |
@@ -94,6 +95,7 @@ Sovereign Tagger incorporates cutting-edge on-device neural edge computing. The 
 - **Size:** ~141 MB
 - **License:** MIT License
 - **Distribution:** On-demand download from Hugging Face or user-mounted. Not packaged inside the APK to preserve initial download footprint.
+- **Design lineage (REA pass 2, C11):** the async job shape (`TranscriptionJob`: progress / cancel) follows the three primitives in whisper.cpp's C API (`whisper_progress_callback`, `whisper_new_segment_callback`, `abort_callback`), and the VTT/LRC writers follow the CLI's output writers — re-implemented in Dart from the spec; no whisper.cpp source is vendored, linked, or copied. whisper.cpp and its vendored ggml are both MIT (Copyright (c) 2023-2026 The ggml authors).
 
 ### 3. Google AI Edge EmbeddingGemma-300M
 - **Runtime:** `com.google.ai.edge.litert:litert:1.4.0` (Apache 2.0)
