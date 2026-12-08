@@ -69,21 +69,66 @@ class WhisperModel {
     final client = (httpClientFactoryForTest?.call() ?? HttpClient())..connectionTimeout = const Duration(seconds: 20);
     _activeClient = client;
     try {
-      final response = await ModelDownloadTimeouts.timedRequest(
-        openFollowingSecureRedirects(
+      var resumeFrom = 0;
+      if (part.existsSync()) {
+        final existingLength = part.lengthSync();
+        if (existingLength == _effectiveExpectedBytes) {
+          try {
+            await ModelDigest.installVerifiedPart(
+              target,
+              part,
+              expectedBytes: _effectiveExpectedBytes,
+              sha256Hex: _effectiveExpectedSha256,
+            );
+            _prepareCanceled = false;
+            return target;
+          } catch (_) {
+            try {
+              if (part.existsSync()) part.deleteSync();
+            } catch (_) {}
+          }
+        } else if (existingLength > _effectiveExpectedBytes) {
+          try {
+            part.deleteSync();
+          } catch (_) {}
+        } else if (existingLength > 0) {
+          resumeFrom = existingLength;
+        }
+      }
+      var rangeFrom = resumeFrom;
+      Future<HttpClientResponse> fetch() {
+        return openFollowingSecureRedirects(
           client,
           Uri.parse(downloadUrl),
           isAllowedHost: isHuggingFaceAuthHost,
-          headersFor: (uri) => <String, String>{HttpHeaders.userAgentHeader: 'SovereignTagger/2.0'},
+          headersFor: (uri) {
+            final headers = <String, String>{HttpHeaders.userAgentHeader: 'SovereignTagger/2.0'};
+            if (rangeFrom > 0) headers[HttpHeaders.rangeHeader] = 'bytes=$rangeFrom-';
+            return headers;
+          },
           checkCancelled: () {
             if (_prepareCanceled) throw const HttpException('Model preparation canceled');
           },
-        ),
-      );
-      if (response.statusCode != 200) throw HttpException('Model download failed: HTTP ${response.statusCode}');
-      final total = response.contentLength;
-      var received = 0;
-      final sink = part.openWrite();
+        );
+      }
+
+      var response = await ModelDownloadTimeouts.timedRequest(fetch());
+      if (response.statusCode == 416 && rangeFrom > 0) {
+        try {
+          if (part.existsSync()) part.deleteSync();
+        } catch (_) {}
+        rangeFrom = 0;
+        response = await ModelDownloadTimeouts.timedRequest(fetch());
+      }
+      if (response.statusCode != 200 && response.statusCode != 206) {
+        throw HttpException('Model download failed: HTTP ${response.statusCode}');
+      }
+      final append = response.statusCode == 206 && rangeFrom > 0;
+      final total = append && response.contentLength >= 0
+          ? rangeFrom + response.contentLength
+          : response.contentLength;
+      var received = append ? rangeFrom : 0;
+      final sink = part.openWrite(mode: append ? FileMode.append : FileMode.write);
       try {
         await for (final chunk in ModelDownloadTimeouts.timedBody(response)) {
           if (_prepareCanceled) throw HttpException('Model preparation canceled');
@@ -95,24 +140,25 @@ class WhisperModel {
       } finally {
         await sink.close();
       }
-      await ModelDigest.installVerifiedPart(
-        target,
-        part,
-        expectedBytes: _effectiveExpectedBytes,
-        sha256Hex: _effectiveExpectedSha256,
-      );
+      try {
+        await ModelDigest.installVerifiedPart(
+          target,
+          part,
+          expectedBytes: _effectiveExpectedBytes,
+          sha256Hex: _effectiveExpectedSha256,
+        );
+      } catch (e) {
+        try {
+          if (part.existsSync()) part.deleteSync();
+        } catch (_) {}
+        rethrow;
+      }
       _prepareCanceled = false;
       return target;
     } catch (e) {
       if (_prepareCanceled) {
-        try {
-          if (part.existsSync()) part.deleteSync();
-        } catch (_) {}
         throw HttpException('Model preparation canceled');
       }
-      try {
-        if (part.existsSync()) part.deleteSync();
-      } catch (_) {}
       rethrow;
     } finally {
       client.close(force: true);

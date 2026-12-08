@@ -156,9 +156,11 @@ class _FakeHttpClientRequest implements HttpClientRequest {
 }
 
 class _FakeHttpClientResponse extends Stream<List<int>> implements HttpClientResponse {
-  _FakeHttpClientResponse(this._totalBytes);
+  _FakeHttpClientResponse(this._totalBytes, {this.statusCode = 200});
 
   final int _totalBytes;
+  @override
+  final int statusCode;
   final StreamController<List<int>> _chunks = StreamController<List<int>>();
   final _FakeHttpHeaders _headers = _FakeHttpHeaders();
 
@@ -211,9 +213,6 @@ class _FakeHttpClientResponse extends Stream<List<int>> implements HttpClientRes
 
   @override
   List<RedirectInfo> get redirects => const <RedirectInfo>[];
-
-  @override
-  int get statusCode => 200;
 }
 
 class _FakeHttpClient implements HttpClient {
@@ -221,6 +220,8 @@ class _FakeHttpClient implements HttpClient {
 
   final _FakeHttpClientResponse _response;
   final List<Uri> requestedUris = <Uri>[];
+  final List<_FakeHttpClientRequest> requests = <_FakeHttpClientRequest>[];
+  final List<_FakeHttpClientResponse> scriptedResponses = <_FakeHttpClientResponse>[];
   _FakeHttpClientRequest? request;
   bool closed = false;
 
@@ -285,7 +286,13 @@ class _FakeHttpClient implements HttpClient {
   @override
   Future<HttpClientRequest> getUrl(Uri url) async {
     requestedUris.add(url);
-    request = _FakeHttpClientRequest(url, _response);
+    final index = requestedUris.length - 1;
+    final response = scriptedResponses.isEmpty
+        ? _response
+        : scriptedResponses[
+            index < scriptedResponses.length ? index : scriptedResponses.length - 1];
+    request = _FakeHttpClientRequest(url, response);
+    requests.add(request!);
     return request!;
   }
 
@@ -513,6 +520,190 @@ void main() {
       expect(await installed.readAsBytes(), fixture);
       expect(await File('${installed.path}.part').exists(), isFalse);
       expect(await WhisperModel.isReady(), isTrue);
+    });
+  });
+
+  group('WhisperModel Range resume', () {
+    late Directory sandbox;
+
+    setUp(() {
+      sandbox = Directory.systemTemp.createTempSync('whisper_resume_test_');
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(pathProvider, (call) async {
+        if (call.method == 'getApplicationSupportDirectory') return sandbox.path;
+        throw StateError('Unexpected path-provider method ${call.method}');
+      });
+    });
+
+    tearDown(() async {
+      if (await sandbox.exists()) await sandbox.delete(recursive: true);
+    });
+
+    Future<File> seedPart(List<int> bytes) async {
+      final modelDir = Directory('${sandbox.path}/whisper_model')..createSync(recursive: true);
+      final part = File('${modelDir.path}/${WhisperModel.fileName}.part');
+      await part.writeAsBytes(bytes);
+      return part;
+    }
+
+    Future<void> waitForRequests(_FakeHttpClient client, int count) async {
+      for (var i = 0; i < 40 && client.requestedUris.length < count; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
+      expect(client.requestedUris.length, count);
+    }
+
+    test('resumes an interrupted download with Range and verifies the SHA', () async {
+      final fixture = List<int>.generate(4096, (i) => i % 251);
+      final fixtureSha = sha256.convert(fixture).toString();
+      final tail = fixture.sublist(2048);
+      final response = _FakeHttpClientResponse(tail.length, statusCode: 206);
+      final client = _FakeHttpClient(response);
+      WhisperModel.httpClientFactoryForTest = () => client;
+      WhisperModel.expectedBytesForTest = fixture.length;
+      WhisperModel.expectedSha256ForTest = fixtureSha;
+      await seedPart(fixture.sublist(0, 2048));
+
+      final progressValues = <double>[];
+      final ensureFuture = WhisperModel.ensure(
+        onProgress: (stage, value) => progressValues.add(value),
+      );
+      await waitForRequests(client, 1);
+      expect(client.requestedUris, <Uri>[Uri.parse(WhisperModel.downloadUrl)]);
+      expect(
+        client.request?.headers.value(HttpHeaders.rangeHeader),
+        'bytes=2048-',
+      );
+      response.addChunk(tail);
+      await response.closeStream();
+      final installed = await ensureFuture;
+      expect(progressValues.last, 1.0);
+      expect(await installed.readAsBytes(), fixture);
+      expect(await File('${installed.path}.part').exists(), isFalse);
+      expect(await WhisperModel.isReady(), isTrue);
+    });
+
+    test('a 200 response after a Range request restarts from scratch', () async {
+      final fixture = List<int>.generate(4096, (i) => i % 251);
+      final fixtureSha = sha256.convert(fixture).toString();
+      final response = _FakeHttpClientResponse(fixture.length);
+      final client = _FakeHttpClient(response);
+      WhisperModel.httpClientFactoryForTest = () => client;
+      WhisperModel.expectedBytesForTest = fixture.length;
+      WhisperModel.expectedSha256ForTest = fixtureSha;
+      await seedPart(fixture.sublist(0, 2048));
+
+      final ensureFuture = WhisperModel.ensure();
+      await waitForRequests(client, 1);
+      expect(
+        client.request?.headers.value(HttpHeaders.rangeHeader),
+        'bytes=2048-',
+      );
+      response.addChunk(fixture.sublist(0, 2048));
+      response.addChunk(fixture.sublist(2048, 4096));
+      await response.closeStream();
+      final installed = await ensureFuture;
+      expect(await installed.readAsBytes(), fixture);
+      expect(await File('${installed.path}.part').exists(), isFalse);
+    });
+
+    test('a 416 response drops the stale part and restarts without Range', () async {
+      final fixture = List<int>.generate(4096, (i) => i % 251);
+      final fixtureSha = sha256.convert(fixture).toString();
+      final stale = _FakeHttpClientResponse(0, statusCode: 416);
+      final fresh = _FakeHttpClientResponse(fixture.length);
+      final client = _FakeHttpClient(stale)..scriptedResponses.addAll([stale, fresh]);
+      WhisperModel.httpClientFactoryForTest = () => client;
+      WhisperModel.expectedBytesForTest = fixture.length;
+      WhisperModel.expectedSha256ForTest = fixtureSha;
+      await seedPart(fixture.sublist(0, 2048));
+
+      final ensureFuture = WhisperModel.ensure();
+      await waitForRequests(client, 2);
+      expect(
+        client.requests[0].headers.value(HttpHeaders.rangeHeader),
+        'bytes=2048-',
+      );
+      expect(client.requests[1].headers.value(HttpHeaders.rangeHeader), isNull);
+      fresh.addChunk(fixture.sublist(0, 2048));
+      fresh.addChunk(fixture.sublist(2048, 4096));
+      await fresh.closeStream();
+      final installed = await ensureFuture;
+      expect(await installed.readAsBytes(), fixture);
+      expect(await File('${installed.path}.part').exists(), isFalse);
+    });
+
+    test('an oversized .part is discarded and the download restarts', () async {
+      final fixture = List<int>.generate(4096, (i) => i % 251);
+      final fixtureSha = sha256.convert(fixture).toString();
+      final response = _FakeHttpClientResponse(fixture.length);
+      final client = _FakeHttpClient(response);
+      WhisperModel.httpClientFactoryForTest = () => client;
+      WhisperModel.expectedBytesForTest = fixture.length;
+      WhisperModel.expectedSha256ForTest = fixtureSha;
+      await seedPart(List<int>.generate(5000, (i) => i % 251));
+
+      final ensureFuture = WhisperModel.ensure();
+      await waitForRequests(client, 1);
+      expect(client.request?.headers.value(HttpHeaders.rangeHeader), isNull);
+      response.addChunk(fixture.sublist(0, 2048));
+      response.addChunk(fixture.sublist(2048, 4096));
+      await response.closeStream();
+      final installed = await ensureFuture;
+      expect(await installed.readAsBytes(), fixture);
+      expect(await File('${installed.path}.part').exists(), isFalse);
+    });
+
+    test('a complete .part installs without any HTTP request', () async {
+      final fixture = List<int>.generate(4096, (i) => i % 251);
+      final fixtureSha = sha256.convert(fixture).toString();
+      final response = _FakeHttpClientResponse(fixture.length);
+      final client = _FakeHttpClient(response);
+      WhisperModel.httpClientFactoryForTest = () => client;
+      WhisperModel.expectedBytesForTest = fixture.length;
+      WhisperModel.expectedSha256ForTest = fixtureSha;
+      await seedPart(fixture);
+
+      final installed = await WhisperModel.ensure();
+      expect(client.requestedUris, isEmpty);
+      expect(await installed.readAsBytes(), fixture);
+      expect(await File('${installed.path}.part').exists(), isFalse);
+      expect(await WhisperModel.isReady(), isTrue);
+    });
+
+    test('cancel keeps the .part for the next run', () async {
+      final fixture = List<int>.generate(4096, (i) => i % 251);
+      final fixtureSha = sha256.convert(fixture).toString();
+      final response = _FakeHttpClientResponse(fixture.length);
+      final client = _FakeHttpClient(response);
+      WhisperModel.httpClientFactoryForTest = () => client;
+      WhisperModel.expectedBytesForTest = fixture.length;
+      WhisperModel.expectedSha256ForTest = fixtureSha;
+
+      final progressValues = <double>[];
+      final ensureFuture = WhisperModel.ensure(
+        onProgress: (stage, value) => progressValues.add(value),
+      );
+      await waitForRequests(client, 1);
+      response.addChunk(fixture.sublist(0, 1024));
+      for (var i = 0; i < 40 && progressValues.isEmpty; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
+      expect(progressValues.single, 0.25);
+      await WhisperModel.cancelPrepare();
+      response.addChunk(fixture.sublist(1024, 2048));
+      await expectLater(
+        ensureFuture,
+        throwsA(
+          isA<HttpException>().having((e) => e.message, 'message', contains('canceled')),
+        ),
+      );
+      final part = File(
+        '${sandbox.path}/whisper_model/${WhisperModel.fileName}.part',
+      );
+      expect(await part.exists(), isTrue);
+      expect(await part.length(), 1024);
+      expect(await part.readAsBytes(), fixture.sublist(0, 1024));
     });
   });
 }

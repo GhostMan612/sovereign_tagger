@@ -362,7 +362,7 @@ void main() {
     if (await sandbox.exists()) await sandbox.delete(recursive: true);
   });
 
-  test('stalled Whisper chunk stream aborts within the read timeout and rolls back', () async {
+  test('stalled Whisper chunk stream aborts within the read timeout and keeps the partial file for resume', () async {
     final response = _FakeHttpClientResponse(4096);
     final client = _FakeHttpClient(() => response);
     WhisperModel.httpClientFactoryForTest = () => client;
@@ -379,7 +379,9 @@ void main() {
     stopwatch.stop();
     expect(stopwatch.elapsed, lessThan(const Duration(seconds: 10)));
     expect(client.closed, isTrue);
-    expect(await part.exists(), isFalse);
+    // R7 Range resume: a stalled download keeps the (empty) .part so a
+    // later run can resume from it instead of restarting.
+    expect(await part.exists(), isTrue);
     expect(await target.exists(), isFalse);
   });
 
@@ -401,7 +403,7 @@ void main() {
     expect(client.requestedUris, <Uri>[Uri.parse(WhisperModel.downloadUrl)]);
   });
 
-  test('Whisper download that errors mid-stream rolls back the partial file', () async {
+  test('Whisper download that errors mid-stream keeps the partial file for resume', () async {
     final fixture = List<int>.generate(4096, (i) => i % 251);
     final response = _FakeHttpClientResponse(fixture.length);
     final client = _FakeHttpClient(() => response);
@@ -417,7 +419,10 @@ void main() {
     expect(await part.exists(), isTrue);
     response.addStreamError(const HttpException('connection reset'));
     await expectLater(ensureFuture, throwsA(isA<HttpException>()));
-    expect(await part.exists(), isFalse);
+    // R7 Range resume: the failed download keeps the .part with the bytes
+    // received so far (1024) so a later run can resume from it.
+    expect(await part.exists(), isTrue);
+    expect(await part.length(), 1024);
     expect(await target.exists(), isFalse);
   });
 
