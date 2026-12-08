@@ -26,6 +26,8 @@
 
 package com.sovereigntagger
 
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.util.Base64
 import android.util.Log
 import org.jaudiotagger.audio.AudioFileIO
@@ -48,10 +50,15 @@ import org.jaudiotagger.tag.reference.ID3V2Version
 import org.jaudiotagger.tag.reference.PictureTypes
 import org.jaudiotagger.tag.vorbiscomment.VorbisCommentFieldKey
 import org.jaudiotagger.tag.vorbiscomment.VorbisCommentTag
+import java.io.ByteArrayOutputStream
 import java.io.File
 
 object Id3Tagger {
     private const val TAG = "Id3Tagger"
+    private const val MAX_ARTWORK_DIMENSION_PX = 1000
+    private const val MAX_ARTWORK_BYTES = 300 * 1024
+
+    val artworkJpegQualities = intArrayOf(85, 70, 55, 40)
 
     var defaultId3v2Version: Int = 3
         private set
@@ -142,21 +149,76 @@ object Id3Tagger {
     }
 
     private fun writeArtwork(tag: Tag, bytes: ByteArray) {
-        val mime = sniffImageMime(bytes)
-        val (width, height) = imageSize(bytes)
+        val capped = capArtwork(bytes)
+        val mime = sniffImageMime(capped)
+        val (width, height) = imageSize(capped)
         when (tag) {
-            is FlacTag -> tag.setField(tag.createArtworkField(bytes, PictureTypes.DEFAULT_ID, mime, "", width, height, 24, 0))
+            is FlacTag -> tag.setField(tag.createArtworkField(capped, PictureTypes.DEFAULT_ID, mime, "", width, height, 24, 0))
             is VorbisCommentTag -> {
-                val picture = MetadataBlockDataPicture(bytes, PictureTypes.DEFAULT_ID, mime, "", width, height, 24, 0)
+                val picture = MetadataBlockDataPicture(capped, PictureTypes.DEFAULT_ID, mime, "", width, height, 24, 0)
                 tag.setField(tag.createField(VorbisCommentFieldKey.METADATA_BLOCK_PICTURE, Base64.encodeToString(picture.rawContent, Base64.NO_WRAP)))
             }
             else -> {
                 val artwork = ArtworkFactory.getNew()
-                artwork.binaryData = bytes
+                artwork.binaryData = capped
                 artwork.mimeType = mime
                 artwork.pictureType = PictureTypes.DEFAULT_ID
                 tag.setField(artwork)
             }
+        }
+    }
+
+    fun artworkNeedsCap(bytes: ByteArray, width: Int, height: Int): Boolean {
+        if (bytes.size > MAX_ARTWORK_BYTES) return true
+        return width > MAX_ARTWORK_DIMENSION_PX || height > MAX_ARTWORK_DIMENSION_PX
+    }
+
+    fun cappedArtworkDimensions(width: Int, height: Int): Pair<Int, Int> {
+        if (width <= 0 || height <= 0) return Pair(width, height)
+        if (width <= MAX_ARTWORK_DIMENSION_PX && height <= MAX_ARTWORK_DIMENSION_PX) return Pair(width, height)
+        val scale = MAX_ARTWORK_DIMENSION_PX.toDouble() / maxOf(width, height)
+        return Pair(maxOf(1, (width * scale).toInt()), maxOf(1, (height * scale).toInt()))
+    }
+
+    fun artworkSampleSize(width: Int, height: Int): Int {
+        var sample = 1
+        while (width / sample > MAX_ARTWORK_DIMENSION_PX || height / sample > MAX_ARTWORK_DIMENSION_PX) sample *= 2
+        return sample
+    }
+
+    private fun capArtwork(bytes: ByteArray): ByteArray {
+        val (width, height) = imageSize(bytes)
+        if (!artworkNeedsCap(bytes, width, height)) return bytes
+        try {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return bytes
+            val (targetWidth, targetHeight) = cappedArtworkDimensions(bounds.outWidth, bounds.outHeight)
+            val decodeOpts = BitmapFactory.Options().apply {
+                inSampleSize = artworkSampleSize(bounds.outWidth, bounds.outHeight)
+            }
+            val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, decodeOpts) ?: return bytes
+            val scaled = if (decoded.width != targetWidth || decoded.height != targetHeight) {
+                Bitmap.createScaledBitmap(decoded, targetWidth, targetHeight, true)
+            } else {
+                decoded
+            }
+            try {
+                for (quality in artworkJpegQualities) {
+                    val out = ByteArrayOutputStream()
+                    if (scaled.compress(Bitmap.CompressFormat.JPEG, quality, out)) {
+                        val encoded = out.toByteArray()
+                        if (encoded.size <= MAX_ARTWORK_BYTES || quality == artworkJpegQualities.last()) return encoded
+                    }
+                }
+                return bytes
+            } finally {
+                if (scaled !== decoded) decoded.recycle()
+                scaled.recycle()
+            }
+        } catch (e: Throwable) {
+            Log.w(TAG, "capArtwork: normalization failed, storing artwork as-is", e)
+            return bytes
         }
     }
 
