@@ -35,6 +35,7 @@ The following table provides an exhaustive breakdown of every subsystem, runtime
 | **Mutagen Audio Metadata** (`mutagen`) | Quod Libet Team | **GPL-2.0-or-later** | Compatible with GPLv3 |
 | **LyricsGenius** (`lyricsgenius`) | John W. Miller | **MIT License** | Compatible with GPLv3 |
 | **Cactus Compute Whistle Engine** (`libneedle.a`, `needle.h`, `whistle.cact`) | Cactus Compute | **Apache License 2.0** | Compatible with GPLv3 (§7 notice) |
+| **llama.cpp — GGUF validation checklist, gguf-hash manifest shape, quantization policy** (`lib/core/gguf_integrity.dart`, re-implemented in Dart; no vendored code) | ggml-org / The ggml authors | **MIT License** | Compatible with GPLv3 (notice kept in §4.4) |
 | **LiteRT Edge Inference Engine** (`com.google.ai.edge.litert:litert:1.4.0`) | Google AI Edge / TensorFlow Lite | **Apache License 2.0** | Compatible with GPLv3 |
 | **SentencePiece Tokenizer** (`SentencePieceTokenizer.kt`) | Google / Sovereign Tagger Kotlin port | **Apache License 2.0** | Compatible with GPLv3 |
 | **Seedvault backup patterns** (`lib/core/backup_status.dart` — per-store failure taxonomy + percent-sampled integrity verification, adapted from `Metadata.kt` `PackageState` and `repo/Checker.kt`) | The Calyx Institute / seedvault-app/seedvault | **Apache License 2.0** | Compatible with GPLv3 (§7 notice) |
@@ -99,6 +100,36 @@ Sovereign Tagger incorporates cutting-edge on-device neural edge computing. The 
 - **Tokenizer:** `sentencepiece.model` (Google SentencePiece, Apache 2.0)
 - **Model Terms:** Governed by the **Gemma Terms of Use**. Freely redistributable and usable for commercial and non-commercial research and development.
 - **Distribution:** Stored in app-private external storage (`${getApplicationSupportDirectory()}/embedding_gemma/`). Downloaded securely from Hugging Face or the ModelScope mirror on user demand, or imported locally via `.tflite` file picker. Never bundled into the raw APK (0 MB APK growth).
+- **Integrity (TG-1, REA pass 2):** downloads are verified against the source's published SHA-256 before install (`lib/core/embedding_model.dart` — pinned bytes + hashes, cross-checked between the ModelScope mirror API and the Hugging Face tree). A mismatch is refused fail-closed; the staged file is deleted and the previous install is left untouched.
+
+### 4. llama.cpp — GGUF validation checklist, gguf-hash manifest shape, quantization policy
+- **Source:** `ggml-org/llama.cpp`, release `b13047`, commit `8b8662c3707c` (verified live 2026-12-07, REA pass 2 track 10).
+- **License:** MIT License (below, kept in full per the MIT notice condition).
+- **What was reused:** the parse-time validation checklist from `ggml/src/gguf.cpp` (`gguf_init_from_reader`), re-implemented in Dart in `lib/core/gguf_integrity.dart`; the per-tensor manifest-check shape from `examples/gguf-hash` (`llama-gguf-hash --check <manifest>`); the quantization catalog and `Q4_K_M` Moto G recommendation from `include/llama.h` (`LLAMA_FTYPE_*`) and `ggml/include/ggml.h` (`enum ggml_type`).
+- **What was NOT taken:** no llama.cpp code is vendored or linked. No engine swap, no JNI layer, no downloader (llama.cpp has none), and no KleidiAI microkernels (license unverified in REA pass 2 — confirm at integration time, never inside this module).
+- **Tests:** `test/gguf_integrity_test.dart` (header checklist, whole-file SHA-256, per-tensor manifest, split-file sets, Q4_K_M default, n_ctx contract).
+
+> MIT License
+>
+> Copyright (c) 2023-2026 The ggml authors
+>
+> Permission is hereby granted, free of charge, to any person obtaining a copy
+> of this software and associated documentation files (the "Software"), to deal
+> in the Software without restriction, including without limitation the rights
+> to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+> copies of the Software, and to permit persons to whom the Software is
+> furnished to do so, subject to the following conditions:
+>
+> The above copyright notice and this permission notice shall be included in all
+> copies or substantial portions of the Software.
+>
+> THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+> IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+> FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+> AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+> LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+> OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+> SOFTWARE.
 
 ---
 
