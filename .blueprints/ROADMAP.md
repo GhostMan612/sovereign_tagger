@@ -1,6 +1,16 @@
 # ROADMAP.md — Sovereign Tagger v2 \"Industrial Grade\"
 > Status legend: [ ] pending · [~] in progress · [x] done (gate passed) · [-] skipped/parked
 
+## Unified main `b8ea247` fresh APK + Moto smoke [x] (2026-12-02)
+
+- [x] Obtain build/install approval and additional smoke-test request; preserve exact clean main source/provenance.
+- [x] Pass strict analysis, **27 focused / 370 Flutter / 45 Python tests**; resume interrupted FFmpegKit hook/build without duplicating workers or re-running accepted test gates.
+- [x] Retain `artifacts/sovereign-tagger-main-b8ea247-arm64-debug.apk`; in-place Moto install, identical host/installed SHA-256 `2769541a…367135b`, clean exact-main boot and 534 filters.
+- [x] Pass **23** synthetic export/layout/ask-only/intent/confirmation/prefill cases in accepted `handoffs-a5`; actual native JSON/CSV exports and formula protection, controlled scope setup, real saved progress excluded/restored.
+- [x] Pass **5** native proposal/manual-field/stale/paging cases and **5** memory/offer/bound-review/reset cases. Tiny synthetic model sample, controlled position/save events and isolated reset component remain explicitly bounded evidence.
+- [x] Verify protected data/settings/idle queue/first-install preservation, remove synthetic media/exports/provider rows/XMLs, restore state and stop the app. Classify initial Chaquopy and source-managed widget bookkeeping separately.
+- [x] Refresh local blueprint notes and private `local_ref/main-b8ea247-moto/` receipts; no application-source edits or additional commit/push requested.
+
 ## Sentinel/GhostBrain #91–#94 stack closeout [x] ALL MERGED (2026-12-02)
 
 - [x] Reverify exact `d495f95` CI 3/3 and accepted source gate: strict analysis, **370 Flutter / 45 Python tests**, 27 focused cases, clean ARM64 build and bounded Moto smoke.
@@ -8,7 +18,7 @@
 - [x] Fetch-all/prune, checkout main and pull ff-only; verify runtime merge tree exactly equals accepted `d495f95`.
 - [x] Verify zero open PRs and only remote main. With explicit approval, archive/verify both local recovery refs in a private Git bundle and delete only those refs; only local main remains.
 - [x] Preserve four local blueprint files through stash/byte snapshots, review retained changes and prepare the explicitly approved four-path documentation-only closeout.
-- [ ] Optional fresh ARM64 debug build/install from final unified main HEAD, only after operator approval; current installed `d495f95` APK already has the full merged runtime.
+- [x] Execute subsequently approved fresh unified-main ARM64 debug build/install and synthetic Moto smoke at `b8ea247`; accepted installed artifact and limits above.
 - Threshold calibration on representative libraries, real timed-playback/native-SAVE/STT coverage, and earlier scan-busy/progress/restart findings remain separate work, not missing PR merges.
 
 ## PR #94 approved-policy fix gate (`f889f13` -> `d495f95`) [x] HOST/BUILD + MOTO + CI 3/3 / MERGED as `d19c9fa` (2026-12-02)
