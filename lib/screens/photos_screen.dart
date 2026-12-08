@@ -7,6 +7,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import '../core/photo_editor.dart';
+import '../core/exif_orientation.dart';
 import '../core/frame_telemetry.dart';
 import '../core/storage_client.dart';
 import 'main_shell.dart';
@@ -73,6 +74,7 @@ class PhotosScreen extends StatefulWidget {
 class _PhotosScreenState extends State<PhotosScreen> {
   List<PhotoItem> _photos = [];
   final Map<String, Uint8List?> _thumbs = {};
+  final Map<String, int> _orientations = {};
   bool _loading = true;
   bool _permissionDenied = false;
   String _status = '';
@@ -128,6 +130,13 @@ class _PhotosScreenState extends State<PhotosScreen> {
     final bytes = await StorageClient.loadPhotoThumbnail(photo.uri, size: 256);
     _thumbs[photo.uri] = bytes;
     return bytes;
+  }
+
+  Future<int> _orientationFor(PhotoItem photo) async {
+    if (_orientations.containsKey(photo.uri)) return _orientations[photo.uri]!;
+    final o = await StorageClient.photoOrientation(uri: photo.uri);
+    _orientations[photo.uri] = o;
+    return o;
   }
 
   void _openViewer(int index) async {
@@ -206,13 +215,33 @@ class _PhotosScreenState extends State<PhotosScreen> {
                 onTap: () => _openViewer(index),
                 child: Container(
                   color: Colors.white10,
-                  child: FutureBuilder<Uint8List?>(
-                    future: _thumbFor(photo),
-                    builder: (context, snap) {
-                      if (snap.data == null) {
-                        return const Center(child: Icon(Icons.image_outlined, color: Colors.white24, size: 28));
-                      }
-                      return Image.memory(snap.data!, fit: BoxFit.cover);
+                  // B2 (Aves port): the grid previously rendered thumbnail
+                  // bytes as-is, so EXIF-rotated photos showed sideways in
+                  // the grid while the viewer corrected them. The orientation
+                  // is applied at render time, as Aves does for its tiles.
+                  // DEVICE GATE: ContentResolver.loadThumbnail does not
+                  // document whether the provider applies EXIF orientation;
+                  // verify on-device with EXIF 6/8 photos before merge. If
+                  // the provider already orients, drop this wrap and correct
+                  // StorageBridge.loadPhotoThumbnail instead.
+                  child: FutureBuilder<int>(
+                    future: _orientationFor(photo),
+                    builder: (context, orientSnap) {
+                      final orientation = ExifOrientation.fromExifCode(
+                        orientSnap.data ?? 1,
+                      );
+                      return FutureBuilder<Uint8List?>(
+                        future: _thumbFor(photo),
+                        builder: (context, snap) {
+                          if (snap.data == null) {
+                            return const Center(child: Icon(Icons.image_outlined, color: Colors.white24, size: 28));
+                          }
+                          return ExifOriented(
+                            orientation: orientation,
+                            child: Image.memory(snap.data!, fit: BoxFit.cover),
+                          );
+                        },
+                      );
                     },
                   ),
                 ),
