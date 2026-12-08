@@ -12,6 +12,7 @@ import 'package:file_picker/file_picker.dart';
 import '../core/tap_feedback.dart';
 import '../core/cyber_tap_feedback.dart';
 import '../core/forge_request.dart';
+import '../core/forge_edit.dart';
 import '../core/lrc.dart';
 import '../core/metadata_sources.dart';
 import '../core/sentinel_policy.dart';
@@ -19,7 +20,6 @@ import '../core/ghost_commands.dart';
 import '../core/sentinel_scanner.dart';
 import '../core/storage_client.dart';
 import '../core/tag_io.dart';
-import '../core/tag_write_status.dart';
 import '../core/title_cleaner.dart';
 import '../screens/main_shell.dart';
 import '../screens/lyric_sync_screen.dart';
@@ -878,36 +878,44 @@ class _TabForgeState extends State<TabForge> {
     });
 
     try {
-      final writeResult = await TagIO.writeWithStatus(_workingPath, meta);
-      if (!writeResult.isSuccess) {
+      final staged = ForgeStagedEdits.buildActions(original: _loadedTags, form: meta);
+      if (staged.isNotEmpty) {
+        final diff = ForgeStagedEdits.diffPreview(original: _loadedTags, actions: staged);
+        final preview = await _confirm(
+          'SAVE THESE CHANGES?',
+          '${ForgeStagedEdits.renderDiff(diff)}\n\nOne write to the working copy, then the save continues.',
+          'WRITE TAGS',
+        );
         if (!mounted) return;
-        final message = switch (writeResult.status) {
-          TagWriteStatus.notWriteable =>
-            "ERR: File Is Not Writeable: ${writeResult.detail}. Nothing Was Saved.",
-          TagWriteStatus.partial =>
-            "ERR: Tag Write Partial — Some Fields Failed (${writeResult.detail}). The Working Copy Holds A Partial Write; The Original Is Untouched. Re-Mount To Review.",
-          TagWriteStatus.channelError =>
-            "ERR: Tag Write Fault: ${writeResult.detail}. Nothing Was Saved.",
-          _ => "ERR: Tag Write Failed (${writeResult.detail}). Nothing Was Saved.",
-        };
-        setState(() {
-          _isProcessing = false;
-          _statusMessage = message;
-        });
-        return;
+        if (!preview) {
+          setState(() {
+            _isProcessing = false;
+            _statusMessage = 'Save Canceled At Diff Preview. Nothing Written.';
+          });
+          return;
+        }
       }
-      final mismatches = TagIO.verify(meta, await _readTags(_workingPath));
+      final edit = await ForgeEditExecutor.applyToFile(_workingPath, staged, read: _readTags);
       if (!mounted) return;
-      if (mismatches.isNotEmpty) {
-        final go = await _confirm("READ-BACK MISMATCH", "After writing, these fields did not read back as entered: ${mismatches.join(', ')}.\n\nSave anyway?", "SAVE ANYWAY");
+      final refusedNote = edit.refused.isEmpty
+          ? ''
+          : '\nWARN: Skipped ${edit.refused.map((c) => c.reason).join('; ')}.';
+      if (edit.outcome == ForgeEditOutcome.appliedWithMismatch) {
+        final go = await _confirm("READ-BACK MISMATCH", "After writing, these fields did not read back as entered: ${edit.mismatches.join(', ')}.\n\nSave anyway?", "SAVE ANYWAY");
         if (!mounted) return;
         if (!go) {
           setState(() {
             _isProcessing = false;
-            _statusMessage = "Save Aborted. Read-Back Mismatch On ${mismatches.join('/')}.";
+            _statusMessage = "Save Aborted. Read-Back Mismatch On ${edit.mismatches.join('/')}.";
           });
           return;
         }
+      } else if (!edit.ok) {
+        setState(() {
+          _isProcessing = false;
+          _statusMessage = "ERR: Tag Write Failed (${edit.detail}). Nothing Was Saved.";
+        });
+        return;
       }
 
       final previousWorking = _workingPath;
@@ -1002,7 +1010,7 @@ class _TabForgeState extends State<TabForge> {
         _fileNameTouched = false;
         _dirty = false;
         _isProcessing = false;
-        _statusMessage = "${fixOriginal ? 'ORIGINAL FIXED' : 'SAVED TO MUSIC'} ✓ $where\n$finalNote$renameNote${newWorking.isEmpty ? '\nFile Released From Forge.' : ''}";
+        _statusMessage = "${fixOriginal ? 'ORIGINAL FIXED' : 'SAVED TO MUSIC'} ✓ $where\n$finalNote$refusedNote$renameNote${newWorking.isEmpty ? '\nFile Released From Forge.' : ''}";
       });
       StorageClient.bumpLibrary();
       GhostCommandBus.clearForgeFollowUp();
