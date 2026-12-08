@@ -3,6 +3,7 @@
 // The Future Dictates the Past and the Past is Always Present.
 // ============================================================
 
+import 'dart:async';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -14,6 +15,7 @@ import '../core/cyber_tap_feedback.dart';
 import '../core/forge_request.dart';
 import '../core/media_probe.dart';
 import '../core/metadata_sources.dart';
+import '../core/pipeline_batch_store.dart';
 import '../core/sentinel_policy.dart';
 import '../core/storage_client.dart';
 import '../core/tag_io.dart';
@@ -56,6 +58,40 @@ class _TabPipelineState extends State<TabPipeline> {
   void initState() {
     super.initState();
     SentinelStore.onSendToPipeline = _receiveSentinelHits;
+    _restoreBatch();
+  }
+
+  Future<void> _restoreBatch() async {
+    final records = await PipelineBatchStore.instance.load();
+    if (!mounted || records.isEmpty) return;
+    setState(() {
+      for (final record in records) {
+        if (_queue.any((q) => q.path == record.path)) continue;
+        _queue.add(BatchItem(
+          path: record.path,
+          uri: record.uri,
+          filename: record.filename,
+          tags: Map<String, String>.from(record.tags),
+          bucket: record.bucket,
+          log: record.log,
+        ));
+      }
+      _globalStatus = "Queue Restored: ${_queue.length} Tracks (${_count('GHOST')} GHOST • ${_count('PARTIAL')} PARTIAL • ${_count('PRISTINE')} PRISTINE • ${_count('PROCESSED')} PROCESSED • ${_count('REVIEW')} REVIEW • ${_count('FAILED')} FAILED). Unfinished Tracks Resume On EXECUTE BATCH.";
+    });
+  }
+
+  void _persistQueue() {
+    unawaited(PipelineBatchStore.instance.save([
+      for (final item in _queue)
+        PipelineBatchRecord.forPersist(
+          path: item.path,
+          uri: item.uri,
+          filename: item.filename,
+          tags: item.tags,
+          bucket: item.bucket,
+          log: item.log,
+        ),
+    ]).catchError((_) {}));
   }
 
   @override
@@ -131,6 +167,7 @@ class _TabPipelineState extends State<TabPipeline> {
     }
     if (!mounted) return;
     setState(() => _globalStatus = "Queue: ${_queue.length} Tracks (${_count('GHOST')} GHOST • ${_count('PARTIAL')} PARTIAL • ${_count('PRISTINE')} PRISTINE).");
+    _persistQueue();
   }
 
   int _count(String bucket) => _queue.where((i) => i.bucket == bucket).length;
@@ -186,6 +223,7 @@ class _TabPipelineState extends State<TabPipeline> {
       if (isProcessing != null) item.isProcessing = isProcessing;
       if (newBucket != null) item.bucket = newBucket;
     });
+    if (newBucket != null) _persistQueue();
   }
 
   Future<bool> _confirm(String title, String body, String yes) async {
@@ -351,6 +389,7 @@ class _TabPipelineState extends State<TabPipeline> {
       _isBatchRunning = false;
       _globalStatus = "${_cancelRequested ? 'Batch Canceled' : 'Batch Complete'}: $fixed Fixed • $review Need Review • $failed Failed.";
     });
+    _persistQueue();
   }
 
   void _openInForge(BatchItem item) {
@@ -380,12 +419,17 @@ class _TabPipelineState extends State<TabPipeline> {
               tile(Icons.hearing, "RE-IDENTIFY FROM SCRATCH (GHOST)", () => setState(() {
                     item.bucket = "GHOST";
                     item.log = "Will Be Re-Identified Ignoring Current Title/Artist.";
+                    _persistQueue();
                   })),
               tile(Icons.cleaning_services, "RETAG KEEPING TITLE + ARTIST", () => setState(() {
                     item.bucket = "PARTIAL";
                     item.log = "Will Be Retagged Using Its Current Title/Artist.";
+                    _persistQueue();
                   }), color: Colors.amberAccent),
-              tile(Icons.remove_circle_outline, "REMOVE FROM BATCH", () => setState(() => _queue.remove(item)), color: Colors.redAccent),
+              tile(Icons.remove_circle_outline, "REMOVE FROM BATCH", () => setState(() {
+                    _queue.remove(item);
+                    _persistQueue();
+                  }), color: Colors.redAccent),
             ],
           ),
         );
@@ -400,6 +444,7 @@ class _TabPipelineState extends State<TabPipeline> {
       _globalStatus = "Queue Cleared.";
       _currentIndex = 0;
     });
+    unawaited(PipelineBatchStore.instance.clear().catchError((_) {}));
   }
 
   Future<void> _mixtapeJoin() async {
