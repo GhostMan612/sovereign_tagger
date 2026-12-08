@@ -972,12 +972,17 @@ class _TabWorkbenchState extends State<TabWorkbench> {
         final dot = srcName.lastIndexOf('.');
         final baseName = dot > 0 ? srcName.substring(0, dot) : srcName;
         final sidecarPath = "${_selectedFilePath.substring(0, _selectedFilePath.lastIndexOf('/'))}/$baseName.srt";
+        final lrcSidecarPath = "${_selectedFilePath.substring(0, _selectedFilePath.lastIndexOf('/'))}/$baseName.lrc";
+        final vttSidecarPath = "${_selectedFilePath.substring(0, _selectedFilePath.lastIndexOf('/'))}/$baseName.vtt";
+        final tempStem = srtPath.substring(0, srtPath.length - 4);
         try { File(srtPath).copySync(sidecarPath); } catch (_) {}
+        try { File('$tempStem.lrc').copySync(lrcSidecarPath); } catch (_) {}
+        try { File('$tempStem.vtt').copySync(vttSidecarPath); } catch (_) {}
 
         if (!mounted) return;
         setState(() {
           _isProcessing = false;
-          _statusMessage = "Transcription Secured:\n$sidecarPath\n\nPREVIEW:\n$preview";
+          _statusMessage = "Transcription Secured:\n$sidecarPath\nLRC: $lrcSidecarPath\n\nPREVIEW:\n$preview";
         });
       } else {
         if (!mounted) return;
@@ -1711,7 +1716,7 @@ class _TabWorkbenchState extends State<TabWorkbench> {
                   _wmh('FILTER FAULTS'),
                   _wmb('If a filter is missing from this FFmpeg build (sidechaincompress, chorus, compand, firequalizer, volumedetect, silencedetect are all unverified on device), the op fails loudly with the filter name and its real docs — never a silent no-op. Missing encoders (libx264, libvpx-vp9) fail the same loud way with their real -h docs.'),
                   _wmh('WHISPER'),
-                  _wmb('Transcribe produces a plain text block and writes a sidecar .srt. First run extracts the bundled 141MB model. Cancel stops the FFmpeg session and discards the partial output.'),
+                  _wmb('Transcribe produces a plain text block and writes sidecar .srt + .lrc + .vtt files. First run extracts the bundled 141MB model. Cancel stops the FFmpeg session and discards the partial output.'),
                   _wmh('RECORDER'),
                   _wmb('REC captures 48k mono PCM WAV by default. HALT auto-exports the recording to cache. STOP finishes the file. AAC is thefallback mode.'),
                   _wmh('MEDIAINFO & FORENSICS'),

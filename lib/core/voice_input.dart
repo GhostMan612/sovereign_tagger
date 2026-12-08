@@ -206,6 +206,13 @@ class VoiceInput extends ChangeNotifier {
 
     _activeWavPath = path;
     try {
+      if (!await wavFileHasSpeech(file)) {
+        _phase = VoicePhase.failed;
+        _status = 'NO SPEECH DETECTED';
+        _safeNotify();
+        return null;
+      }
+
       _phase = VoicePhase.modelLoading;
       _status = 'PREPARING SPEECH ENGINE...';
       _safeNotify();
