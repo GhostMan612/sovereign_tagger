@@ -7,20 +7,26 @@ first, squash-merge, prune only after confirming; red stays open.
 
 ## Head
 
-- **main:** `dccb11578ae09f835dca5229f3a2f4946f8d8039`
-  ("docs(handbooks): add Offline Backup / Restore / Encrypted Portability 10-Pack Masterbook (#146)")
+- **main:** `cf43e4b79a207861ba58d3a23f0a0cce5c5f1924`
+  ("feat(vault): boot hook + Settings action for retained restore journal (T2-M1/TG-3) (#194)")
+- **CI on head:** `build` + both Android debug legs success on `cf43e4b7`
+  (verified live via `gh api` check-runs).
 - **Open issues:** 0
 
-## Open PRs — 2, both DRAFT
+## Open PRs — 5, all DRAFT (reconciliation run)
 
 | PR | Branch | What |
 |----|--------|------|
-| #147 | docs/knowledge-base-2026-12-06 | This PR: closeout decisions + repo state snapshot |
-| #177 | docs/state-handoff-2026-12-07 | docs(state): live-state index + refreshed REPO_STATE + canonical artifact chain (snapshot at main `921aab34` — refresh owed after the handbook merges) |
+| #186 | recon/docs-benchmark-2026-12-08 | docs(recon): refresh CURRENT_STATE (TG-7), correct AGENTS toolchain line (TG-8), add startup-time benchmark (T4C residual) |
+| #188 | rea/llamadart-2026-12-08 | rea(llamadart): vendor GGUF fd-load + GPU-memory-fit contract surface (MIT) |
+| #190 | rea/aves-2026-12-08 | feat(photos): apply EXIF orientation to grid thumbnails (Aves port, B2) |
+| #192 | recon/ffmpeg-watchdog-faststart-2026-12-08 | fix(workbench): FFmpeg watchdog timeout + faststart on copy branches (T3-M4, T6-m3, T3-M1) |
+| #195 | recon/transcription-2026-12-08 | fix(transcription): keep .srt sidecar + LRC/VTT, Range-resume Whisper download, energy gate before Whisper |
 
-Zero open code PRs. Zero open handbook PRs.
+#147 merged 8 Dec (squash `345ae41`); #177 merged 8 Dec (squash `ab05c2c`).
+Zero open handbook PRs. 20 handbook PDFs on main (see below).
 
-## Merged handbooks — all 16, 8 Dec 2026 (Glenn: "Place them all")
+## Merged handbooks — all 16 sweep sets + 2 packs, 8 Dec 2026 (Glenn: "Place them all")
 
 | PR | Book | Squash merge |
 |----|------|--------------|
@@ -39,6 +45,8 @@ Zero open code PRs. Zero open handbook PRs.
 | #143 | CV / OCR / Drone 10-Pack (v1.1 Patched) | `e81b4870c9437b0e9e0af7b0730dd3333c929a84` |
 | #145 | Multimedia / MediaStore / FFmpeg / Whisper 10-Pack | `28abf657d8ab36fcd42f129422bb7496fcfe7b6b` |
 | #146 | Offline Backup / Restore 10-Pack | `dccb11578ae09f835dca5229f3a2f4946f8d8039` |
+| #191 | Kotlin & Android 4-Pack | `06366c84421c8c0a173783574e9a1657b1078807` |
+| #193 | Python & API 4-Pack | `5f40b69c6cc6f68fb0ea4b3d21385e422f369718` |
 
 #144 (OSS Licensing / Compliance / SBOM 10-Pack v1.1) closed unmerged 8 Dec
 2026 — its PDF is byte-identical to the OSS v1.1 PDF already on main
@@ -47,7 +55,9 @@ and OSS v1.1 PDF + annotation (#158) were already on main before this run.
 
 Merge history since the 6 Dec snapshot: resume run #148–#166, T7R fixes
 #167–#170, REA auto-copy waves 1+2 #171–#182, splash #183, handbooks
-#117 + #132–#146 (this run). Each merged only after CI green on its head
+#117 + #132–#146 (this run), #147 closeout, #177 state handoff, recon #185
+(T3-M2/T3-M6) + #187 (root memory.md refresh) + #194 (T2-M1/TG-3 boot hook),
+handbooks #191 (Kotlin) + #193 (Python). Each merged only after CI green on its head
 AND MERGEABLE/CLEAN, squash-merged, branch pruned after confirming.
 
 ## Audit state
@@ -56,20 +66,25 @@ AND MERGEABLE/CLEAN, squash-merged, branch pruned after confirming.
 - **Audit #2 (main f74c027, handbook lens): NOT RECONCILED** — no Drift/SQLite
   store exists (JSON + SharedPreferences only); live data-loss bugs D3/D4/D6.
   Report: `~/workspace/your_files/sovereign-tagger-adversarial-audit-2-2026-12-04.md`.
-- **BLOCKED: W2-11 (Q2) + W2-16 (Q10) not built** — fetch tripped an
-  execution-risk flag; needs Glenn's go-ahead. Audits #4, #5, #6 DONE —
+- **W2-11 (Q2) + W2-16 (Q10) FIXED** — #151 (workbench filter-chain builder
+  tests, Q2) and #159 (find.byKey migration, Q10), both merged 6 Dec; audit
+  #7 records Q2/Q10 FIXED. The old "not built / needs Glenn's go-ahead"
+  line was stale. Audits #4, #5, #6 DONE —
   #4 NOT RECONCILED (7 new MAJOR / 32 MINOR, report
   `sovereign-tagger-adversarial-audit-4-2026-12-05.md`); #5 NOT RECONCILED
   (5 new MAJOR / 9 MINOR / 1 INFO, report
   `sovereign-tagger-adversarial-audit-5-2026-12-05.md`); #6 QA v1.2 delta
   DONE (0 new findings, report
   `sovereign-tagger-adversarial-audit-6-qa-v12-delta-2026-12-06.md`).
-  Only W2-11/W2-16 builds remain blocked awaiting Glenn's go-ahead.
 - **Audit #7 (main 94d604e): re-verification DONE 6 Dec — NOT RECONCILED.**
   Audit #4: 4/7 majors fixed, 3 still open (T3-MAJ1, T6-M2, T6-M3 —
   Stream B); audit #5: 4/5 majors fixed, 1 partial (T2-M1). 4 new MINOR
   regressions from the resume run, fixed by T7R #167–#170 (merged 6 Dec).
   Report: `~/workspace/your_files/sovereign-tagger-adversarial-audit-7-reverification-2026-12-06.md`.
+- **Reconciliation run in progress 8 Dec:** #185 (T3-M2/T3-M6), #187 (root
+  memory.md refresh), #194 (T2-M1/TG-3 boot hook) merged; #186/#188/#190/
+  #192/#195 open drafts. Audit #7 verdict remains NOT RECONCILED overall;
+  no new audit run yet against main `cf43e4b7`.
 
 ## Open decisions (Glenn's call)
 
@@ -90,9 +105,11 @@ AND MERGEABLE/CLEAN, squash-merged, branch pruned after confirming.
 
 - Tagger **already has full backup/restore** (`vault_backup.dart` +
   `_backupAll`/`_restoreAll`): 4 stores + settings/EQ/queue, AES-256-GCM via
-  native `StorageBridge`, passphrase mode (PBKDF2-HMAC-SHA256 250k iters —
-  below OWASP's 600k) or Keystore-locked. Gaps: no manifest/SHA-256, no
-  schema-version field, no staging/rollback, media files not backed up.
+  native `StorageBridge`, passphrase mode (PBKDF2-HMAC-SHA256 **600k iters
+  since #157** — the 250k line in the old snapshot was stale) or
+  Keystore-locked; staged/validate-then-apply restore with rollback,
+  manifest + schema versioning (#150/#157/#160/#161). Remaining gap: media
+  files not backed up (T2-m2 bundling limb open, D-T2-3 Glenn's call).
 - Tagger ships FFmpegKit `full+gpl`, consistent with its GPLv3-by-design license.
 - Two raw `loadThumbnail` sites (`StorageBridge.kt:356` photo, `:512` artwork);
   photo path has rotation but no MMR, artwork path has MMR but no rotation.
@@ -112,4 +129,11 @@ Closed 6 Dec 2026 — 60 sets across 13 repos, zero book-sized Matrix gaps left.
 Decisions: `docs/decisions/masterbook-closeout-2026-12-06.md`.
 Tagger placement complete 8 Dec 2026: all 18 sweep sets placed (2
 pre-existing on main + 16 merged this run); #144 closed as a byte-identical
-duplicate.
+duplicate; Kotlin & Android 4-Pack (#191) + Python & API 4-Pack (#193) placed
+8 Dec — 20 handbook PDFs on main. Codex Brain re-check 8 Dec ~03:20 CST:
+verdict NEEDS-UPDATE, NEED-NEW none — 10/20 placed books carry stale wording
+(Local AI 11434/768-dim/n_threads=4, Media/FFmpeg true-peak −1 vs −1.5 with
+the D2 pin still Glenn's call, QA v1.2 vs D15 + coverage floor as blocking
+gate, Gradle/Sensors/API-36 gaps); Local AI + QA need Drive rebuilds, so the
+fixes are held, not placed. SQL & SQLite does NOT belong; Android Background
+Work still Glenn's undecided call.

@@ -114,6 +114,17 @@ next intent. Git history is the audit trail.
   superseded by that order. pCloud plan is gated on T0 (OAuth app
   must exist or be provisionable — pCloud paused new self-service
   OAuth apps). No code started on any of the three tracks.
+- **Update, 8 Dec 2026 — chain now in the repo; main `cf43e4b7`.** The
+  Sentinel plan (`plan/sentinel.md`) is now in the repo at
+  `docs/artifact-chain/plan/sentinel.md` and
+  `docs/state/artifact-chain/plan/sentinel.md` — the 11 November line
+  above ("the plan is not in this repo — it lives only in the local
+  chain") is superseded as of this refresh; the plan itself is unchanged
+  (DRAFT, base main `b8fdbe6`). Both on-main chain trees are now 16 files,
+  identical. Main advanced from `ffe163d` (11 Nov) to `cf43e4b7`: slices
+  1–4 and GhostBrain merged (#91–#94) still stands; the slice-5 allowlist
+  (A1–A7, all proposed OFF) still awaits Glenn; hands-free D2/D3 still
+  await Glenn; the pCloud T0 gate (OAuth app) is still open.
 
 ## Placement decision (Glenn's call)
 
