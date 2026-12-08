@@ -86,3 +86,13 @@ QA PDF swapped to `testing_qa_complete_masterbook_v1_2.pdf` (1,601,566 bytes; 21
 - **C5 still dropped** — test-data builders (`make_user(role="admin")`) remain out of the book; D14 standing practice unchanged.
 - **Still wrong, unchanged** — Pack 3 §4 YAML starter still pins `actions/checkout@v4` / `actions/upload-artifact@v4`; `--cov-fail-under=80` still printed as a hard gate (ratchet rule stands).
 - **C10 new** — the title overstates the patch: "v1.2 Patched: Full QA-M14/QA-M15" when the only content change is the M15 callout (M14 is unchanged from v1.1). Delta track, not a full re-audit, for the QA lens.
+
+# Performance Profiling Complete 10-Pack Masterbook (Dec 2026)
+
+Reference set handed over by Glenn, 4 Dec 2026. Keep in repo so any agent working the app can read the same source.
+
+- `performance_profiling_complete_masterbook_7_mxry.pdf` — Performance Profiling Complete 10-Pack Masterbook, all 10 packs, 21 pp (Profiling Mindset/Metrics/Flamegraphs; Android Perfetto/Trace/Frame Jank; Android Startup & Baseline Profiles; Memory/GC/Native Heaps/Leaks; Real-Time C++ & Audio DSP/JUCE; Python/FastAPI/Async I/O; SQLite/Room/sqlite-vec; GPU/Compose/Shaders/Thermals; Benchmarks/Load Tests/CI Gates; Visual Gallery/Decoder/Index)
+
+Fit here: Pack 4 Memory (141 MB Whisper model, B2 thumbnails), Pack 6 Python, Pack 7 SQLite/Room (the book is the case for the Drift vault — the audit headline is NO SQLite store), Pack 9 Benchmarks. Caveats: Flutter/Dart profiling is NOT covered by the book (no DevTools/Dart-AOT equivalents); the book's figures are unsourced ranges — guidance, not measurements for this app.
+
+Working notes (tuned to this repo): `~/workspace/research_notes/performance-profiling-master-handbook-notes.md` on Phoenix's side.
