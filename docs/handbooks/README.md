@@ -292,3 +292,23 @@ Tagger ALREADY has full backup/restore — this book is hardening, not greenfiel
 - D3: PBKDF2 250k → 600k iterations, or Argon2id per Pack 3?
 - D4: back up media files (content-addressed, Pack 7) or keep database-only and document it?
 - D5: adopt the Pack 9 six-gate restore CI suite?
+
+## Kotlin & Android — Complete 4-Pack Masterbook
+
+- **Source PDF:** `kotlin_android_complete_masterbook.pdf`
+- **Size:** 899,718 bytes, 13 pages (A4)
+- **Set:** Kotlin & Android Cheat Sheets (4-Pack), "00 - Kotlin & Android Master Handbook (All 4 Packs)". Drive folder `1uyctEGLYVluZy5KKcU9XviEsKuHandqX`, file `13rMHRaGOuJjXcqfxjTNUMHnLbFAI3rQP`, md5 `3d0d12f258fe332a46ad51385b21f815` (verified against the download in this run).
+- **Packs:** 1 Kotlin Core, Coroutines, Flow & Android Idioms; 2 Android Architecture, Room, Hilt, WorkManager & Lifecycle; 3 Gradle Kotlin DSL, Manifest, NDK 16KB, R8 & ADB; 4 Visual Gallery, Prompt-Builder & Index.
+
+### Fit for Sovereign Tagger
+
+Strongest language-level fit still open: the Tagger's entire Android embedding is Kotlin — `MainActivity.kt` plus ~15 bridge classes (`StorageBridge`, `CredentialVault`, `EmbeddingGemmaBridge`, `PcmRecorderBridge`, `AcrCloudBridge`, etc.). Audit findings TG-1/TG-2/TG-9 and the current reconciliation run's native fixes all sit in Kotlin files. No placed book covered the Kotlin language or the Android API surface before this one (Gradle/NDK covers build config only; Dart/Flutter covers the Dart side).
+
+### Corrections to the book
+
+- **C1:** Pack 3 states the NDK floor as r28+. That matches this repo (r28+ here vs r27+ in the audio book); cite the flag (`-Wl,-z,max-page-size=16384`), not the version, per the E2 rule.
+- No QA D15 contradiction found in the book (no run-storage prescription).
+
+### Decisions
+
+- None open. No pin or home decision attached to this set.
