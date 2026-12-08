@@ -1039,18 +1039,46 @@ class StorageBridge(private val context: Context) {
                     put(MediaStore.MediaColumns.IS_PENDING, 1)
                 }
                 val uri = context.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return null
-                context.contentResolver.openOutputStream(uri)?.use { it.write(data.toByteArray(Charsets.UTF_8)) }
-                values.clear()
-                values.put(MediaStore.MediaColumns.IS_PENDING, 0)
-                context.contentResolver.update(uri, values, null, null)
+                try {
+                    val bytes = data.toByteArray(Charsets.UTF_8)
+                    val outputStream = context.contentResolver.openOutputStream(uri)
+                        ?: throw java.io.IOException("ERR: MediaStore opened null output stream for $uri")
+                    outputStream.use { it.write(bytes) }
+                    values.clear()
+                    values.put(MediaStore.MediaColumns.IS_PENDING, 0)
+                    val rowsUpdated = context.contentResolver.update(uri, values, null, null)
+                    if (rowsUpdated <= 0) {
+                        throw java.io.IOException("ERR: MediaStore publish IS_PENDING=0 failed (rows=$rowsUpdated)")
+                    }
+                } catch (e: Exception) {
+                    try {
+                        context.contentResolver.delete(uri, null, null)
+                    } catch (delErr: Exception) {
+                        android.util.Log.w("StorageBridge", "MediaStore rollback delete failed for $uri: $delErr")
+                    }
+                    throw e
+                }
                 "Downloads/$safeName"
             } else {
                 val dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
                 if (!dir.exists()) dir.mkdirs()
+                val tmp = File(dir, "$safeName.tmp")
                 val file = File(dir, safeName)
-                file.writeText(data, Charsets.UTF_8)
-                scan(file.absolutePath)
-                file.absolutePath
+                try {
+                    val bytes = data.toByteArray(Charsets.UTF_8)
+                    tmp.writeBytes(bytes)
+                    if (tmp.length() != bytes.size.toLong()) {
+                        throw java.io.IOException("ERR: Legacy text export truncated.")
+                    }
+                    if (!tmp.renameTo(file)) {
+                        throw java.io.IOException("ERR: Legacy text export rename failed.")
+                    }
+                    scan(file.absolutePath)
+                    file.absolutePath
+                } catch (e: Exception) {
+                    try { tmp.delete() } catch (_: Exception) {}
+                    throw e
+                }
             }
         } catch (_: Exception) {
             null
@@ -1256,35 +1284,50 @@ class StorageBridge(private val context: Context) {
     fun exportConfig(data: String): String? {
         return try {
             val fileName = uniqueBackupFileName()
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+                val dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+                if (!dir.exists()) dir.mkdirs()
+                val tmp = File(dir, "$fileName.tmp")
+                val file = File(dir, fileName)
+                try {
+                    tmp.writeText(data, Charsets.UTF_8)
+                    if (!tmp.renameTo(file)) {
+                        throw java.io.IOException("ERR: Legacy config export rename failed.")
+                    }
+                    scan(file.absolutePath)
+                    return fileName
+                } catch (e: Exception) {
+                    try { tmp.delete() } catch (_: Exception) {}
+                    throw e
+                }
+            }
+
             val values = ContentValues().apply {
                 put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
                 put(MediaStore.MediaColumns.MIME_TYPE, "application/octet-stream")
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
-                    put(MediaStore.MediaColumns.IS_PENDING, 1)
-                }
+                put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+                put(MediaStore.MediaColumns.IS_PENDING, 1)
             }
-
-            val uri = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                context.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-            } else {
-                val dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
-                if (!dir.exists()) dir.mkdirs()
-                val file = File(dir, fileName)
-                file.writeText(data, Charsets.UTF_8)
-                scan(file.absolutePath)
-                return fileName
-            }
-
-            if (uri != null) {
-                context.contentResolver.openOutputStream(uri)?.use { it.write(data.toByteArray(Charsets.UTF_8)) }
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    values.clear()
-                    values.put(MediaStore.MediaColumns.IS_PENDING, 0)
-                    context.contentResolver.update(uri, values, null, null)
+            val uri = context.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return null
+            try {
+                val outputStream = context.contentResolver.openOutputStream(uri)
+                    ?: throw java.io.IOException("ERR: MediaStore opened null output stream for $uri")
+                outputStream.use { it.write(data.toByteArray(Charsets.UTF_8)) }
+                values.clear()
+                values.put(MediaStore.MediaColumns.IS_PENDING, 0)
+                val rowsUpdated = context.contentResolver.update(uri, values, null, null)
+                if (rowsUpdated <= 0) {
+                    throw java.io.IOException("ERR: MediaStore publish IS_PENDING=0 failed (rows=$rowsUpdated)")
                 }
-                fileName
-            } else null
+            } catch (e: Exception) {
+                try {
+                    context.contentResolver.delete(uri, null, null)
+                } catch (delErr: Exception) {
+                    android.util.Log.w("StorageBridge", "MediaStore rollback delete failed for $uri: $delErr")
+                }
+                throw e
+            }
+            fileName
         } catch (e: Exception) { null }
     }
 
