@@ -441,7 +441,7 @@ silence_start: 25.0
       expect(buildVideoCodecArgs('avi'), isNot(contains('movflags')));
     });
 
-    test('buildVideoCommand appends +faststart on mp4 re-encodes, never on mkv/webm or copy ops', () {
+    test('buildVideoCommand appends +faststart on mp4 re-encodes and copy ops, never on mkv/webm', () {
       final trimMp4 = buildVideoCommand(
         op: 'Video Trim (Re-Encode)',
         inputPath: '/in.mp4',
@@ -486,7 +486,13 @@ silence_start: 25.0
       expect(convWebm, isNot(contains('movflags')));
 
       final muteMp4 = buildVideoCommand(op: 'Mute Video (Drop Audio)', inputPath: '/in.mp4', outPath: '/out.mp4');
-      expect(muteMp4, isNot(contains('movflags')));
+      expect(muteMp4, contains('-movflags +faststart'));
+
+      final muteMkv = buildVideoCommand(op: 'Mute Video (Drop Audio)', inputPath: '/in.mkv', outPath: '/out.mkv');
+      expect(muteMkv, isNot(contains('movflags')));
+
+      final m4aCmd = buildVideoCommand(op: 'Extract Audio (Video to M4A)', inputPath: '/in.mp4', outPath: '/out.m4a');
+      expect(m4aCmd, contains('-movflags +faststart'));
 
       final muxMp4 = buildVideoCommand(
         op: 'Mux Video + Audio',
@@ -494,7 +500,57 @@ silence_start: 25.0
         outPath: '/out.mp4',
         secondFilePath: '/audio.m4a',
       );
-      expect(muxMp4, isNot(contains('movflags')));
+      expect(muxMp4, contains('-movflags +faststart'));
+
+      final muxMkv = buildVideoCommand(
+        op: 'Mux Video + Audio',
+        inputPath: '/in.mkv',
+        outPath: '/out.mkv',
+        secondFilePath: '/audio.m4a',
+      );
+      expect(muxMkv, isNot(contains('movflags')));
+
+      final muxWebm = buildVideoCommand(
+        op: 'Mux Video + Audio',
+        inputPath: '/in.webm',
+        outPath: '/out.webm',
+        secondFilePath: '/audio.m4a',
+      );
+      expect(muxWebm, isNot(contains('movflags')));
+    });
+
+    test('buildClipVideoArgs appends +faststart on mp4-family outputs only', () {
+      final clipMp4 = buildClipVideoArgs(
+        inputPath: '/in.mp4',
+        outPath: '/out.mp4',
+        startHms: '00:01:00',
+        endHms: '00:02:30',
+      );
+      expect(clipMp4, contains('-movflags +faststart'));
+
+      final clipZeroMp4 = buildClipVideoArgs(
+        inputPath: '/in.mp4',
+        outPath: '/out.mp4',
+        startHms: '00:00:00',
+        endHms: '00:00:45',
+      );
+      expect(clipZeroMp4, contains('-movflags +faststart'));
+
+      final clipMkv = buildClipVideoArgs(
+        inputPath: '/in.mkv',
+        outPath: '/out.mkv',
+        startHms: '00:01:00',
+        endHms: '00:02:30',
+      );
+      expect(clipMkv, isNot(contains('movflags')));
+
+      final clipWebm = buildClipVideoArgs(
+        inputPath: '/in.webm',
+        outPath: '/out.webm',
+        startHms: '00:00:00',
+        endHms: '00:00:45',
+      );
+      expect(clipWebm, isNot(contains('movflags')));
     });
 
     test('buildVideoRotateFilter builds valid transpose chains', () {
@@ -559,10 +615,10 @@ silence_start: 25.0
       expect(cropCmd, contains("crop='min(iw,ih)':'min(iw,ih)'"));
 
       final muteCmd = buildVideoCommand(op: 'Mute Video (Drop Audio)', inputPath: '/in.mp4', outPath: '/out.mp4');
-      expect(muteCmd, equals('-y -i "/in.mp4" -map 0:v:0 -c:v copy "/out.mp4"'));
+      expect(muteCmd, equals('-y -i "/in.mp4" -map 0:v:0 -c:v copy -movflags +faststart "/out.mp4"'));
 
       final m4aCmd = buildVideoCommand(op: 'Extract Audio (Video to M4A)', inputPath: '/in.mp4', outPath: '/out.m4a');
-      expect(m4aCmd, equals('-y -i "/in.mp4" -vn -c:a aac -b:a 256k "/out.m4a"'));
+      expect(m4aCmd, equals('-y -i "/in.mp4" -vn -c:a aac -b:a 256k -movflags +faststart "/out.m4a"'));
 
       final convCmd = buildVideoCommand(
         op: 'Video Convert (Container)',
@@ -603,7 +659,7 @@ silence_start: 25.0
         startHms: '00:01:00',
         endHms: '00:02:30',
       );
-      expect(nonZero, equals('-y -ss 00:01:00 -i "/in.mp4" -t 00:01:30 -c copy -avoid_negative_ts make_zero "/out.mp4"'));
+      expect(nonZero, equals('-y -ss 00:01:00 -i "/in.mp4" -t 00:01:30 -c copy -avoid_negative_ts make_zero -movflags +faststart "/out.mp4"'));
 
       final zeroStart = buildClipVideoArgs(
         inputPath: '/in.mp4',
@@ -611,7 +667,7 @@ silence_start: 25.0
         startHms: '00:00:00',
         endHms: '00:00:45',
       );
-      expect(zeroStart, equals('-y -i "/in.mp4" -to 00:00:45 -c copy -avoid_negative_ts make_zero "/out.mp4"'));
+      expect(zeroStart, equals('-y -i "/in.mp4" -to 00:00:45 -c copy -avoid_negative_ts make_zero -movflags +faststart "/out.mp4"'));
 
       expect(
         () => buildClipVideoArgs(inputPath: '/in.mp4', outPath: '/out.mp4', startHms: '00:02:00', endHms: '00:01:00'),
@@ -650,7 +706,7 @@ silence_start: 25.0
         secondFilePath: '/audio"track.m4a',
       );
       expect(muxCmd, contains(r'-i "/audio\"track.m4a"'));
-      expect(muxCmd, contains(r'-shortest "/out\"quote.mp4"'));
+      expect(muxCmd, contains(r'-shortest -movflags +faststart "/out\"quote.mp4"'));
     });
 
     test('buildClipVideoArgs escapes double quotes in input and output paths', () {
@@ -660,7 +716,7 @@ silence_start: 25.0
         startHms: '00:00:00',
         endHms: '00:00:45',
       );
-      expect(cmd, equals(r'-y -i "/in\"quote.mp4" -to 00:00:45 -c copy -avoid_negative_ts make_zero "/out\"quote.mp4"'));
+      expect(cmd, equals(r'-y -i "/in\"quote.mp4" -to 00:00:45 -c copy -avoid_negative_ts make_zero -movflags +faststart "/out\"quote.mp4"'));
     });
   });
 

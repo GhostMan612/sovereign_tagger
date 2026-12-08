@@ -8,7 +8,24 @@ import 'dart:collection';
 import 'package:flutter/foundation.dart';
 import 'package:ffmpeg_kit_extended_flutter/ffmpeg_kit_extended_flutter.dart';
 
+// Test seam (same pattern as MediaForensics.auditSessionRunner): runs a
+// job instead of the native session, so a hung session can be stubbed in
+// flutter test where the native FFmpegKit library is absent (no real
+// FFmpegSession can be constructed on the host). The stub stands in for the
+// native run; it takes the command and resolves when the stubbed run ends.
+typedef ExecutorSessionRunner = Future<FFmpegSession> Function(
+  String command, {
+  void Function(Statistics)? statisticsCallback,
+});
+
 class FFmpegExecutor {
+  // Wall-clock ceiling for one job (T3-M4 / T6-m3). Longest legitimate
+  // on-device jobs (Whisper on long audio, loudnorm two-pass, long video
+  // re-encode) run minutes; 10 min bounds a hung session without touching
+  // healthy jobs. Per-call `timeout` on execute() overrides this.
+  static const Duration defaultWatchdogTimeout = Duration(minutes: 10);
+  @visibleForTesting
+  static ExecutorSessionRunner? sessionRunner;
   static final Queue<_Job> _queue = Queue<_Job>();
   static bool _busy = false;
   static bool get isBusy => _busy;
@@ -29,9 +46,10 @@ class FFmpegExecutor {
     void Function(double progress)? onProgress,
     void Function(Statistics)? onStatistics,
     String? description,
+    Duration? timeout,
   }) async {
     final completer = Completer<FFmpegSession>();
-    _queue.add(_Job(normalizeCommand(command), durationMs, onProgress, onStatistics, description, completer));
+    _queue.add(_Job(normalizeCommand(command), durationMs, onProgress, onStatistics, description, completer, timeout));
     unawaited(_drain());
     return completer.future;
   }
@@ -80,34 +98,70 @@ class FFmpegExecutor {
         return;
       }
       _preparingDescription = null;
-      final session = FFmpegSession.create(job.command);
-      _currentSession = session;
-      _currentDescription = job.description;
       if (job.description != null && _canceledDescriptions.remove(job.description)) {
-        session.cancel();
         if (!job.completer.isCompleted) {
           job.completer.completeError(StateError('FFmpeg task canceled'));
         }
         return;
       }
+      final statisticsCallback = job.onStatistics ??
+          (job.durationMs != null && job.onProgress != null
+              ? (stats) {
+                  final d = job.durationMs!;
+                  if (d <= 0) return;
+                  final p = (stats.time / d).clamp(0.0, 1.0);
+                  job.onProgress!(p);
+                }
+              : null);
+      // Watchdog (T3-M4 / T6-m3): a hung native session must not wedge the
+      // serialized queue. On expiry the timer asks the live session to
+      // cancel and fails this job with TimeoutException, so _drain moves on.
+      // Honest note, modelled on bridge.py _ffmpegkit_exec_full: if the
+      // native session ignores cancel, its thread is abandoned, not
+      // killed — the Dart future and the queue still drain.
+      final timeout = job.timeout ?? defaultWatchdogTimeout;
+      final timeoutCompleter = Completer<FFmpegSession>();
+      final watchdog = Timer(timeout, () {
+        try {
+          _currentSession?.cancel();
+        } catch (e) {
+          debugPrint('FFMPEG_EXECUTOR: watchdog cancel failed: $e');
+        }
+        if (!timeoutCompleter.isCompleted) {
+          timeoutCompleter.completeError(
+            TimeoutException(
+              'FFmpeg job timed out after ${timeout.inSeconds}s',
+              timeout,
+            ),
+          );
+        }
+      });
+      FFmpegSession? session;
       try {
-        final result = await session.executeAsync(
-          statisticsCallback: job.onStatistics ??
-              (job.durationMs != null && job.onProgress != null
-                  ? (stats) {
-                      final d = job.durationMs!;
-                      if (d <= 0) return;
-                      final p = (stats.time / d).clamp(0.0, 1.0);
-                      job.onProgress!(p);
-                    }
-                  : null),
-        );
-        if (!job.completer.isCompleted) job.completer.complete(result);
+        final Future<FFmpegSession> sessionFuture;
+        try {
+          final runner = sessionRunner;
+          if (runner != null) {
+            sessionFuture = runner(job.command, statisticsCallback: statisticsCallback);
+          } else {
+            session = FFmpegSession.create(job.command);
+            _currentSession = session;
+            _currentDescription = job.description;
+            sessionFuture = session.executeAsync(statisticsCallback: statisticsCallback);
+          }
+          final result = await Future.any(<Future<FFmpegSession>>[
+            sessionFuture,
+            timeoutCompleter.future,
+          ]);
+          if (!job.completer.isCompleted) job.completer.complete(result);
+        } finally {
+          watchdog.cancel();
+        }
       } finally {
         if (job.description != null) {
           _canceledDescriptions.remove(job.description);
         }
-        if (identical(_currentSession, session)) {
+        if (session != null && identical(_currentSession, session)) {
           _currentSession = null;
           _currentDescription = null;
         }
@@ -138,5 +192,6 @@ class _Job {
   final void Function(Statistics)? onStatistics;
   final String? description;
   final Completer<FFmpegSession> completer;
-  _Job(this.command, this.durationMs, this.onProgress, this.onStatistics, this.description, this.completer);
+  final Duration? timeout;
+  _Job(this.command, this.durationMs, this.onProgress, this.onStatistics, this.description, this.completer, this.timeout);
 }

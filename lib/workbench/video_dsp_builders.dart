@@ -33,6 +33,14 @@ String buildVideoAudioCodecArgs(String container) {
   return container.toLowerCase() == 'webm' ? '-c:a libopus -b:a 192k' : '-c:a aac -b:a 192k';
 }
 
+// MP4-family outputs only (same set the forensics probe treats as
+// faststart-relevant). -movflags belongs to the mov muxer; mkv/webm outputs
+// stay flag-free. Returns the flag with a leading space, or empty.
+String _mp4FaststartFlag(String outPath) {
+  final ext = outPath.split('.').last.toLowerCase();
+  return const {'mp4', 'm4a', 'm4b', 'mov'}.contains(ext) ? ' -movflags +faststart' : '';
+}
+
 String buildVideoRotateFilter({String rotate = "NONE", bool flipH = false, bool flipV = false}) {
   final parts = <String>[];
   switch (rotate) {
@@ -121,9 +129,9 @@ String buildClipVideoArgs({
     String two(int n) => n.toString().padLeft(2, '0');
     final diff = end - start;
     final diffFmt = "${two(diff.inHours)}:${two(diff.inMinutes.remainder(60))}:${two(diff.inSeconds.remainder(60))}";
-    return '-y -ss $startHms -i "${escapeFfmpegPath(inputPath)}" -t $diffFmt -c copy -avoid_negative_ts make_zero "${escapeFfmpegPath(outPath)}"';
+    return '-y -ss $startHms -i "${escapeFfmpegPath(inputPath)}" -t $diffFmt -c copy -avoid_negative_ts make_zero${_mp4FaststartFlag(outPath)} "${escapeFfmpegPath(outPath)}"';
   } else {
-    return '-y -i "${escapeFfmpegPath(inputPath)}" -to $endHms -c copy -avoid_negative_ts make_zero "${escapeFfmpegPath(outPath)}"';
+    return '-y -i "${escapeFfmpegPath(inputPath)}" -to $endHms -c copy -avoid_negative_ts make_zero${_mp4FaststartFlag(outPath)} "${escapeFfmpegPath(outPath)}"';
   }
 }
 
@@ -183,9 +191,9 @@ String buildVideoCommand({
       final crop = buildVideoCropFilter(cropAspect);
       return '-y -i "${escapeFfmpegPath(inputPath)}" -vf "$crop,scale=trunc(iw/2)*2:trunc(ih/2)*2" -map 0:v:0 -map 0:a? $vcodecs "${escapeFfmpegPath(outPath)}"';
     case "Mute Video (Drop Audio)":
-      return '-y -i "${escapeFfmpegPath(inputPath)}" -map 0:v:0 -c:v copy "${escapeFfmpegPath(outPath)}"';
+      return '-y -i "${escapeFfmpegPath(inputPath)}" -map 0:v:0 -c:v copy${_mp4FaststartFlag(outPath)} "${escapeFfmpegPath(outPath)}"';
     case "Extract Audio (Video to M4A)":
-      return '-y -i "${escapeFfmpegPath(inputPath)}" -vn -c:a aac -b:a 256k "${escapeFfmpegPath(outPath)}"';
+      return '-y -i "${escapeFfmpegPath(inputPath)}" -vn -c:a aac -b:a 256k${_mp4FaststartFlag(outPath)} "${escapeFfmpegPath(outPath)}"';
     case "Video Convert (Container)": {
       final targetCodecs = buildVideoCodecArgs(targetVideoFormat);
       return '-y -i "${escapeFfmpegPath(inputPath)}" -map 0:v:0 -map 0:a? $targetCodecs "${escapeFfmpegPath(outPath)}"';
@@ -196,7 +204,7 @@ String buildVideoCommand({
       }
       validateMediaPath(secondFilePath, name: 'secondary audio path');
       final acodec = buildVideoAudioCodecArgs(container);
-      return '-y -i "${escapeFfmpegPath(inputPath)}" -i "${escapeFfmpegPath(secondFilePath)}" -map 0:v:0 -map 1:a:0 -c:v copy $acodec -shortest "${escapeFfmpegPath(outPath)}"';
+      return '-y -i "${escapeFfmpegPath(inputPath)}" -i "${escapeFfmpegPath(secondFilePath)}" -map 0:v:0 -map 1:a:0 -c:v copy $acodec -shortest${_mp4FaststartFlag(outPath)} "${escapeFfmpegPath(outPath)}"';
     }
     default:
       throw StateError("ERR: OP '$op' HAS NO VIDEO CHAIN.");
