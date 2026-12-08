@@ -13,6 +13,7 @@ the truth; this index says where to look and when it was last verified.
 | `REPO_STATE.md` | Refreshed repo snapshot — head, open PRs, audit state, decisions, standing rules | Live via `gh api`, 8 Dec 2026, head `f827786` |
 | `reconciliation-ledger-2026-12-08.md` | Recon-run finding ledger (76 rows, NOT RECONCILED) + 8 Dec addendum (post-ledger merges, worktree verdicts) | Placed 8 Dec 2026, head `f827786` |
 | `laptop-handoff-2026-12-08.md` | Laptop handoff spec — snapshot written 8 Dec 2026 04:00 CST (main `cf43e4b7` at write time; main has since advanced — see `REPO_STATE.md`) | Placed 8 Dec 2026, head `f827786` |
+| `living-repo-self-aware-scan-2026-12-08.md` | Side-chat scan for prior "living repo" / "self-aware" mentions — 27 Glenn-authored mentions across 9 chats; first "live and self-aware repo" 6 Dec main chat; first "living repo" 7 Dec 23:38 Metro IntelliTrip | Placed 8 Dec 2026, head `2ed5dd4` |
 | `artifact-chain/` | Canonical artifact chain (16 files) — intent, spec, plan, review, templates | Tree B verbatim + one folded-in file, see below |
 | `README.md` | This index | — |
 
