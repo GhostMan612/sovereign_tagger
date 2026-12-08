@@ -17,6 +17,23 @@ class TagIO {
     'COMPOSER', 'PRODUCER', 'COMMENT', 'LANGUAGE', 'ENCODER', 'LYRICS', 'ARTWORK_BASE64',
   ];
 
+  /// Key carrying the ID3v2 major version ('3' or '4') in [read] results;
+  /// '' when the file has no ID3v2 tag. See Id3Tagger.id3v2VersionOf
+  /// (Kid3 P2 version preservation).
+  static const String id3v2VersionKey = 'ID3V2_VERSION';
+
+  /// Sets the ID3v2 version written for new/empty tags (3 or 4). Existing
+  /// tags keep their version (Kid3 P2 preservation). Proposed default is 3
+  /// (v2.3); the default version is Glenn's call.
+  static Future<void> setDefaultId3v2Version(int version) async {
+    if (version != 3 && version != 4) {
+      throw ArgumentError.value(
+          version, 'version', 'ID3v2 default version must be 3 or 4');
+    }
+    await _channel.invokeMethod(
+        'setDefaultId3v2Version', {'version': version});
+  }
+
   static const Set<String> _numericKeys = {'TRACK', 'TRACK_TOTAL', 'DISC_NO', 'DISC_TOTAL'};
 
   static bool canWrite(String path) => writableExtensions.contains(TitleCleaner.extensionOf(path));

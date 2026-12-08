@@ -293,6 +293,11 @@ class MainActivity: AudioServiceActivity() {
                     val skipArtwork = call.argument<Boolean>("skipArtwork") ?: false
                     runAsync(result, "TAG_ERROR") { Id3Tagger.readTags(filePath, skipArtwork) }
                 }
+                "setDefaultId3v2Version" -> {
+                    val version = call.argument<Int>("version") ?: 3
+                    Id3Tagger.setDefaultId3v2Version(version)
+                    result.success(true)
+                }
                 else -> result.notImplemented()
             }
         }

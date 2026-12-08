@@ -2,6 +2,27 @@
 // As Above, So Below. As Within, So Without.
 // The Future Dictates the Past and the Past is Always Present.
 // ============================================================
+//
+// Kid3 REA pass-2 additions (track3-kid3.md P2): ID3v2 version
+// preservation + configurable default version.
+//
+// Preservation: an existing ID3v2 tag keeps its major version across a
+// write. jaudiotagger already returns the existing tag object as-is from
+// tagOrCreateAndSetDefault, so a v2.3 tag stays v2.3 and a v2.4 tag stays
+// v2.4; writeTags now makes that explicit — it detects the existing
+// version (id3v2VersionOf) and only consults the configured default when
+// no ID3v2 tag exists yet, i.e. when MP3File.createDefaultTag() runs
+// (which reads TagOptionSingleton, cf. jaudiotagger Issue429). The
+// resolved version is exposed to Dart as the ID3V2_VERSION read key.
+// No Kid3 C++ was copied: the rule is re-implemented against the
+// jaudiotagger API (TagOptionSingleton.setID3V2Version / ID3V2Version).
+//
+// Default version: proposed 3 (v2.3 — matches Kid3's
+// m_id3v2Version(ID3v2_3_0) and jaudiotagger's own default). The default
+// version is Glenn's call; change it with setDefaultId3v2Version (3 or
+// 4). TagOptionSingleton is process-global mutable state; the setter only
+// ever writes the configured default, so concurrent writes cannot
+// interleave different values. No GGUF paths are touched here.
 
 package com.sovereigntagger
 
@@ -16,11 +37,14 @@ import org.jaudiotagger.tag.TagOptionSingleton
 import org.jaudiotagger.tag.flac.FlacTag
 import org.jaudiotagger.tag.id3.AbstractID3v2Frame
 import org.jaudiotagger.tag.id3.AbstractID3v2Tag
+import org.jaudiotagger.tag.id3.ID3v22Tag
 import org.jaudiotagger.tag.id3.ID3v23Frame
 import org.jaudiotagger.tag.id3.ID3v23Tag
 import org.jaudiotagger.tag.id3.ID3v24Frame
+import org.jaudiotagger.tag.id3.ID3v24Tag
 import org.jaudiotagger.tag.id3.framebody.FrameBodyTXXX
 import org.jaudiotagger.tag.images.ArtworkFactory
+import org.jaudiotagger.tag.reference.ID3V2Version
 import org.jaudiotagger.tag.reference.PictureTypes
 import org.jaudiotagger.tag.vorbiscomment.VorbisCommentFieldKey
 import org.jaudiotagger.tag.vorbiscomment.VorbisCommentTag
@@ -29,6 +53,24 @@ import java.io.File
 object Id3Tagger {
     private const val TAG = "Id3Tagger"
 
+    var defaultId3v2Version: Int = 3
+        private set
+
+    fun setDefaultId3v2Version(version: Int) {
+        if (version != 3 && version != 4) {
+            Log.w(TAG, "setDefaultId3v2Version: unsupported version $version, keeping $defaultId3v2Version")
+            return
+        }
+        defaultId3v2Version = version
+    }
+
+    fun id3v2VersionOf(tag: Tag?): Int? = when (tag) {
+        is ID3v22Tag -> 2
+        is ID3v23Tag -> 3
+        is ID3v24Tag -> 4
+        else -> null
+    }
+
     init {
         TagOptionSingleton.getInstance().isAndroid = true
     }
@@ -36,6 +78,11 @@ object Id3Tagger {
     fun writeTags(filePath: String, metadata: Map<String, String>): Boolean {
         return try {
             val audioFile = AudioFileIO.read(File(filePath))
+            if (id3v2VersionOf(audioFile.tag) == null) {
+                TagOptionSingleton.getInstance().setID3V2Version(
+                    if (defaultId3v2Version == 4) ID3V2Version.ID3_V24 else ID3V2Version.ID3_V23
+                )
+            }
             val tag = audioFile.tagOrCreateAndSetDefault
             val failed = mutableListOf<String>()
 
@@ -130,6 +177,7 @@ object Id3Tagger {
             } catch (_: Exception) {}
             val tag = audioFile.tag ?: return tags
 
+            tags["ID3V2_VERSION"] = id3v2VersionOf(tag)?.toString() ?: ""
             tags["TITLE"] = first(tag, FieldKey.TITLE)
             tags["ARTIST"] = first(tag, FieldKey.ARTIST)
             tags["ALBUM"] = first(tag, FieldKey.ALBUM)
