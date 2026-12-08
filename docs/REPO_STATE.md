@@ -1,30 +1,41 @@
 # REPO_STATE — Sovereign Tagger (GhostMan612/sovereign_tagger)
 
-Snapshot date: **8 Dec 2026**. Generated from live remote state (`gh api`).
+Snapshot date: **8 Dec 2026**, refreshed to main `f827786` (living-repo
+placement, 8 Dec 2026). Generated from live remote state (`gh api`).
 Merge rule (Glenn, 7 Dec ~17:17 CST): all green PRs auto-merge + auto-prune —
 CI verified green on the PR head AND MERGEABLE/CLEAN, drafts marked ready
 first, squash-merge, prune only after confirming; red stays open.
 
+Living-repo rule (Glenn, 8 Dec 2026 ~08:22 CST, in his words): "We want our
+local laptop team to be able to git pull then see exactly where we stand in
+the repo and be able to pick up right where we left off." Same phrasing as
+his Metro IntelliTrip note ("When we git pull on our machine, we want it to
+be a living repo"). Standing rule: everything the VM knows that the laptop
+team needs lives IN this repo on main, committed and pushed — audits, REA
+reports, the recon ledger, the laptop handoff, the workorders spec, and
+these state snapshots. Nothing essential stays only in `~/workspace/`.
+
 ## Head
 
-- **main:** `cf43e4b79a207861ba58d3a23f0a0cce5c5f1924`
-  ("feat(vault): boot hook + Settings action for retained restore journal (T2-M1/TG-3) (#194)")
-- **CI on head:** `build` + both Android debug legs success on `cf43e4b7`
+- **main:** `f827786925d3bfce9ed957a65a9e4aa9957d50f6`
+  ("rea(llamadart): vendor GGUF fd-load + GPU-memory-fit contract surface (MIT) (#188)")
+- **CI on head:** `build` + both Android debug legs success on `f827786`
   (verified live via `gh api` check-runs).
 - **Open issues:** 0
+- **Open PRs:** 1 — #190 only (draft, device-gated; see below).
 
-## Open PRs — 5, all DRAFT (reconciliation run)
+## Open PRs — 1, DRAFT (device-gated)
 
 | PR | Branch | What |
 |----|--------|------|
-| #186 | recon/docs-benchmark-2026-12-08 | docs(recon): refresh CURRENT_STATE (TG-7), correct AGENTS toolchain line (TG-8), add startup-time benchmark (T4C residual) |
-| #188 | rea/llamadart-2026-12-08 | rea(llamadart): vendor GGUF fd-load + GPU-memory-fit contract surface (MIT) |
-| #190 | rea/aves-2026-12-08 | feat(photos): apply EXIF orientation to grid thumbnails (Aves port, B2) |
-| #192 | recon/ffmpeg-watchdog-faststart-2026-12-08 | fix(workbench): FFmpeg watchdog timeout + faststart on copy branches (T3-M4, T6-m3, T3-M1) |
-| #195 | recon/transcription-2026-12-08 | fix(transcription): keep .srt sidecar + LRC/VTT, Range-resume Whisper download, energy gate before Whisper |
+| #190 | rea/aves-2026-12-08 | feat(photos): apply EXIF orientation to grid thumbnails (Aves port, B2) — CI 3/3 green on head `25ddd56`, mergeable clean; **Moto G device check REQUIRED before merge** (EXIF 6/8 photos, double-correction unknown, per the REA copy report) |
 
 #147 merged 8 Dec (squash `345ae41`); #177 merged 8 Dec (squash `ab05c2c`).
 Zero open handbook PRs. 20 handbook PDFs on main (see below).
+
+Reconciliation run closed 8 Dec: #186 merged (squash `af27268`), #188 merged
+(squash `f827786`), #192 merged (squash `688fef6`), #195 merged (squash
+`7064be2`), #196 chain refresh merged (squash `3aed906`). Only #190 remains.
 
 ## Merged handbooks — all 16 sweep sets + 2 packs, 8 Dec 2026 (Glenn: "Place them all")
 
@@ -57,34 +68,44 @@ Merge history since the 6 Dec snapshot: resume run #148–#166, T7R fixes
 #167–#170, REA auto-copy waves 1+2 #171–#182, splash #183, handbooks
 #117 + #132–#146 (this run), #147 closeout, #177 state handoff, recon #185
 (T3-M2/T3-M6) + #187 (root memory.md refresh) + #194 (T2-M1/TG-3 boot hook),
-handbooks #191 (Kotlin) + #193 (Python). Each merged only after CI green on its head
-AND MERGEABLE/CLEAN, squash-merged, branch pruned after confirming.
+handbooks #191 (Kotlin) + #193 (Python), recon closeout #192 (FFmpeg
+watchdog/faststart, `688fef6`) + #195 (transcription sidecars + Whisper
+Range-resume, `7064be2`) + #186 (CURRENT_STATE refresh TG-7, AGENTS
+toolchain TG-8, startup benchmark, `af27268`) + #188 (llamadart GGUF
+fd-load, `f827786`), chain refresh #196 (`3aed906`). Each merged only after
+CI green on its head AND MERGEABLE/CLEAN, squash-merged, branch pruned
+after confirming.
 
 ## Audit state
 
 - **Audit #3 (main 5ae526a): NOT RECONCILED — 9 MAJOR, 35 MINOR.** SEC1/SEC2 CLOSED.
 - **Audit #2 (main f74c027, handbook lens): NOT RECONCILED** — no Drift/SQLite
   store exists (JSON + SharedPreferences only); live data-loss bugs D3/D4/D6.
-  Report: `~/workspace/your_files/sovereign-tagger-adversarial-audit-2-2026-12-04.md`.
+  Report: `docs/audits/adversarial-audit-2-2026-12-04.md`.
 - **W2-11 (Q2) + W2-16 (Q10) FIXED** — #151 (workbench filter-chain builder
   tests, Q2) and #159 (find.byKey migration, Q10), both merged 6 Dec; audit
   #7 records Q2/Q10 FIXED. The old "not built / needs Glenn's go-ahead"
   line was stale. Audits #4, #5, #6 DONE —
   #4 NOT RECONCILED (7 new MAJOR / 32 MINOR, report
-  `sovereign-tagger-adversarial-audit-4-2026-12-05.md`); #5 NOT RECONCILED
+  `docs/audits/adversarial-audit-4-2026-12-05.md`); #5 NOT RECONCILED
   (5 new MAJOR / 9 MINOR / 1 INFO, report
-  `sovereign-tagger-adversarial-audit-5-2026-12-05.md`); #6 QA v1.2 delta
+  `docs/audits/adversarial-audit-5-2026-12-05.md`); #6 QA v1.2 delta
   DONE (0 new findings, report
-  `sovereign-tagger-adversarial-audit-6-qa-v12-delta-2026-12-06.md`).
+  `docs/audits/adversarial-audit-6-qa-v12-delta-2026-12-06.md`).
 - **Audit #7 (main 94d604e): re-verification DONE 6 Dec — NOT RECONCILED.**
   Audit #4: 4/7 majors fixed, 3 still open (T3-MAJ1, T6-M2, T6-M3 —
   Stream B); audit #5: 4/5 majors fixed, 1 partial (T2-M1). 4 new MINOR
   regressions from the resume run, fixed by T7R #167–#170 (merged 6 Dec).
-  Report: `~/workspace/your_files/sovereign-tagger-adversarial-audit-7-reverification-2026-12-06.md`.
-- **Reconciliation run in progress 8 Dec:** #185 (T3-M2/T3-M6), #187 (root
-  memory.md refresh), #194 (T2-M1/TG-3 boot hook) merged; #186/#188/#190/
-  #192/#195 open drafts. Audit #7 verdict remains NOT RECONCILED overall;
-  no new audit run yet against main `cf43e4b7`.
+  Report: `docs/audits/adversarial-audit-7-reverification-2026-12-06.md`;
+  track reports: `docs/audits/audit-7/track-reports/`.
+- **Reconciliation run DONE 8 Dec:** #185 (T3-M2/T3-M6), #187 (root
+  memory.md refresh), #194 (T2-M1/TG-3 boot hook), #192 (FFmpeg watchdog),
+  #195 (transcription), #186 (CURRENT_STATE/TG-7/TG-8/benchmark), #188
+  (llamadart), #196 (chain refresh) all merged; #190 is the only open draft
+  (device-gated). Ledger: `docs/state/reconciliation-ledger-2026-12-08.md`
+  (76 rows, NOT RECONCILED overall). Audit #7 verdict remains NOT
+  RECONCILED overall; no new audit run yet against main `f827786`.
+  TG-7/TG-8 addressed by #186; TG-3 addressed by #194.
 
 ## Open decisions (Glenn's call)
 
@@ -137,3 +158,37 @@ the D2 pin still Glenn's call, QA v1.2 vs D15 + coverage floor as blocking
 gate, Gradle/Sensors/API-36 gaps); Local AI + QA need Drive rebuilds, so the
 fixes are held, not placed. SQL & SQLite does NOT belong; Android Background
 Work still Glenn's undecided call.
+
+## Living-repo placement (8 Dec 2026)
+
+Audits #2–#7, the audit #7 track reports, the 7 Dec sweep, and the REA
+pass-1/pass-2 reports + auto-copy run log now live in this repo:
+`docs/audits/` (index: `docs/audits/README.md`) and `docs/rea/` (index:
+`docs/rea/README.md`). Audit #1 was already on main at
+`docs/adversarial-audit-2026-12-04.md`. The recon ledger lives at
+`docs/state/reconciliation-ledger-2026-12-08.md`; the laptop handoff at
+`docs/state/laptop-handoff-2026-12-08.md` (snapshot written 8 Dec 04:00
+CST — main has since advanced, see the Head section above); the
+local-model workorders spec at
+`docs/audit-workorders/local-model-workorders-2026-12-06.md` (§0 updated
+to main `f827786`).
+
+## Harness + worktree state (8 Dec 2026)
+
+- Local worktree harness cleaned: 33 dead worktrees removed (~23 GB
+  freed); the main clone stays frozen at `5f90028` (no fetch — the
+  API/tarball route is the working pattern); 4 `t7r*-fix` worktrees
+  retained deliberately — their uncommitted content is byte-identical to
+  main (merged via #167–#170), so nothing is lost and nothing is owed
+  except the decision to keep or delete them (Glenn's call).
+- Recon worktrees (`recon-2026-12-08/wt-*`): 8 checked, all duplicates of
+  merged content except one comment rewording in `wt-docsbench`'s
+  `test/benchmark_test.dart` (9-line comment vs the merged 6-line
+  comment, identical code — the merged version is canonical; the 9-line
+  text is preserved verbatim in the ledger addendum). No archive branch
+  was created for a comment rewording.
+- No chain-consistency check script exists (`CHAIN.md` prescribes one —
+  "run before any merge"); building it is laptop/decision work.
+- `.blueprints/SESSION_HANDOFF.md` + `CURRENT_STATE.md` were refreshed
+  with dated 8 Dec 2026 entries by this placement (main `f827786`,
+  #190 only open PR).
