@@ -7,14 +7,13 @@ main SHA, merged waves, open audit items, hardware quirks, post-mortems.
 Updated post-merge or on a milestone — not on every PR. Distinct from
 the Codex Brain skill and from the Drive/SQLite Codex store.
 
-**Snapshot date:** 8 Dec 2026. Main verified live ~01:50 CST.
+**Snapshot date:** 8 Dec 2026. Main verified live ~02:30 CST.
 
-**For changing state, read `docs/state/README.md`** — but note it is
-NOT on main yet: it lives only in **draft PR #177** (head `b60ad72`,
-open, draft), pending merge. Until #177 lands, the live-state record
-is that draft plus the VM-side work record below. Open-PR states, CI
-results, and the decision list go stale within hours; they live there,
-not here. This file carries only the slow-moving facts.
+**For changing state, read `docs/state/README.md`** — it is on main
+now (landed via PR #177, merged 8 Dec 2026, main `ab05c2c`):
+`docs/state/REPO_STATE.md` plus the 16-file artifact chain. Open-PR
+states, CI results, and the decision list go stale within hours; they
+live there, not here. This file carries only the slow-moving facts.
 
 **VM-side work record (workspace-local, not in-repo):**
 `~/workspace/your_files/sovereign-tagger-local-model-workorders-2026-12-06.md`
@@ -24,14 +23,14 @@ repo path.
 
 ## Verified main
 
-- Main: `e81b487` — "docs(handbooks): update CV / OCR / Drone 10-Pack
-  Masterbook to v1.1 Patched (#143)", merged 8 Dec 2026. The handbook
-  landing run is in progress (16 handbook PRs landed; #145/#146 still
-  open, ready for review).
-- Open PRs: **4 total** — #145, #146 (handbook, ready), #147 (draft,
-  knowledge-base closeout + repo-state snapshot, landing coordinator
-  owns it), #177 (draft, state handoff). Zero open code PRs.
-- Handbooks: 16 on main (`docs/handbooks/`, 15 PDFs + `README.md`).
+- Main: `ea6db5c` — "fix(tags): cap cover art to 1000px / 300KB JPEG
+  Q85 (T3-M2); VOICE_RECOGNITION capture (T3-M6) (#185)", merged
+  8 Dec 2026. The handbook landing run is COMPLETE: all 18 sweep
+  sets on main, #147 closeout and #177 state handoff merged, #144
+  closed unmerged (byte-identical duplicate).
+- Open PRs: **0 total** (verified live ~02:30 CST; 5 recon build
+  workers still running, their PRs expected).
+- Handbooks: 18 on main (`docs/handbooks/`, 18 PDFs + `README.md`).
 
 ## Merged waves (verified)
 
@@ -51,30 +50,44 @@ repo path.
   mode. Device gate owed: Moto G cold-start check (API 31+ icon
   masking may crop the "S" corners — padded icon asset is Glenn's
   call).
+- **4-file foundation:** #184 merged (main `d81e18a`). soul/intent/
+  memory/brain at repo root, adapted from Vision-Engine PR #47
+  (head `ccd0ada`); no RULES.md deference imported.
+- **Recon native (R5+R11):** #185 merged (main `ea6db5c`). Cover-art
+  cap 1000px / 300KB JPEG Q85 in `Id3Tagger.writeArtwork`;
+  `VOICE_RECOGNITION` capture. Device verification owed (Moto G
+  voice-sample before/after; 4000px fixture write→read-back).
 
 ## Open audit items (all verdicts NOT RECONCILED)
 
 - **Audits #1–#5 and #7 NOT RECONCILED.** Audit #6: delta 0 new.
   Audit #7 re-verified 6 Dec 2026 — NOT RECONCILED.
-- **Audit #4:** 4/7 majors FIXED (T4-M1, T4-M2, T4-M3, T6-M1), 3 STILL
-  OPEN (T3-MAJ1, T6-M2, T6-M3 — Stream B, 0 built); minors 12 FIXED /
-  2 PARTIAL / 18 STILL OPEN.
+- **Audit #4:** 4/7 majors FIXED (T4-M1, T4-M2, T4-M3, T6-M1); T6-M2
+  and T6-M3 FIXED by REA waves (#174 read-timeout, #178 job wrapper);
+  T3-MAJ1 STILL OPEN (ThumbnailRepository, D1/D2 decision-gated).
+  Minors per the recon ledger (8 Dec 2026, main `e81b487`): 14 STILL
+  OPEN and VM-doable across audits #4/#5 + TG sweep (R1–R19); the
+  rest blocked or decision-gated. Ledger (workspace-local):
+  `~/workspace/tagger-prs/recon-2026-12-08/ledger.md`.
 - **Audit #5:** 4/5 majors FIXED, T2-M1 PARTIAL (in-process rollback
   complete; process-death limb missing — `recoverRetainedJournal()`
   has zero production call sites, no boot hook); minors 5 FIXED /
   3 PARTIAL / 1 STILL OPEN (T2-m6).
-- **Stream B (media wave) BLOCKED — 0 built.** Execution-risk flag
-  tripped 6 Dec ~10:33 CST on the first `git fetch origin main`
-  (call `call_01a24c311cb770f28474d73bde6e480d`). No worktree/branch/PR;
-  no files touched. Detail:
-  `~/workspace/tagger-prs/audit4/stream-b-blocked-2026-12-06.md`
-  (workspace-local).
-- Sharpest open items: TG-1 (EmbeddingGemma downloads lack SHA-256
-  verification — llama wave #176 shipped `gguf-hash` as the answer,
-  wiring still owed); TG-2 (no NDK hardening / 16 KB flag); TG-3
-  (T2-M1 narrowed, not closed); T6-M2 (llama.cpp has no downloader —
-  gap confirmed by REA pass 2); T3-MAJ1 (no central ThumbnailRepository;
-  `loadPhotoThumbnail` rotation on fallback only, artwork leg unrotated).
+- **Stream B (media wave): majors closed except T3-MAJ1.** T6-M2 /
+  T6-M3 fixed by REA waves; T3-MAJ1 (ThumbnailRepository) remains,
+  D1/D2 decision-gated. The original 6 Dec 2026 flag block (first
+  `git fetch origin main`, call
+  `call_01a24c311cb770f28474d73bde6e480d`) is history, not current
+  state — detail (workspace-local):
+  `~/workspace/tagger-prs/audit4/stream-b-blocked-2026-12-06.md`.
+  Recon R1–R19 covers the remaining VM-doable minors; the recon run
+  itself hit the same flag class on `git worktree add` (8 Dec 2026),
+  blocking the tests + build-config groups pending Glenn's go-ahead.
+- Sharpest open items: TG-1 (EmbeddingGemma downloads: SHA-256
+  verification landed in #176; HF revision pin still owed — R16,
+  spec ready with live SHAs); TG-2 (no NDK hardening / 16 KB flag —
+  R14, CMake plan ready); TG-3 (T2-M1 narrowed, not closed — R1 boot
+  hook); T3-MAJ1 (no central ThumbnailRepository; D1/D2-gated).
 
 ## Hardware quirks
 
