@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 
+import 'model_digest.dart';
 import 'model_download.dart';
 import 'secure_redirect.dart';
 
@@ -76,9 +77,31 @@ class EmbeddingModel {
   static const int minModelBytes = 16 * 1024 * 1024;
   static const int minTokenizerBytes = 100 * 1024;
 
+  // TG-1 (REA pass 2, track 10 — llama.cpp gguf-hash): model downloads must
+  // verify integrity against the source's published hash before the file is
+  // trusted. The pinned hashes below are the published content SHA-256
+  // values for the exact seq256 files this class downloads, read live
+  // 2026-12-07 from the ModelScope mirror API
+  // (modelscope.cn/api/v1/models/litert-community/embeddinggemma-300m/repo/files)
+  // and cross-checked against the Hugging Face tree, which lists the same
+  // byte sizes for both files. A download whose bytes or hash differ is
+  // refused fail-closed: the staged file is deleted and the previous
+  // install (if any) is left untouched. If upstream republishes these
+  // files, the pins must be re-verified and updated together — never edit
+  // one constant without the other.
+  static const int expectedModelBytes = 179131736;
+  static const String expectedModelSha256 =
+      '37115ef7bff76cd37dd86abe503ff511b1032bf85fc624a85c49c84899e92bc5';
+  static const int expectedTokenizerBytes = 4683319;
+  static const String expectedTokenizerSha256 =
+      'd6daa52d93d7aad10e8388bd526c4e501d914b47177398d1d9621f1fe48438c7';
+
   static bool _downloadCanceled = false;
   static HttpClient? _activeClient;
 
+  // REA-C5 (Seal timeouts, PR #174): test hook for the HTTP client,
+  // mirroring WhisperModel/WhistleModel. Forward-ported by the coordinator
+  // when this branch (based on 5f90028) was carried past the #174 merge.
   static HttpClient Function()? httpClientFactoryForTest;
 
   static String _sanitizeToken(String? raw) {
@@ -132,10 +155,11 @@ class EmbeddingModel {
         final data = await rootBundle.load('assets/models/$tokenizerFileName');
         if (data.lengthInBytes >= minTokenizerBytes) {
           onProgress?.call('Extracting bundled SentencePiece tokenizer', 0.1);
-          await _atomicWriteBytes(
+          await ModelDigest.installBytes(
             tTarget,
             data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
-            minTokenizerBytes,
+            expectedBytes: expectedTokenizerBytes,
+            sha256Hex: expectedTokenizerSha256,
           );
         }
       } catch (e) {
@@ -148,10 +172,11 @@ class EmbeddingModel {
           final data = await rootBundle.load('assets/models/$assetName');
           if (data.lengthInBytes >= minModelBytes) {
             onProgress?.call('Extracting bundled EmbeddingGemma model', 0.5);
-            await _atomicWriteBytes(
+            await ModelDigest.installBytes(
               mTarget,
               data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
-              minModelBytes,
+              expectedBytes: expectedModelBytes,
+              sha256Hex: expectedModelSha256,
             );
             break;
           }
@@ -171,11 +196,14 @@ class EmbeddingModel {
     await tryExtractBundledAssets(onProgress: onProgress);
 
     final tTarget = await tokenizerFile();
-    if (!tTarget.existsSync() || tTarget.lengthSync() < minTokenizerBytes) {
+    if (!await _isVerified(tTarget,
+        bytes: expectedTokenizerBytes, sha256Hex: expectedTokenizerSha256)) {
       await _downloadWithFallback(
         candidates: _orderedCandidates(_tokenizerCandidates, cleanToken),
         target: tTarget,
         minBytes: minTokenizerBytes,
+        expectedBytes: expectedTokenizerBytes,
+        expectedSha256Hex: expectedTokenizerSha256,
         hfToken: cleanToken,
         label: 'SentencePiece tokenizer',
         progressStart: 0.0,
@@ -185,11 +213,14 @@ class EmbeddingModel {
     }
 
     final mTarget = await modelFile();
-    if (!mTarget.existsSync() || mTarget.lengthSync() < minModelBytes) {
+    if (!await _isVerified(mTarget,
+        bytes: expectedModelBytes, sha256Hex: expectedModelSha256)) {
       await _downloadWithFallback(
         candidates: _orderedCandidates(_modelCandidates, cleanToken),
         target: mTarget,
         minBytes: minModelBytes,
+        expectedBytes: expectedModelBytes,
+        expectedSha256Hex: expectedModelSha256,
         hfToken: cleanToken,
         label: 'EmbeddingGemma-300M (.tflite)',
         progressStart: 0.06,
@@ -198,6 +229,28 @@ class EmbeddingModel {
       );
     }
     onProgress?.call('EmbeddingGemma files verified', 1.0);
+  }
+
+  /// TG-1: a file already on disk is trusted only when its bytes and
+  /// SHA-256 match the published pin. A present-but-unverified file (a
+  /// truncated or corrupted earlier download) is re-downloaded, never
+  /// trusted. This is the same gate WhisperModel/WhistleModel use.
+  static Future<bool> _isVerified(
+    File file, {
+    required int bytes,
+    required String sha256Hex,
+  }) async {
+    try {
+      if (!file.existsSync()) return false;
+      final ok = await ModelDigest.matches(file, bytes: bytes, sha256Hex: sha256Hex);
+      if (!ok) {
+        debugPrint('EMBEDDING_MODEL: installed ${file.path} failed SHA-256 verification — re-downloading');
+      }
+      return ok;
+    } catch (e) {
+      debugPrint('EMBEDDING_MODEL: verification read failed for ${file.path}: $e');
+      return false;
+    }
   }
 
   static List<_DownloadCandidate> _orderedCandidates(
@@ -214,6 +267,8 @@ class EmbeddingModel {
     required List<_DownloadCandidate> candidates,
     required File target,
     required int minBytes,
+    required int expectedBytes,
+    required String expectedSha256Hex,
     required String hfToken,
     required String label,
     required double progressStart,
@@ -231,6 +286,8 @@ class EmbeddingModel {
           url: candidate.url,
           target: target,
           minBytes: minBytes,
+          expectedBytes: expectedBytes,
+          expectedSha256Hex: expectedSha256Hex,
           hfToken: candidate.usesHfToken ? hfToken : '',
           label: 'Downloading $label [${candidate.sourceName}]',
           progressStart: progressStart,
@@ -262,6 +319,11 @@ class EmbeddingModel {
     _activeClient?.close(force: true);
   }
 
+  // Local imports are user-trusted: the user selected the file, so no
+  // published hash is pinned here. An imported file that is not the pinned
+  // seq256 build is still accepted, but the next explicit download replaces
+  // it with the canonical build (see download()). Pinning further variants
+  // (seq512/seq1024) is an open follow-up, not decided in this change.
   static Future<File> importLocalModel(String sourcePath) async {
     final src = File(sourcePath);
     if (!src.existsSync()) {
@@ -303,16 +365,6 @@ class EmbeddingModel {
     if (t.existsSync()) {
       await t.delete();
     }
-  }
-
-  static Future<void> _atomicWriteBytes(File target, Uint8List bytes, int minBytes) async {
-    final part = File('${target.path}.part');
-    await part.writeAsBytes(bytes, flush: true);
-    if (part.lengthSync() < minBytes) {
-      await part.delete();
-      throw const FileSystemException('Staged model write failed size verification');
-    }
-    await part.rename(target.path);
   }
 
   static Future<void> _atomicCopy(File src, File target, int minBytes) async {
@@ -359,6 +411,8 @@ class EmbeddingModel {
     required String url,
     required File target,
     required int minBytes,
+    required int expectedBytes,
+    required String expectedSha256Hex,
     required String hfToken,
     required String label,
     required double progressStart,
@@ -411,7 +465,16 @@ class EmbeddingModel {
         if (part.existsSync()) await part.delete();
         throw FileSystemException('Incomplete payload ($got bytes)');
       }
-      await part.rename(target.path);
+      // TG-1: the staged file is installed only after its bytes and
+      // SHA-256 match the published pin. A mismatch throws, the staged
+      // file is deleted by the catch below, and the previous install (if
+      // any) is left untouched — the model is never trusted unverified.
+      await ModelDigest.installVerifiedPart(
+        target,
+        part,
+        expectedBytes: expectedBytes,
+        sha256Hex: expectedSha256Hex,
+      );
     } catch (e) {
       if (part.existsSync()) {
         try {
