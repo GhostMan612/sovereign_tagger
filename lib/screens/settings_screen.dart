@@ -21,6 +21,7 @@ import '../core/cyber_tap_feedback.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter_colorpicker/flutter_colorpicker.dart';
 import 'package:ffmpeg_kit_extended_flutter/ffmpeg_kit_extended_flutter.dart';
+import 'package:path_provider/path_provider.dart';
 import '../core/embedding_model.dart';
 import '../core/embedding_service.dart';
 import '../core/ffmpeg_executor.dart';
@@ -93,6 +94,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   bool _isBackingUp = false;
   bool _isRestoring = false;
   bool _isVerifying = false;
+  bool _isRecoveringJournal = false;
   String _backupStatus = "System Ready.";
   List<Map<String, String>> _pendingRecoveries = [];
   bool _isLoadingRecoveries = false;
@@ -818,6 +820,39 @@ class _SettingsScreenState extends State<SettingsScreen> {
       setState(() => _backupStatus = "ERR: Restore Fault: $e");
     } finally {
       if (mounted) setState(() => _isRestoring = false);
+    }
+  }
+
+  Future<void> _recoverRetainedJournal() async {
+    TapFeedback.machineTap();
+    setState(() { _isRecoveringJournal = true; _backupStatus = "Checking for a retained restore journal..."; });
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final docsDir = await getApplicationDocumentsDirectory();
+      final recovery = await recoverRetainedJournalIfPresent(
+        prefs: prefs,
+        docsDir: docsDir,
+      );
+      if (!mounted) return;
+      if (!recovery.journalFound) {
+        setState(() => _backupStatus = "No retained restore journal found — nothing to recover.");
+        return;
+      }
+      await FeedbackSettings.load(prefs);
+      final accent = prefs.getInt('accent_color');
+      if (accent != null) SovereignState.accentColor.value = Color(accent);
+      if (!mounted) return;
+      _loadKeys();
+      if (recovery.errors.isEmpty) {
+        setState(() => _backupStatus = "RETAINED JOURNAL RECOVERED ✓\nPre-restore settings and vault indexes restored. PARTIAL BY DESIGN: secrets (API keys / tokens) are never written to the journal, so re-enter any missing credentials. Restart recommended.");
+      } else {
+        setState(() => _backupStatus = "ERR: Retained journal recovery had errors: ${recovery.errors.join('; ')}\nJournal kept in place for a manual retry.");
+      }
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _backupStatus = "ERR: Journal recovery fault: $e");
+    } finally {
+      if (mounted) setState(() => _isRecoveringJournal = false);
     }
   }
 
@@ -2630,6 +2665,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 const SizedBox(height: 8),
                 const Text("BACKUP VAULT SECURED WITH AES-256-GCM AUTHENTICATED ENCRYPTION.", style: TextStyle(fontFamily: 'ShareTechMono', color: Colors.white54, fontSize: 11)),
                 const Text("INDEXES ONLY — SETTINGS, EQ, QUEUE AND VAULT INDEXES. MEDIA FILES ARE NOT INCLUDED.", style: TextStyle(fontFamily: 'ShareTechMono', color: Colors.white54, fontSize: 11)),
+                const Text("A RESTORE INTERRUPTED BY A CRASH KEEPS ITS ROLLBACK JOURNAL — RECOVER IT HERE OR ON THE NEXT BOOT. JOURNAL RECOVERY IS PARTIAL BY DESIGN: SECRETS ARE NEVER STORED IN THE JOURNAL.", style: TextStyle(fontFamily: 'ShareTechMono', color: Colors.white54, fontSize: 11)),
                 const SizedBox(height: 16),
                 Row(
                   children: [
@@ -2667,6 +2703,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             : const Icon(Icons.verified, color: Colors.cyanAccent),
                         label: const Text("VERIFY BACKUP (25% SAMPLE)", style: TextStyle(fontFamily: 'ShareTechMono', color: Colors.cyanAccent, fontWeight: FontWeight.bold)),
                         style: OutlinedButton.styleFrom(side: const BorderSide(color: Colors.cyanAccent), backgroundColor: Colors.black, padding: const EdgeInsets.symmetric(vertical: 16)),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: _isRecoveringJournal ? null : _recoverRetainedJournal,
+                        icon: _isRecoveringJournal
+                            ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.amberAccent))
+                            : const Icon(Icons.history, color: Colors.amberAccent),
+                        label: const Text("RECOVER RETAINED JOURNAL", style: TextStyle(fontFamily: 'ShareTechMono', color: Colors.amberAccent, fontWeight: FontWeight.bold)),
+                        style: OutlinedButton.styleFrom(side: const BorderSide(color: Colors.amberAccent), backgroundColor: Colors.black, padding: const EdgeInsets.symmetric(vertical: 16)),
                       ),
                     ),
                   ],

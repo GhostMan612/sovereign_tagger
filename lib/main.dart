@@ -7,6 +7,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:ffmpeg_kit_extended_flutter/ffmpeg_kit_extended_flutter.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'screens/main_shell.dart';
 import 'core/build_provenance.dart';
@@ -16,6 +17,7 @@ import 'core/frame_telemetry.dart';
 import 'core/feedback_settings.dart';
 import 'core/sfx.dart';
 import 'core/storage_client.dart';
+import 'core/vault_rollback.dart';
 import 'widgets/cyber_backdrop.dart';
 import 'widgets/cyber_ink.dart';
 import 'widgets/cyber_page_transitions.dart';
@@ -36,6 +38,22 @@ void main() async {
     debugPrint('BOOT: migrated ${sweep.migrated.length} legacy plaintext credential(s) to the encrypted vault');
   }
   await SecretStore.recordBootSweepFailures(prefs, sweep.failed.keys.toList());
+  try {
+    final docsDir = await getApplicationDocumentsDirectory();
+    final recovery = await recoverRetainedJournalIfPresent(
+      prefs: prefs,
+      docsDir: docsDir,
+    );
+    if (recovery.journalFound) {
+      if (recovery.errors.isEmpty) {
+        debugPrint('BOOT: recovered retained restore journal - pre-restore state restored');
+      } else {
+        debugPrint('BOOT: retained restore journal recovery had errors: ${recovery.errors.join('; ')}');
+      }
+    }
+  } catch (e) {
+    debugPrint('BOOT: retained restore journal recovery FAILED - continuing boot: $e');
+  }
 await FeedbackSettings.load(prefs);
   await CloudSettings.load(prefs);
     Sfx.init();

@@ -913,4 +913,70 @@ void main() {
       expect(isSupportedBackupVersion(null), isFalse);
     });
   });
+
+  group('T2E boot hook: retained-journal recovery at boot', () {
+    test('boot recovers a retained journal and deletes it', () async {
+      final prefs = await SharedPreferences.getInstance();
+      final snapshot = await captureRollbackSnapshot(
+        prefs: prefs,
+        readSecret: fakeReadSecret,
+      );
+      await writeRollbackJournal(snapshot, sandbox);
+      expect(
+        await File('${journalDir().path}/$vaultRollbackJournalName').exists(),
+        isTrue,
+      );
+      await wipeAllFour();
+      await seedState(
+        sentinelIds: const ['n1'],
+        vectorCount: 1,
+        playPaths: const ['/music/new.mp3'],
+        playlistName: 'New List',
+      );
+      await prefs.setString('acr_host', 'new-host');
+      final recovery = await recoverRetainedJournalIfPresent(
+        prefs: prefs,
+        docsDir: sandbox,
+      );
+      expect(recovery.journalFound, isTrue);
+      expect(recovery.errors, isEmpty);
+      expect(recovery.recovered, isTrue);
+      expect(await journalDir().exists(), isFalse);
+      await assertOldPrefs(prefs);
+      await assertOldStores();
+    });
+
+    test('boot with no retained journal is a no-op', () async {
+      final prefs = await SharedPreferences.getInstance();
+      expect(await journalDir().exists(), isFalse);
+      final recovery = await recoverRetainedJournalIfPresent(
+        prefs: prefs,
+        docsDir: sandbox,
+      );
+      expect(recovery.journalFound, isFalse);
+      expect(recovery.errors, isEmpty);
+      expect(recovery.recovered, isFalse);
+      await assertOldPrefs(prefs);
+      await assertOldStores();
+    });
+
+    test('corrupt retained journal surfaces errors and keeps the journal',
+        () async {
+      final prefs = await SharedPreferences.getInstance();
+      await journalDir().create(recursive: true);
+      final journalFile =
+          File('${journalDir().path}/$vaultRollbackJournalName');
+      await journalFile.writeAsString('not-json{');
+      final recovery = await recoverRetainedJournalIfPresent(
+        prefs: prefs,
+        docsDir: sandbox,
+      );
+      expect(recovery.journalFound, isTrue);
+      expect(recovery.errors, isNotEmpty);
+      expect(recovery.recovered, isFalse);
+      expect(await journalFile.exists(), isTrue);
+      await assertOldPrefs(prefs);
+      await assertOldStores();
+    });
+  });
 }
