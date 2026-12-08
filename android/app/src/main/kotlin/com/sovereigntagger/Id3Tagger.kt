@@ -75,7 +75,11 @@ object Id3Tagger {
         TagOptionSingleton.getInstance().isAndroid = true
     }
 
-    fun writeTags(filePath: String, metadata: Map<String, String>): Boolean {
+    const val WRITE_OK = 0
+    const val WRITE_REFUSED = 1
+    const val WRITE_PARTIAL = 2
+
+    fun writeTags(filePath: String, metadata: Map<String, String>): Int {
         return try {
             val audioFile = AudioFileIO.read(File(filePath))
             if (id3v2VersionOf(audioFile.tag) == null) {
@@ -119,14 +123,21 @@ object Id3Tagger {
                     Log.w(TAG, "writeTags: field '$key' failed on $filePath", e)
                 }
             }
-            audioFile.commit()
+            try {
+                audioFile.commit()
+            } catch (e: Throwable) {
+                Log.e(TAG, "writeTags: $filePath commit failed outright", e)
+                return WRITE_REFUSED
+            }
             if (failed.isNotEmpty()) {
                 Log.w(TAG, "writeTags: $filePath committed but ${failed.size} field(s) failed: $failed")
+                WRITE_PARTIAL
+            } else {
+                WRITE_OK
             }
-            failed.isEmpty()
         } catch (e: Throwable) {
             Log.e(TAG, "writeTags: $filePath failed outright", e)
-            false
+            WRITE_REFUSED
         }
     }
 

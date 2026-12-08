@@ -19,6 +19,7 @@ import '../core/ghost_commands.dart';
 import '../core/sentinel_scanner.dart';
 import '../core/storage_client.dart';
 import '../core/tag_io.dart';
+import '../core/tag_write_status.dart';
 import '../core/title_cleaner.dart';
 import '../screens/main_shell.dart';
 import '../screens/lyric_sync_screen.dart';
@@ -877,11 +878,21 @@ class _TabForgeState extends State<TabForge> {
     });
 
     try {
-      if (!await TagIO.write(_workingPath, meta)) {
+      final writeResult = await TagIO.writeWithStatus(_workingPath, meta);
+      if (!writeResult.isSuccess) {
         if (!mounted) return;
+        final message = switch (writeResult.status) {
+          TagWriteStatus.notWriteable =>
+            "ERR: File Is Not Writeable: ${writeResult.detail}. Nothing Was Saved.",
+          TagWriteStatus.partial =>
+            "ERR: Tag Write Partial — Some Fields Failed (${writeResult.detail}). The Working Copy Holds A Partial Write; The Original Is Untouched. Re-Mount To Review.",
+          TagWriteStatus.channelError =>
+            "ERR: Tag Write Fault: ${writeResult.detail}. Nothing Was Saved.",
+          _ => "ERR: Tag Write Failed (${writeResult.detail}). Nothing Was Saved.",
+        };
         setState(() {
           _isProcessing = false;
-          _statusMessage = "ERR: Tag Write Failed. Nothing Was Saved.";
+          _statusMessage = message;
         });
         return;
       }

@@ -3,8 +3,11 @@
 // The Future Dictates the Past and the Past is Always Present.
 // ============================================================
 
+import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'tag_write_status.dart';
 import 'title_cleaner.dart';
 
 class TagIO {
@@ -50,17 +53,57 @@ class TagIO {
   }
 
   static Future<bool> write(String path, Map<String, String> metadata) async {
+    return (await writeWithStatus(path, metadata)).isSuccess;
+  }
+
+  static Future<String?> checkWriteable(String path) async {
+    if (!canWrite(path)) {
+      return '.${TitleCleaner.extensionOf(path).toUpperCase()} files cannot hold tags here';
+    }
+    final file = File(path);
+    if (!file.existsSync()) {
+      if (Directory(path).existsSync()) {
+        return 'path is a directory and is not writeable';
+      }
+      return 'file does not exist';
+    }
+    try {
+      final handle = await file.open(mode: FileMode.append);
+      await handle.close();
+    } catch (e) {
+      return 'file is not writeable ($e)';
+    }
+    return null;
+  }
+
+  static Future<TagWriteResult> writeWithStatus(
+    String path,
+    Map<String, String> metadata,
+  ) async {
+    final notWriteable = await checkWriteable(path);
+    if (notWriteable != null) {
+      return TagWriteResult(TagWriteStatus.notWriteable, notWriteable);
+    }
     return _writeOnce(path, metadata);
   }
 
-  static Future<bool> _writeOnce(String path, Map<String, String> metadata) async {
+  static Future<TagWriteResult> _writeOnce(
+    String path,
+    Map<String, String> metadata,
+  ) async {
     try {
-      final ok = await _channel.invokeMethod('writeTags', {'filePath': path, 'metadata': metadata});
-      if (ok != true) debugPrint('TAGIO: writeTags refused $path (jaudiotagger rejected the container)');
-      return ok == true;
+      final result = await _channel.invokeMethod(
+        'writeTags',
+        {'filePath': path, 'metadata': metadata},
+      );
+      final status = TagWriteResult.fromNative(result);
+      if (!status.isSuccess) {
+        debugPrint('TAGIO: writeTags ${status.status} for $path: ${status.detail}');
+      }
+      return status;
     } catch (e) {
       debugPrint('TAGIO: writeTags threw for $path: $e');
-      return false;
+      return TagWriteResult.fromError(e);
     }
   }
 
