@@ -15,6 +15,8 @@ import '../core/ffmpeg_executor.dart';
 import 'package:audio_waveforms/audio_waveforms.dart';
 import '../core/media_probe.dart';
 import '../core/media_forensics.dart';
+import '../core/tag_io.dart';
+import '../core/tag_write_status.dart';
 import '../core/playback_fx.dart';
 import '../screens/media_inspector_screen.dart';
 import '../core/mic_level.dart';
@@ -45,17 +47,18 @@ class TabWorkbench extends StatefulWidget {
     required String filePath,
     required Map<String, String> metadata,
   }) async {
-    const id3Channel = MethodChannel('com.sovereign.tagger/id3');
-    try {
-      final ok = await id3Channel.invokeMethod(
-        'writeTags',
-        {'filePath': filePath, 'metadata': metadata},
-      );
-      if (ok == true) return 'TAGS WRITTEN ✓';
-      return 'Scan Complete (Tag Write Failed: writeTags returned false)';
-    } catch (e) {
-      return 'Scan Complete (Tag Write Failed: $e)';
-    }
+    final result = await TagIO.writeWithStatus(filePath, metadata);
+    return switch (result.status) {
+      TagWriteStatus.success => 'TAGS WRITTEN ✓',
+      TagWriteStatus.notWriteable =>
+        'Scan Complete (Tag Write Failed: file is not writeable — ${result.detail})',
+      TagWriteStatus.partial =>
+        'Scan Complete (Tag Write Failed: some fields did not write — ${result.detail})',
+      TagWriteStatus.channelError =>
+        'Scan Complete (Tag Write Failed: ${result.detail})',
+      _ =>
+        'Scan Complete (Tag Write Failed: writeTags refused the file)',
+    };
   }
 
   @override
