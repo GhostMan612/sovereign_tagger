@@ -53,7 +53,7 @@ class PcmRecorderBridge(private val context: Context) {
                 if (targetFile.exists()) targetFile.delete()
                 writeWavHeaderPlaceholder(targetFile, sampleRate, channelCount, bitsPerSample)
 
-                val recorder = AudioRecord(MediaRecorder.AudioSource.MIC, sampleRate, channelConfig, audioFormat, bufferSize)
+                val recorder = AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, sampleRate, channelConfig, audioFormat, bufferSize)
                 if (recorder.state != AudioRecord.STATE_INITIALIZED) {
                     recorder.release()
                     return false
