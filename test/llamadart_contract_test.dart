@@ -64,7 +64,7 @@ void main() {
       final e = modelFdFailure(ModelFdStatus.sizeMismatch.value, size: 4096);
       expect(e, isA<LlamaArgumentException>());
       expect((e as LlamaArgumentException).name, 'size');
-      expect((e as LlamaArgumentException).invalidValue, 4096);
+      expect(e.invalidValue, 4096);
       expect(e.message, contains('4096'));
     });
 
