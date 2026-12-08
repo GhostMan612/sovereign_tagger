@@ -109,39 +109,39 @@ class RegistryResolutionTests(unittest.TestCase):
 
     def test_defaults_match_build_pins(self):
         status = self.registry.status()
-        self.assertEqual(status["yt-dlp"]["bundled_version"], "2026.10.26")
+        self.assertEqual(status["yt-dlp"]["bundled_version"], "2026.12.6")
         self.assertEqual(status["python"]["bundled_version"], "3.14")
         self.assertEqual(status["yt-dlp"]["source"], "bundled")
 
     def test_bundled_only_resolves_bundled(self):
         source, version, _path = self.registry.resolve("yt-dlp")
-        self.assertEqual((source, version), ("bundled", "2026.10.26"))
+        self.assertEqual((source, version), ("bundled", "2026.12.6"))
 
     def test_auto_newer_downloaded_wins(self):
-        self._fake_downloaded("yt-dlp", "2026.11.5")
+        self._fake_downloaded("yt-dlp", "2027.1.15")
         source, version, _path = self.registry.resolve("yt-dlp")
-        self.assertEqual((source, version), ("downloaded", "2026.11.5"))
+        self.assertEqual((source, version), ("downloaded", "2027.1.15"))
 
     def test_auto_older_downloaded_loses(self):
         self._fake_downloaded("yt-dlp", "2026.9.1")
         source, version, _path = self.registry.resolve("yt-dlp")
-        self.assertEqual((source, version), ("bundled", "2026.10.26"))
+        self.assertEqual((source, version), ("bundled", "2026.12.6"))
 
     def test_auto_tie_goes_to_downloaded(self):
-        self._fake_downloaded("yt-dlp", "2026.10.26")
+        self._fake_downloaded("yt-dlp", "2026.12.6")
         source, version, _path = self.registry.resolve("yt-dlp")
-        self.assertEqual((source, version), ("downloaded", "2026.10.26"))
+        self.assertEqual((source, version), ("downloaded", "2026.12.6"))
 
     def test_pin_bundled_overrides_newer_downloaded(self):
-        self._fake_downloaded("yt-dlp", "2026.11.5")
+        self._fake_downloaded("yt-dlp", "2027.1.15")
         self.registry.set_pin("yt-dlp", "bundled")
         source, version, _path = self.registry.resolve("yt-dlp")
-        self.assertEqual((source, version), ("bundled", "2026.10.26"))
+        self.assertEqual((source, version), ("bundled", "2026.12.6"))
 
     def test_pin_downloaded_without_copy_falls_back_and_drops_pin(self):
         self.registry.set_pin("yt-dlp", "downloaded")
         source, version, _path = self.registry.resolve("yt-dlp")
-        self.assertEqual((source, version), ("bundled", "2026.10.26"))
+        self.assertEqual((source, version), ("bundled", "2026.12.6"))
         self.assertIsNone(self.registry.get("yt-dlp").pin)
 
     def test_pin_downloaded_with_copy_wins_even_when_older(self):
@@ -189,7 +189,7 @@ class RollbackTests(unittest.TestCase):
         self.assertFalse(os.path.isdir(self.registry.downloaded_dir("yt-dlp")))
         self.assertIsNone(self.registry.get("yt-dlp").downloaded_version)
         self.assertIsNone(self.registry.get("yt-dlp").pin)
-        self.assertEqual(self.registry.resolve("yt-dlp")[0:2], ("bundled", "2026.10.26"))
+        self.assertEqual(self.registry.resolve("yt-dlp")[0:2], ("bundled", "2026.12.6"))
 
     def test_rollback_with_nothing_returns_false(self):
         self.assertFalse(self.registry.rollback("yt-dlp"))
@@ -205,19 +205,19 @@ class VerifiedDownloadTests(unittest.TestCase):
         self.tmp.cleanup()
 
     def test_matching_hash_installs(self):
-        payload = b"fake yt-dlp binary v2026.11.5"
+        payload = b"fake yt-dlp binary v2027.1.15"
         with _LocalServer() as server:
             _PayloadHandler.payloads = {"/yt-dlp": payload}
             source, version, path = self.registry.install_downloaded(
-                "yt-dlp", server.url("/yt-dlp"), _sha256(payload), "2026.11.5"
+                "yt-dlp", server.url("/yt-dlp"), _sha256(payload), "2027.1.15"
             )
-        self.assertEqual((source, version), ("downloaded", "2026.11.5"))
+        self.assertEqual((source, version), ("downloaded", "2027.1.15"))
         with open(os.path.join(path, "yt-dlp"), "rb") as fh:
             self.assertEqual(fh.read(), payload)
         with open(os.path.join(path, "component.json")) as fh:
             meta = json.load(fh)
         self.assertEqual(meta["sha256"], _sha256(payload))
-        self.assertEqual(meta["version"], "2026.11.5")
+        self.assertEqual(meta["version"], "2027.1.15")
 
     def test_mismatched_hash_refuses_install(self):
         payload = b"tampered bytes"
@@ -236,10 +236,10 @@ class VerifiedDownloadTests(unittest.TestCase):
         bad = b"tampered v2"
         with _LocalServer() as server:
             _PayloadHandler.payloads = {"/v1": good, "/v2": bad}
-            self.registry.install_downloaded("yt-dlp", server.url("/v1"), _sha256(good), "2026.11.5")
+            self.registry.install_downloaded("yt-dlp", server.url("/v1"), _sha256(good), "2027.1.15")
             with self.assertRaises(co.VerificationError):
                 self.registry.install_downloaded("yt-dlp", server.url("/v2"), "b" * 64, "2026.12.1")
-        self.assertEqual(self.registry.resolve("yt-dlp")[0:2], ("downloaded", "2026.11.5"))
+        self.assertEqual(self.registry.resolve("yt-dlp")[0:2], ("downloaded", "2027.1.15"))
         with open(os.path.join(self.registry.downloaded_dir("yt-dlp"), "yt-dlp"), "rb") as fh:
             self.assertEqual(fh.read(), good)
 
@@ -264,12 +264,12 @@ class VerifiedDownloadTests(unittest.TestCase):
         buf = io.BytesIO()
         with zipfile.ZipFile(buf, "w") as zf:
             zf.writestr("yt_dlp/__init__.py", "# fake package\n")
-            zf.writestr("yt_dlp/version.py", '__version__ = "2026.11.5"\n')
+            zf.writestr("yt_dlp/version.py", '__version__ = "2027.1.15"\n')
         payload = buf.getvalue()
         with _LocalServer() as server:
             _PayloadHandler.payloads = {"/pkg.zip": payload}
             source, version, path = self.registry.install_downloaded(
-                "yt-dlp", server.url("/pkg.zip"), _sha256(payload), "2026.11.5"
+                "yt-dlp", server.url("/pkg.zip"), _sha256(payload), "2027.1.15"
             )
         self.assertEqual(source, "downloaded")
         self.assertTrue(os.path.isfile(os.path.join(path, "yt_dlp", "version.py")))

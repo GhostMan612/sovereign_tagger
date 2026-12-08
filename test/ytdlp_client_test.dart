@@ -7,6 +7,7 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
 import 'package:sovereign_tagger/core/ytdlp_client.dart';
 
 void main() {
@@ -126,7 +127,7 @@ void main() {
     });
 
     test('single file recovers as a finished single download', () async {
-      final file = File('${dir.path}/1700000000000_123456_0_sampleid.m4a');
+      final file = File(p.join(dir.path, '1700000000000_123456_0_sampleid.m4a'));
       await file.writeAsString('sample');
 
       final data = await YtdlpClient.recoverFinishedData(dir, '1700000000000_123456', 'bestaudio/best', false);
@@ -139,8 +140,8 @@ void main() {
     });
 
     test('split format recovers video plus companion audio', () async {
-      final video = File('${dir.path}/1700000000000_123456_v.mp4');
-      final audio = File('${dir.path}/1700000000000_123456_a.m4a');
+      final video = File(p.join(dir.path, '1700000000000_123456_v.mp4'));
+      final audio = File(p.join(dir.path, '1700000000000_123456_a.m4a'));
       await video.writeAsString('sample');
       await audio.writeAsString('sample');
 
@@ -153,7 +154,7 @@ void main() {
     });
 
     test('split format with video only still recovers with null audio', () async {
-      final video = File('${dir.path}/1700000000000_123456_v.mp4');
+      final video = File(p.join(dir.path, '1700000000000_123456_v.mp4'));
       await video.writeAsString('sample');
 
       final data = await YtdlpClient.recoverFinishedData(dir, '1700000000000_123456', 'bestvideo+bestaudio', false);
@@ -173,8 +174,8 @@ void main() {
     });
 
     test('playlist files recover as indexed items in order', () async {
-      final second = File('${dir.path}/1700000000000_123456_2_secondid.m4a');
-      final first = File('${dir.path}/1700000000000_123456_1_firstid.m4a');
+      final second = File(p.join(dir.path, '1700000000000_123456_2_secondid.m4a'));
+      final first = File(p.join(dir.path, '1700000000000_123456_1_firstid.m4a'));
       await second.writeAsString('sample');
       await first.writeAsString('sample');
 

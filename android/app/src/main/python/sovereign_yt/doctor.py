@@ -9,7 +9,7 @@ import re
 
 
 PINNED_VERSIONS = {
-    "yt-dlp": "2026.10.26",
+    "yt-dlp": "2026.12.6",
     "mutagen": "1.48.1",
     "lyricsgenius": "3.15.0",
 }

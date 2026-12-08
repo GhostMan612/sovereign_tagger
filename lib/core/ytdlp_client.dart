@@ -7,6 +7,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
+import 'package:path/path.dart' as p;
 
 class YtdlpDownloadResult {
   const YtdlpDownloadResult({required this.status, required this.jobId, this.message = "", this.errorCode, this.remedy});
@@ -61,15 +62,15 @@ class YtdlpClient {
     final prefix = "${jobId}_";
     final files = <File>[];
     await for (final entity in base.list()) {
-      if (entity is File && entity.path.split("/").last.startsWith(prefix)) {
+      if (entity is File && p.basename(entity.path).startsWith(prefix)) {
         files.add(entity);
       }
     }
     if (files.isEmpty) return null;
     const note = "Download completion event lost — recovered from device storage.";
     if (formatId.contains("+")) {
-      final video = files.where((f) => f.path.split("/").last.startsWith("${jobId}_v.")).firstOrNull;
-      final audio = files.where((f) => f.path.split("/").last.startsWith("${jobId}_a.")).firstOrNull;
+      final video = files.where((f) => p.basename(f.path).startsWith("${jobId}_v.")).firstOrNull;
+      final audio = files.where((f) => p.basename(f.path).startsWith("${jobId}_a.")).firstOrNull;
       if (video == null) return null;
       return {
         "filePath": video.path,
@@ -83,7 +84,7 @@ class YtdlpClient {
     if (playlist) {
       final indexed = <int, String>{};
       for (final file in files) {
-        final name = file.path.split("/").last;
+        final name = p.basename(file.path);
         final match = RegExp("^${RegExp.escape(jobId)}_(\\d+)_").firstMatch(name);
         if (match != null) indexed[int.parse(match.group(1)!)] = file.path;
       }
