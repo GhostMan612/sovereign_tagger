@@ -11,7 +11,7 @@ and these pins live there.
 
 | Package | Pinned | Why this version |
 |---|---|---|
-| yt-dlp | 2026.10.26 | Verified working against the real yt-dlp by the grabber-choices build (PR #7): full option wiring exercised with a stubbed `YoutubeDL`, ffmpeg-present and ffmpeg-absent paths. |
+| yt-dlp | 2026.12.6 | Bumped 8 Dec 2026 from 2026.10.26 (latest stable on PyPI). The original pin was verified against the real yt-dlp by the grabber-choices build (PR #7): full option wiring exercised with a stubbed `YoutubeDL`, ffmpeg-present and ffmpeg-absent paths. The runtime overlay updater can still move it forward on device. |
 | mutagen | 1.48.1 | Latest stable on PyPI (25 Jun 2026). Ships a universal `py3-none-any` wheel, so Python 3.14 is not a wheel problem. |
 | lyricsgenius | 3.15.0 | Latest stable on PyPI (9 Oct 2026, full provenance). Ships a universal `py3-none-any` wheel, requires Python 3.11+, so Python 3.14 is not a wheel problem. |
 

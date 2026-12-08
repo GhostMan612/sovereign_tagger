@@ -77,7 +77,7 @@ KNOWN_COMPONENTS = ("python", "ffmpeg", "yt-dlp")
 DEFAULT_BUNDLED_VERSIONS = {
     "python": "3.14",
     "ffmpeg": "",
-    "yt-dlp": "2026.10.26",
+    "yt-dlp": "2026.12.6",
 }
 
 _HEX_SHA256_RE = re.compile(r"^[0-9a-fA-F]{64}$")
