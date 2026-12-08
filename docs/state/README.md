@@ -14,6 +14,7 @@ the truth; this index says where to look and when it was last verified.
 | `reconciliation-ledger-2026-12-08.md` | Recon-run finding ledger (76 rows, NOT RECONCILED) + 8 Dec addendum (post-ledger merges, worktree verdicts) | Placed 8 Dec 2026, head `f827786` |
 | `laptop-handoff-2026-12-08.md` | Laptop handoff spec — snapshot written 8 Dec 2026 04:00 CST (main `cf43e4b7` at write time; main has since advanced — see `REPO_STATE.md`) | Placed 8 Dec 2026, head `f827786` |
 | `living-repo-self-aware-scan-2026-12-08.md` | Side-chat scan for prior "living repo" / "self-aware" mentions — 27 Glenn-authored mentions across 9 chats; first "live and self-aware repo" 6 Dec main chat; first "living repo" 7 Dec 23:38 Metro IntelliTrip | Placed 8 Dec 2026, head `2ed5dd4` |
+| `masterbook-recheck-2026-12-08-1428.md` | Fresh Codex Brain re-check, 8 Dec 2026 ~14:28 CST — verdict NEEDS-UPDATE, NEED-NEW none; Drive 66 sets + 1 zip (+2: ML Kit, Three.js — neither belongs on Tagger); 7/20 placed books stale (revised from 10/20) | Placed 8 Dec 2026, head `40dc9e9` |
 | `artifact-chain/` | Canonical artifact chain (16 files) — intent, spec, plan, review, templates | Tree B verbatim + one folded-in file, see below |
 | `README.md` | This index | — |
 
@@ -136,6 +137,11 @@ longer workspace-only:**
   on main; the 4-file foundation (`soul.md` / `intent.md` / `memory.md` /
   `brain.md`) is on main at the repo root. Codex Brain re-check 8 Dec
   ~03:20 CST: verdict NEEDS-UPDATE (10/20 placed books stale).
+- Fresh Codex Brain re-check 8 Dec ~14:28 CST (report in this directory):
+  verdict NEEDS-UPDATE, NEED-NEW none; Drive 66 sets + 1 zip (+2: ML Kit,
+  Three.js — neither belongs on Tagger); 7/20 placed books stale (revised
+  from 10/20 — Audio, Multimedia, Gradle, Kotlin now CURRENT on fresh
+  range-form evidence).
 - This snapshot was refreshed to main `cf43e4b7` after all of the above
   settled. Open PRs at refresh time: 5 reconciliation-run drafts (#186,
   #188, #190, #192, #195) + this refresh PR.
