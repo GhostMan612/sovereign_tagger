@@ -38,6 +38,7 @@ The following table provides an exhaustive breakdown of every subsystem, runtime
 | **MusicBrainz Picard matching structure + cover-art queue + date-part extraction (fresh Dart re-implementation from the behavioral spec; no Picard source pasted)** (`lib/services/cover_art_queue.dart` — provider queue + image list, CAA thumbnail ladder, include/exclude type gate; `lib/core/sentinel_date.dart` — `$year()` / `$month()` / `$day()`; `lib/services/ghost_matcher.dart` — tri-state best-match decision, length score / mismatch penalty, same-title discriminator, PICARD-3527/3537 change confidence) | metabrainz/picard (MusicBrainz Picard Team), master `5bbe08a`, release 3.0.6 | **GPL-2.0-or-later** | Compatible with GPLv3 via the "or later" clause — behavior-level re-implementation, no copied source; see the per-file headers |
 | **Cactus Compute Whistle Engine** (`libneedle.a`, `needle.h`, `whistle.cact`) | Cactus Compute | **Apache License 2.0** | Compatible with GPLv3 (§7 notice) |
 | **llama.cpp — GGUF validation checklist, gguf-hash manifest shape, quantization policy** (`lib/core/gguf_integrity.dart`, re-implemented in Dart; no vendored code) | ggml-org / The ggml authors | **MIT License** | Compatible with GPLv3 (notice kept in §4.4) |
+| **llamadart — GGUF fd-load status + GPU-memory-fit contract surface (vendored Dart-only excerpt)** (`third_party/llamadart/`, MIT notice in `third_party/llamadart/LICENSE` and §4.5) | leehack/llamadart (Jhin Lee), main `52574384`, v0.26.0 | **MIT License** | Compatible with GPLv3 (notice kept in full) |
 | **whisper.cpp — async job primitives + subtitle writers (design lineage)** (`lib/core/transcription_job.dart`, `lib/core/srt_format.dart` — fresh Dart implementation from spec; no whisper.cpp source copied) | ggml-org / The ggml authors | **MIT License** | Compatible with GPLv3 (notice kept in §4.2) |
 | **LiteRT Edge Inference Engine** (`com.google.ai.edge.litert:litert:1.4.0`) | Google AI Edge / TensorFlow Lite | **Apache License 2.0** | Compatible with GPLv3 |
 | **SentencePiece Tokenizer** (`SentencePieceTokenizer.kt`) | Google / Sovereign Tagger Kotlin port | **Apache License 2.0** | Compatible with GPLv3 |
@@ -118,6 +119,35 @@ Sovereign Tagger incorporates cutting-edge on-device neural edge computing. The 
 > MIT License
 >
 > Copyright (c) 2023-2026 The ggml authors
+>
+> Permission is hereby granted, free of charge, to any person obtaining a copy
+> of this software and associated documentation files (the "Software"), to deal
+> in the Software without restriction, including without limitation the rights
+> to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+> copies of the Software, and to permit persons to whom the Software is
+> furnished to do so, subject to the following conditions:
+>
+> The above copyright notice and this permission notice shall be included in all
+> copies or substantial portions of the Software.
+>
+> THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+> IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+> FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+> AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+> LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+> OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+> SOFTWARE.
+
+### 5. llamadart — GGUF fd-load status + GPU-memory-fit contract surface (vendored Dart)
+- **Source:** `leehack/llamadart`, version `0.26.0`, main `5257438473b97c297dcb7010028a162a0422bed6` (verified live 2026-12-08, REA copy pass, candidate 1 of 3).
+- **License:** MIT License (below, kept in full per the MIT notice condition).
+- **What was reused:** the pure-Dart contract surface only — `ModelFdStatus` + `modelFdFailure` / `modelFdUnsupported` from `lib/src/backends/llama_cpp/model_fd_api.dart`; `GpuMemoryFitStatus`, `GpuMemoryFitOutcome` / `GpuMemoryFitReport` / `GpuMemoryFitDevice`, `gpuMemoryFitSkipReason` / `gpuMemoryFitOutcome` / `gpuMemoryFitLogMessage` from `lib/src/backends/llama_cpp/gpu_memory_fit.dart` and `lib/src/core/models/config/gpu_device_info.dart`; the four exception classes they need from `lib/src/core/exceptions.dart`. Full MIT notice kept in `third_party/llamadart/LICENSE` and in each file header.
+- **What was NOT taken:** no native code, no FFI resolver (`ModelFdApi.tryResolve`), no `GpuMemoryFitRequest` / `GpuMemoryFitRunner`, no backend/service/engine, no LiteRT-LM code, no tokenizer/sampler/chat-template code. The fd load and the native fit call are unwired; this slice is the status/decision contract for the shared GGUF store (`Documents/.Sovereign_GGUFs`) only.
+- **Tests:** `test/llamadart_contract_test.dart` (status round-trip, every failure branch, fit skip-reason / outcome / log-message). No device, no native library, no model file needed.
+
+> MIT License
+>
+> Copyright (c) 2024 Jhin Lee
 >
 > Permission is hereby granted, free of charge, to any person obtaining a copy
 > of this software and associated documentation files (the "Software"), to deal

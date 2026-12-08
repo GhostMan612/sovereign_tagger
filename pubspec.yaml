@@ -23,6 +23,7 @@ dependencies:
   permission_handler: ^12.0.3
   video_player: ^2.14.1
   audio_waveforms: ^2.0.2
+  llamadart: ^0.26.0
   flutter_colorpicker: ^1.1.0
   wakelock_plus: ^1.8.1
   webview_flutter: 4.14.1
@@ -40,6 +41,13 @@ dev_dependencies:
 dependency_overrides:
   audio_waveforms:
     path: third_party/audio_waveforms
+
+# llamadart 0.26.0 is vendored as a partial copy (pure-Dart fd-load status +
+# GPU-memory-fit contract surface only, no native runtime) — see
+# third_party/README.md. Delete this directory and the override when the app
+# is ready to depend on the full pub package.
+  llamadart:
+    path: third_party/llamadart
 
 flutter:
   uses-material-design: true
