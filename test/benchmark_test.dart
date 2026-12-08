@@ -8,6 +8,7 @@ import 'dart:math' as math;
 import 'dart:ui' show FrameTiming;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sovereign_tagger/core/embedding_service.dart';
 import 'package:sovereign_tagger/core/eq15_contract.dart';
