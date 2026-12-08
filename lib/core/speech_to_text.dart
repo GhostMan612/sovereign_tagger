@@ -3,12 +3,15 @@
 // The Future Dictates the Past and the Past is Always Present.
 // ============================================================
 
+import 'dart:async';
 import 'dart:io';
 
 import 'package:ffmpeg_kit_extended_flutter/ffmpeg_kit_extended_flutter.dart';
 import 'package:flutter/services.dart';
 
 import 'ffmpeg_executor.dart';
+import 'media_probe.dart';
+import 'transcription_job.dart';
 import 'whisper_model.dart';
 import 'whistle_model.dart';
 
@@ -190,14 +193,91 @@ class WhisperFfmpegEngine implements SpeechEngine {
     }
   }
 
+  TranscriptionJob startTranscription(
+    String wavPath, {
+    String language = 'en',
+    int? durationMs,
+    String? srtPath,
+    void Function(Statistics)? onStatistics,
+  }) {
+    late final TranscriptionJob job;
+    job = TranscriptionJob(
+      newTranscriptionJobId(),
+      onCancel: () => FFmpegExecutor.cancelCurrent(description: job.jobId),
+    );
+    unawaited(_runJob(
+      job,
+      wavPath,
+      language: language,
+      durationMs: durationMs,
+      srtPath: srtPath,
+      onStatistics: onStatistics,
+    ));
+    return job;
+  }
+
+  Future<void> _runJob(
+    TranscriptionJob job,
+    String wavPath, {
+    required String language,
+    int? durationMs,
+    String? srtPath,
+    void Function(Statistics)? onStatistics,
+  }) async {
+    try {
+      final totalMs = durationMs ?? await probeDurationMs(wavPath);
+      if (job.isCancelled) {
+        job.completeError(StateError('Transcription job ${job.jobId} canceled'));
+        return;
+      }
+      final srtFile = await transcribeToSrt(
+        wavPath,
+        language: language,
+        srtPath: srtPath,
+        description: job.jobId,
+        isCancelled: () => job.isCancelled,
+        onStatistics: (stats) {
+          onStatistics?.call(stats);
+          if (totalMs != null) job.emitProgress(statisticsProgressMs(stats.time, totalMs));
+        },
+      );
+      if (job.isCancelled) {
+        job.completeError(StateError('Transcription job ${job.jobId} canceled'));
+        return;
+      }
+      final srt = File(srtFile);
+      try {
+        final text = srtToPlainText(await srt.readAsString());
+        if (text.trim().isEmpty || isLikelyHallucination(text.trim())) {
+          throw StateError('no speech recognized');
+        }
+        job.complete(text);
+      } finally {
+        try {
+          if (srt.existsSync()) await srt.delete();
+        } catch (_) {}
+      }
+    } catch (e, stackTrace) {
+      if (job.isCancelled) {
+        job.completeError(StateError('Transcription job ${job.jobId} canceled'), stackTrace);
+      } else {
+        job.completeError(e, stackTrace);
+      }
+    }
+  }
+
   Future<String> transcribeToSrt(
     String inputPath, {
     String language = 'en',
     String? srtPath,
     String? description,
+    bool Function()? isCancelled,
     void Function(Statistics)? onStatistics,
   }) async {
     final model = await WhisperModel.ensure();
+    if (isCancelled?.call() == true) {
+      throw StateError('whisper transcription canceled');
+    }
     final srt = File(srtPath ?? '$inputPath.srt');
     final desc = description ?? 'voice_whisper_${DateTime.now().microsecondsSinceEpoch}';
     _activeTranscriptionDescription = desc;
