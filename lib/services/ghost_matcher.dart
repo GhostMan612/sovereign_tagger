@@ -104,6 +104,43 @@ class GhostMatcherDefaults {
     'missing_tracks': GhostRecommendation.medium,
     'unmatched_tracks': GhostRecommendation.medium,
   };
+
+  /// Tri-state decision floor (Picard `find_best_match_with_margin`,
+  /// `match_min_similarity` shape, Tagger-tuned number): a best match
+  /// whose similarity (1 - distance) falls below this is no match at
+  /// all (`below_floor`). Set at the medium threshold — below medium
+  /// is not a match, it goes to the no-match path. Picard's own floor
+  /// (0.25 similarity) is NOT adopted: far looser than Tagger's bar.
+  static const double matchFloorSimilarity = 0.75;
+
+  /// Tri-state decision margin (Picard `match_min_margin` 0.02): a
+  /// best match wins confidently only when it beats the runner-up by
+  /// at least this much similarity; otherwise `ambiguous`.
+  static const double matchMinMargin = 0.02;
+
+  /// Length-score saturation (Picard `LENGTH_SCORE_THRESHOLD_MS`):
+  /// a track-length difference degrades linearly to 0 at this many ms.
+  static const int lengthScoreThresholdMs = 30000;
+
+  /// Length-discriminator ramp (Picard `LENGTH_DISCRIMINATOR_*`): no
+  /// penalty up to 60 s difference, ramping down to the floor at 10 min.
+  static const int lengthDiscriminatorStartMs = 60000;
+  static const int lengthDiscriminatorFullMs = 600000;
+  static const double lengthDiscriminatorFloor = 0.3;
+
+  /// Same-title / different-artist discriminator (Picard
+  /// `_DISCRIMINATOR_*`): when the title matches (>= 0.8) but the
+  /// artist mismatches (< 0.4), multiply the similarity by the artist
+  /// penalty — or the both penalty when the track count also
+  /// mismatches (< 0.4).
+  static const double discriminatorTitleMatchThreshold = 0.8;
+  static const double discriminatorMismatchThreshold = 0.4;
+  static const double discriminatorArtistPenalty = 0.6;
+  static const double discriminatorBothPenalty = 0.5;
+
+  /// Pure-addition ceiling (Picard `_ADDED_TAGS_CEILING` 0.95): a
+  /// change-set that only adds tags scores here, never a perfect 1.0.
+  static const double addedTagsCeiling = 0.95;
 }
 
 /// Artist spellings that mark a various-artists release (Beets
@@ -1174,4 +1211,284 @@ class GhostMatcher {
         );
     }
   }
+}
+
+/// Tri-state outcome of picking the best match (Picard
+/// `find_best_match_with_margin()` in `picard/matching.py`): the
+/// recommendation tiers in [GhostMatcher.recommend] return `none` for
+/// both a too-close race and a too-weak best match; the tri-state
+/// tells them apart. `ambiguous` still returns the best match (the
+/// user confirms it); `belowFloor` returns no match at all.
+enum GhostMatchReason { confident, ambiguous, belowFloor }
+
+/// The tri-state decision for one ranked candidate list.
+class GhostMatchVerdict {
+  final GhostAlbumMatch? match;
+  final double similarity;
+  final GhostMatchReason reason;
+
+  const GhostMatchVerdict({
+    required this.match,
+    required this.similarity,
+    required this.reason,
+  });
+
+  bool get isMatch => match != null;
+}
+
+/// Pick the best match from a distance-sorted list, flagging a weak
+/// best match or a too-close race (Picard
+/// `find_best_match_with_margin()` shape, Tagger-tuned floor/margin
+/// from [GhostMatcherDefaults]). Similarity is 1 - distance. An empty
+/// list and a best match below [floorSimilarity] are both
+/// `belowFloor` with a null match; a best match that beats the
+/// runner-up by less than [margin] is `ambiguous` with the best match
+/// still returned. Picard's below-floor similarity (the no-match
+/// candidate's similarity) has no Tagger equivalent, so it is 0.0.
+GhostMatchVerdict ghostDecideBestMatch(
+  List<GhostAlbumMatch> sortedMatches, {
+  double floorSimilarity = GhostMatcherDefaults.matchFloorSimilarity,
+  double margin = GhostMatcherDefaults.matchMinMargin,
+}) {
+  if (sortedMatches.isEmpty) {
+    return const GhostMatchVerdict(
+      match: null,
+      similarity: 0.0,
+      reason: GhostMatchReason.belowFloor,
+    );
+  }
+  final best = sortedMatches.first;
+  final bestSimilarity = 1.0 - best.distance.distance;
+  if (bestSimilarity < floorSimilarity) {
+    return const GhostMatchVerdict(
+      match: null,
+      similarity: 0.0,
+      reason: GhostMatchReason.belowFloor,
+    );
+  }
+  if (sortedMatches.length > 1) {
+    final secondSimilarity = 1.0 - sortedMatches[1].distance.distance;
+    if (bestSimilarity - secondSimilarity < margin) {
+      return GhostMatchVerdict(
+        match: best,
+        similarity: bestSimilarity,
+        reason: GhostMatchReason.ambiguous,
+      );
+    }
+  }
+  return GhostMatchVerdict(
+    match: best,
+    similarity: bestSimilarity,
+    reason: GhostMatchReason.confident,
+  );
+}
+
+/// Track-length similarity (Picard `length_score()`): 1.0 when the
+/// difference is within [minLengthDiffMs], degrading linearly to 0.0
+/// at [GhostMatcherDefaults.lengthScoreThresholdMs] (30 s). A missing
+/// length on either side scores 0.0 — unlike the discriminator below,
+/// this is a score, not a multiplier.
+double ghostLengthScore(int? aMs, int? bMs, {int minLengthDiffMs = 2000}) {
+  if (aMs == null || bMs == null) return 0.0;
+  final diff = math.max((aMs - bMs).abs() - minLengthDiffMs, 0);
+  final capped = math.min(
+    diff,
+    GhostMatcherDefaults.lengthScoreThresholdMs,
+  );
+  return 1.0 - capped / GhostMatcherDefaults.lengthScoreThresholdMs;
+}
+
+/// Gross track-length mismatch multiplier (Picard
+/// `length_mismatch_penalty()`): 1.0 (no penalty) when either length
+/// is missing/zero or the difference is within 60 s, then ramps
+/// linearly down to the 0.3 floor at a 10-minute difference and stays
+/// there — so an hour-off candidate cannot ride a partial title
+/// match. Unlike [ghostLengthScore], this keeps penalising past the
+/// saturation point.
+double ghostLengthMismatchPenalty(int? aMs, int? bMs) {
+  if (aMs == null || bMs == null || aMs == 0 || bMs == 0) return 1.0;
+  final diff = (aMs - bMs).abs();
+  if (diff <= GhostMatcherDefaults.lengthDiscriminatorStartMs) return 1.0;
+  final span = (GhostMatcherDefaults.lengthDiscriminatorFullMs -
+          GhostMatcherDefaults.lengthDiscriminatorStartMs)
+      .toDouble();
+  final ramp = math.min(
+        diff - GhostMatcherDefaults.lengthDiscriminatorStartMs,
+        span,
+      ) /
+      span;
+  return 1.0 - ramp * (1.0 - GhostMatcherDefaults.lengthDiscriminatorFloor);
+}
+
+/// Same-title / different-artist discriminator multiplier (Picard
+/// `discriminator_penalty`, release- and track-level call sites share
+/// the thresholds): when the title matches (>= 0.8) but the artist
+/// mismatches (< 0.4), the similarity is multiplied by 0.6 — or 0.5
+/// when the track count also mismatches (< 0.4). Anything else is
+/// 1.0 (no penalty). Pass a title similarity for track-level use.
+double ghostDiscriminatorPenalty({
+  required double titleSimilarity,
+  required double artistSimilarity,
+  double? trackCountSimilarity,
+}) {
+  if (titleSimilarity >=
+          GhostMatcherDefaults.discriminatorTitleMatchThreshold &&
+      artistSimilarity <
+          GhostMatcherDefaults.discriminatorMismatchThreshold) {
+    if (trackCountSimilarity != null &&
+        trackCountSimilarity <
+            GhostMatcherDefaults.discriminatorMismatchThreshold) {
+      return GhostMatcherDefaults.discriminatorBothPenalty;
+    }
+    return GhostMatcherDefaults.discriminatorArtistPenalty;
+  }
+  return 1.0;
+}
+
+/// Per-pair change confidence (Picard `Metadata.compare_changes()`):
+/// how confident we are that a file and a candidate track are the
+/// same track — the Match indicator, not the candidate ranking. Only
+/// genuine conflicts lower the score.
+class GhostChangeConfidence {
+  /// Weighted mean similarity over the shared fields, 0.0-1.0.
+  final double score;
+
+  /// True when the change-set only adds tags (no conflict, nothing
+  /// removed): the score is capped at the added-tags ceiling (0.95)
+  /// instead of a perfect 1.0.
+  final bool pureAddition;
+
+  /// Shared fields whose values genuinely differ.
+  final List<String> conflicts;
+
+  const GhostChangeConfidence({
+    required this.score,
+    required this.pureAddition,
+    required this.conflicts,
+  });
+}
+
+/// Score the confidence that [file] and the ([track], [album])
+/// candidate are the same track (Picard `compare_changes()`, fresh
+/// Dart — the PICARD-3527 / PICARD-3537 rules):
+///
+/// - PICARD-3527: computed/jitter fields are never scored. Duration
+///   is skipped entirely — sub-second rounding jitter must not change
+///   the score. A gross length mismatch is applied afterwards as a
+///   multiplier ([ghostLengthMismatchPenalty], PICARD-3603 shape),
+///   never as a scored field.
+/// - PICARD-3537: added tags are enrichment, not mismatches. A field
+///   present only on the candidate side is never scored and never
+///   penalised — a freshly ripped, minimally tagged file that matches
+///   the correct track must not read as a bad match purely because
+///   the lookup adds many new tags. A change-set of pure additions
+///   caps at 0.95 instead of a perfect 1.0.
+/// - Only genuine conflicts lower the score: a shared field with
+///   differing values. IDs are deliberately excluded — identity is
+///   the fast path's job, not this scorer's.
+/// - Weights are [GhostMatcherDefaults]'s, the module's own tuning.
+GhostChangeConfidence ghostChangeConfidence({
+  required GhostMatchItem file,
+  required GhostTrackCandidate track,
+  required GhostAlbumCandidate album,
+}) {
+  final parts = <(double, double)>[];
+  final conflicts = <String>[];
+  var added = false;
+
+  void scoreShared(
+    String name,
+    double similarity,
+    double weight, {
+    required bool shared,
+    required bool candidateOnly,
+  }) {
+    if (shared) {
+      parts.add((similarity, weight));
+      if (similarity < 1.0) conflicts.add(name);
+    } else if (candidateOnly) {
+      added = true;
+    }
+  }
+
+  scoreShared(
+    'track_title',
+    1.0 - ghostStringDistance(file.title, track.title),
+    GhostMatcherDefaults.weights['track_title'] ?? 3.0,
+    shared: file.title.isNotEmpty && track.title.isNotEmpty,
+    candidateOnly: file.title.isEmpty && track.title.isNotEmpty,
+  );
+  scoreShared(
+    'track_artist',
+    1.0 - ghostStringDistance(file.artist, track.artist),
+    GhostMatcherDefaults.weights['track_artist'] ?? 2.0,
+    shared: file.artist.isNotEmpty && track.artist.isNotEmpty,
+    candidateOnly: file.artist.isEmpty && track.artist.isNotEmpty,
+  );
+  scoreShared(
+    'album',
+    1.0 - ghostStringDistance(file.album, album.album),
+    GhostMatcherDefaults.weights['album'] ?? 3.0,
+    shared: file.album.isNotEmpty && album.album.isNotEmpty,
+    candidateOnly: file.album.isEmpty && album.album.isNotEmpty,
+  );
+  scoreShared(
+    'artist',
+    1.0 - ghostStringDistance(file.albumArtist, album.albumArtist),
+    GhostMatcherDefaults.weights['artist'] ?? 3.0,
+    shared: file.albumArtist.isNotEmpty && album.albumArtist.isNotEmpty,
+    candidateOnly: file.albumArtist.isEmpty && album.albumArtist.isNotEmpty,
+  );
+  scoreShared(
+    'track_index',
+    file.trackNo == track.index || file.trackNo == track.mediumIndex
+        ? 1.0
+        : 0.0,
+    GhostMatcherDefaults.weights['track_index'] ?? 1.0,
+    shared: file.trackNo > 0 && track.index > 0,
+    candidateOnly: false,
+  );
+  scoreShared(
+    'medium',
+    file.discNo == track.medium ? 1.0 : 0.0,
+    GhostMatcherDefaults.weights['medium'] ?? 1.0,
+    shared: file.discNo > 0 && track.medium != null,
+    candidateOnly: false,
+  );
+  scoreShared(
+    'year',
+    file.year == album.year || file.year == album.originalYear ? 1.0 : 0.0,
+    GhostMatcherDefaults.weights['year'] ?? 1.0,
+    shared: file.year != null && album.year != null,
+    candidateOnly: file.year == null && album.year != null,
+  );
+
+  var score = 1.0;
+  if (parts.isNotEmpty) {
+    var weighted = 0.0;
+    var total = 0.0;
+    for (final (similarity, weight) in parts) {
+      weighted += similarity * weight;
+      total += weight;
+    }
+    score = total > 0.0 ? weighted / total : 1.0;
+  }
+
+  // PICARD-3527 / PICARD-3603: duration is not a scored field; a gross
+  // mismatch multiplies the score instead.
+  final trackMs = track.lengthSeconds == null
+      ? null
+      : (track.lengthSeconds! * 1000).round();
+  score *= ghostLengthMismatchPenalty(file.durationMs, trackMs);
+
+  var pureAddition = false;
+  if (score == 1.0 && added) {
+    score = GhostMatcherDefaults.addedTagsCeiling;
+    pureAddition = true;
+  }
+  return GhostChangeConfidence(
+    score: score,
+    pureAddition: pureAddition,
+    conflicts: conflicts,
+  );
 }

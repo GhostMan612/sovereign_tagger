@@ -3,6 +3,7 @@
 // The Future Dictates the Past and the Past is Always Present.
 // ============================================================
 
+import 'sentinel_date.dart';
 import 'sentinel_names.dart';
 import 'title_cleaner.dart';
 
@@ -198,7 +199,11 @@ class SentinelPolicy {
     final albumArtist = (tags['ALBUM_ARTIST'] ?? '').trim();
     final album = (tags['ALBUM'] ?? '').trim();
     final track = (tags['TRACK'] ?? '').trim();
-    final year = (tags['YEAR'] ?? '').trim();
+    // A full date in YEAR ('2024-03-15') still carries the year: extract
+    // it Picard-$year() style instead of flagging MISSING_YEAR.
+    final yearRaw = (tags['YEAR'] ?? '').trim();
+    final year =
+        SentinelDateParts.extractYear(yearRaw)?.toString() ?? yearRaw;
     final genre = (tags['GENRE'] ?? '').trim();
     final expected = expectedFileName(tags, displayName: displayName);
     if (displayName.isNotEmpty && displayName != expected) issues.add('NAME_MISMATCH');
