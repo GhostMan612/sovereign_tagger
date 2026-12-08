@@ -34,6 +34,7 @@ The following table provides an exhaustive breakdown of every subsystem, runtime
 | **yt-dlp Subsystem** (`yt-dlp` in Python 3.14) | yt-dlp Team | **The Unlicense** (Public Domain) | Permissive / GPL-compatible |
 | **Mutagen Audio Metadata** (`mutagen`) | Quod Libet Team | **GPL-2.0-or-later** | Compatible with GPLv3 |
 | **LyricsGenius** (`lyricsgenius`) | John W. Miller | **MIT License** | Compatible with GPLv3 |
+| **Beets matching algorithm (Dart port)** (`lib/services/ghost_matcher.dart` — weighted Distance accumulator, music-aware string distance, optimal track assignment, Recommendation tiers, no-match discipline) | beetbox/beets (Adrian Sampson, Copyright (c) 2010-2016), master `34723d8`, v2.15.0 | **MIT License** | Compatible with GPLv3 — MIT notice kept in full in the file header; see also `lib/services/ghost_matcher.dart` porting notes |
 | **Cactus Compute Whistle Engine** (`libneedle.a`, `needle.h`, `whistle.cact`) | Cactus Compute | **Apache License 2.0** | Compatible with GPLv3 (§7 notice) |
 | **LiteRT Edge Inference Engine** (`com.google.ai.edge.litert:litert:1.4.0`) | Google AI Edge / TensorFlow Lite | **Apache License 2.0** | Compatible with GPLv3 |
 | **SentencePiece Tokenizer** (`SentencePieceTokenizer.kt`) | Google / Sovereign Tagger Kotlin port | **Apache License 2.0** | Compatible with GPLv3 |

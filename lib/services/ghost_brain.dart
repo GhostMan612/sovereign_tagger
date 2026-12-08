@@ -15,6 +15,7 @@ import '../core/ghost_commands.dart';
 import '../core/ghost_memory.dart';
 import '../core/ghost_settings.dart';
 import '../core/sentinel_policy.dart';
+import 'ghost_matcher.dart';
 import 'ghost_vector_index.dart';
 import 'rrf_fusion.dart';
 import 'sentinel_store.dart';
@@ -179,6 +180,7 @@ class GhostBrain {
   final GhostWorld world;
   final math.Random _rng;
   final DateTime Function() _now;
+  final GhostMatcher ghostMatcher = const GhostMatcher();
   final EmbeddingGemmaService _embedder = EmbeddingGemmaService.instance;
 
   _KbEntry? _lastEntry;
@@ -375,6 +377,37 @@ class GhostBrain {
       : _rng = random ?? math.Random(),
         _now = now ?? DateTime.now {
     _ensureExemplars();
+  }
+
+  /// Score catalog candidates for a local album with the Beets-ported
+  /// weighted matcher. Additive seam for Forge/batch callers; no
+  /// existing flow calls it yet. Lossy adapter: [GhostTrack] carries
+  /// no duration, IDs, or data source, so length/ID/source penalties
+  /// are skipped here — call [ghostMatcher] directly with full
+  /// [GhostMatchItem]s when those fields are available.
+  GhostMatchProposal matchAlbumCandidates(
+    List<GhostTrack> items,
+    List<GhostAlbumCandidate> candidates, {
+    String? existingAlbumId,
+    bool idConsensus = false,
+  }) {
+    final matchItems = <GhostMatchItem>[
+      for (final t in items)
+        GhostMatchItem(
+          title: t.title,
+          artist: t.artist,
+          album: t.album,
+          albumArtist: t.artist,
+          trackNo: t.trackNo,
+          discNo: t.discNo,
+        ),
+    ];
+    return ghostMatcher.matchAlbum(
+      items: matchItems,
+      candidates: candidates,
+      existingAlbumId: existingAlbumId,
+      idConsensus: idConsensus,
+    );
   }
 
   static void _ensureExemplars() {
