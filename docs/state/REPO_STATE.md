@@ -1,32 +1,39 @@
 # REPO_STATE — Sovereign Tagger (GhostMan612/sovereign_tagger)
 
 Snapshot date: **8 Dec 2026**. Generated from live remote state (`gh api`,
-verified 8 Dec 2026). This file supersedes the 7 Dec snapshot (main
-`921aab34`) in content; PR #147's correction work landed 8 Dec (squash
-`345ae41`) and `docs/REPO_STATE.md` is now on main.
+verified 8 Dec 2026). This file supersedes the 8 Dec snapshot at main
+`345ae41` in content; the reconciliation run has since merged #185/#187/#191/
+#193/#194, and main is now `cf43e4b7`. `docs/REPO_STATE.md` is on main and
+is refreshed to the same head by the same PR as this file.
 
-Glenn is the sole merge authority for anything NOT green. Green PRs merge
-per his 7 Dec 2026 ~17:17 CST auto-merge order: CI verified green on the PR
-head AND the PR MERGEABLE/CLEAN, drafts marked ready first, squash-merge,
-prune the branch only after confirming the merge, red stays open.
+Merge rule (Glenn, 7 Dec 2026 ~17:17 CST auto-merge order): all green PRs
+auto-merge + auto-prune — CI verified green on the PR head AND the PR
+MERGEABLE/CLEAN, drafts marked ready first, squash-merge, prune the branch
+only after confirming the merge, red stays open. (The old "Glenn is the sole
+merge authority" line was superseded by that order.)
 
 ## Head
 
-- **main:** `345ae41354ef3116e2eee4dfee0336094180ccfe` (`345ae41`)
-  ("docs(knowledge-base): §3 corrections + refresh REPO_STATE to main
-  dccb115 (16 handbooks merged) (#147)")
-- **CI on head:** `build` success on the merged #147 head `7769ba83`.
-  Main is green as of this merge.
-- **Open issues (standalone):** 0 — the issues endpoint returns 1 entry,
-  which is the single open PR below.
+- **main:** `cf43e4b79a207861ba58d3a23f0a0cce5c5f1924` (`cf43e4b7`)
+  ("feat(vault): boot hook + Settings action for retained restore journal
+  (T2-M1/TG-3) (#194)")
+- **CI on head:** `build` + both Android debug legs success on `cf43e4b7`
+  (verified live via `gh api` check-runs). Main is green as of this merge.
+- **Open issues (standalone):** 0.
 
-## Open PRs — 1
+## Open PRs — 5, all DRAFT (reconciliation run)
 
-| PR | Branch | Title / book | Draft | Mergeable |
-|----|--------|--------------|-------|-----------|
-| #177 | docs/state-handoff-2026-12-07 | docs(state): live-state index + refreshed REPO_STATE + canonical artifact chain | yes | yes / clean |
+| PR | Branch | Title / book | Draft |
+|----|--------|--------------|-------|
+| #186 | recon/docs-benchmark-2026-12-08 | docs(recon): refresh CURRENT_STATE (TG-7), correct AGENTS toolchain line (TG-8), add startup-time benchmark (T4C residual) | yes |
+| #188 | rea/llamadart-2026-12-08 | rea(llamadart): vendor GGUF fd-load + GPU-memory-fit contract surface (MIT) | yes |
+| #190 | rea/aves-2026-12-08 | feat(photos): apply EXIF orientation to grid thumbnails (Aves port, B2) | yes |
+| #192 | recon/ffmpeg-watchdog-faststart-2026-12-08 | fix(workbench): FFmpeg watchdog timeout + faststart on copy branches (T3-M4, T6-m3, T3-M1) | yes |
+| #195 | recon/transcription-2026-12-08 | fix(transcription): keep .srt sidecar + LRC/VTT, Range-resume Whisper download, energy gate before Whisper | yes |
 
-Zero open code PRs. Zero open handbook PRs.
+#177 merged 8 Dec (squash `ab05c2c`). Zero open handbook PRs. Mergeability
+of the open drafts was not re-checked for this snapshot (drafts; red stays
+open).
 
 ## Merged since the 7 Dec snapshot
 
@@ -53,6 +60,18 @@ Zero open code PRs. Zero open handbook PRs.
   audits #4/#5/#6 DONE, `createWriteRequest()` exists at
   `MainActivity.kt:716`, QA delta done (audit #6), PR table + head
   refreshed. `docs/REPO_STATE.md` + `docs/decisions/` are now on main.
+- **Merged since the `345ae41` snapshot (this refresh):** #185 (T3-M2
+  cover-art cap + T3-M6 VOICE_RECOGNITION, squash `ea6db5c`); #187
+  (root `memory.md` refresh — `docs/state` live on main, squash
+  `332baa5`); #191 (Kotlin & Android 4-Pack, squash `06366c8`); #193
+  (Python & API 4-Pack, squash `5f40b69`); #194 (T2-M1/TG-3 boot hook +
+  Settings action for the retained restore journal, squash `cf43e4b7`).
+  Handbook count on main is now 20 PDFs (18 sweep sets + #191 + #193);
+  the 4-file foundation (`soul.md` / `intent.md` / `memory.md` /
+  `brain.md`) is on main at the repo root. Codex Brain re-check
+  8 Dec ~03:20 CST: verdict NEEDS-UPDATE — 10/20 placed books carry stale
+  wording (Local AI, Media/FFmpeg true-peak, QA v1.2 vs D15, API-36 gaps);
+  Local AI + QA need Drive rebuilds, Media/FFmpeg needs Glenn's D2 pin.
 
 ## Audit state
 
@@ -62,10 +81,12 @@ Zero open code PRs. Zero open handbook PRs.
 - **Audit #7 re-verification (6 Dec, head `94d604e`): NOT RECONCILED.**
   Audit #4: 4/7 majors FIXED (T4-M1, T4-M2, T4-M3, T6-M1), 3 STILL OPEN
   (T3-MAJ1, T6-M2, T6-M3); minors 12 FIXED / 2 PARTIAL / 18 STILL OPEN.
-  Audit #5: 4/5 majors FIXED, T2-M1 PARTIAL (in-process rollback complete;
-  process-death limb missing — `recoverRetainedJournal()` has zero
-  production call sites, no boot hook); minors 5 FIXED / 3 PARTIAL / 1
-  STILL OPEN. Audit #3 leftovers Q2/Q10 FIXED (#151/#159); C1–C4 still
+  Audit #5: 4/5 majors FIXED, T2-M1 now FIXED except the by-design
+  partial-recovery note — the boot-hook limb landed via #194
+  (`recoverRetainedJournal()` now has production call sites: the boot hook
+  in `main.dart` + a Settings recover action); the journal deliberately
+  omits secrets, so journal-based recovery is partial by design; minors
+  5 FIXED / 3 PARTIAL / 1 STILL OPEN. Audit #3 leftovers Q2/Q10 FIXED (#151/#159); C1–C4 still
   open (workflow-gated).
 - **T7R fixes DONE 6 Dec ~23:21 CST: all 4 audit #7 regressions merged
   (#167 T7R1, #168 T7R2, #169 T7R3, #170 T7R4).** Main `94d604e` →
@@ -93,21 +114,23 @@ Zero open code PRs. Zero open handbook PRs.
   open** — #180's Picard cover-art queue is related infrastructure, not
   a closure. **T6-M2 read-timeout limb landed via #174**; total-deadline
   hardening and the pCloud limb remain.
-- **Stream B (media wave) as planned: 0 built** — the 6 Dec flag block
-  stands for the planned PRs (T3A/T3D/T3B/T3C/T6B). Wave-1/2 copies
-  narrowed it as noted above; re-verification against the audit premises
-  is owed.
+- **Stream B (media wave) as planned: now partially built** — #185 merged
+  (T3-M2 cover-art cap, T3-M6 VOICE_RECOGNITION); #192 open draft (T3-M4 +
+  T6-m3 watchdog, T3-M1 faststart); #190 open draft (EXIF orientation,
+  Aves port). T3-MAJ1 (central ThumbnailRepository) still open — blocked
+  on Glenn's D1/D2 call. The 6 Dec flag block no longer stands for these
+  rows; re-verification against the audit premises is owed (no new audit
+  run yet against `cf43e4b7`).
 - **7 Dec sweep TG-1..TG-10 (audited `5f90028`, pre-wave-1): 0 blocker,
   4 major, 6 minor.** Status now: TG-1 addressed by #176
   (`embedding_model.dart` now hash-verified via `gguf_integrity.dart`);
-  TG-2 open (no NDK hardening / 16 KB flag); TG-3 open (T2-M1 residual —
-  recovery entry point unreachable in production); TG-4 addressed (all
-  handbook PRs merged 8 Dec); TG-5 open (QA D15 ledger empty —
-  `docs/qa/runs/` holds only the template example); TG-6 addressed at
-  BOTH locations now (`docs/state/` here and `docs/REPO_STATE.md` on main
-  via #147); TG-7 open (`.blueprints/CURRENT_STATE.md` stale, last entry
-  2 Dec); TG-8 open (`AGENTS.md` toolchain line stale — AGP 9.0.1/KGP
-  2.3.20 vs actual 9.1.1/2.4.20); TG-9 open (ACRCloud F-Droid isolation
+  TG-2 open (no NDK hardening / 16 KB flag); TG-3 addressed by #194
+  (T2-M1 boot hook + Settings action); TG-4 addressed (all handbook PRs
+  merged 8 Dec); TG-5 open (QA D15 ledger empty — `docs/qa/runs/` holds
+  only the template example); TG-6 addressed at BOTH locations now
+  (`docs/state/` here and `docs/REPO_STATE.md` on main via #147); TG-7 /
+  TG-8 in flight in open draft #186 (CURRENT_STATE refresh + AGENTS
+  toolchain correction, not merged); TG-9 open (ACRCloud F-Droid isolation
   is doc-only — no `productFlavors`, proprietary binaries ship in every
   build, evaluation-license terms not recorded); TG-10 open (FFmpegKit
   hook SHA verification silently skips when no digest is published).
@@ -198,7 +221,11 @@ Zero open code PRs. Zero open handbook PRs.
 - **Masterbook program closed 6 Dec 2026** — 60 sets across 13 repos,
   zero book-sized Matrix gaps left. Decisions:
   `docs/decisions/masterbook-closeout-2026-12-06.md` (on main since #147,
-  8 Dec). Tagger placement complete 8 Dec 2026: all 18 sweep sets placed.
+  8 Dec). Tagger placement complete 8 Dec 2026: all 18 sweep sets placed;
+  Kotlin (#191) + Python (#193) placed after — 20 handbook PDFs on main.
+  Codex Brain re-check 8 Dec ~03:20 CST: NEEDS-UPDATE, 10/20 stale
+  (Local AI, Media/FFmpeg, QA v1.2, API-36 gaps); fixes held for Drive
+  rebuilds / Glenn's D2 pin.
 
 ## Still owed (Glenn-side / laptop / device)
 
@@ -209,5 +236,6 @@ Zero open code PRs. Zero open handbook PRs.
   smoke for the merged PRs since 6 Dec, T7-R2 device check (ReplayGain on
   an unwritable file), P6 thread-count measurement.
 - License-gate workflow application; M7 workflow patch application.
-- Stream B plans (T3A/T3D/T3B/T3C/T6B) remain unbuilt as planned.
+- Stream B plans (T3A/T3D/T3B/T3C/T6B) remain partly unbuilt — #185 merged,
+  #192/#190 open drafts; T3-MAJ1 still blocked on Glenn's D1/D2 call.
 - Signing/release decisions and setup.
