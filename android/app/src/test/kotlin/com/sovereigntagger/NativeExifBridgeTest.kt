@@ -30,7 +30,7 @@ class NativeExifBridgeTest {
     /** Fresh writable copy of the fixture; the bridge writes back into it. */
     private fun freshFixture(): File {
         val stream = javaClass.classLoader!!.getResourceAsStream("exif-sample.jpg")
-            ?: fail("exif-sample.jpg missing from test resources")
+            ?: error("exif-sample.jpg missing from test resources")
         val tmp = File.createTempFile("exif-sample", ".jpg")
         tmp.deleteOnExit()
         stream.use { input -> tmp.outputStream().use { output -> input.copyTo(output) } }
