@@ -263,6 +263,14 @@ class DownloadTaskStore {
 
   File get _file => File('${directory.path}/$fileName');
 
+  /// Serialises concurrent saves in call order. The tab fires saves
+  /// fire-and-forget, so without this two saves interleave and the last
+  /// rename wins regardless of call order: a stale snapshot resurrects
+  /// a dropped task (cancel flake) or wipes a live one (retry flake).
+  /// Chaining the writes makes the file end in the state of the last
+  /// CALLED save. A failed write never breaks the chain.
+  Future<void> _saveQueue = Future<void>.value();
+
   Future<DownloadTaskLoadResult> load() async {
     final file = _file;
     if (!await file.exists()) {
@@ -309,7 +317,10 @@ class DownloadTaskStore {
   }
 
   Future<void> save(List<DownloadTask> tasks) async {
-    await directory.create(recursive: true);
+    // Snapshot the payload synchronously, before any await: task objects
+    // are mutated in place by the tab, so serialising here freezes this
+    // save's content. Building the JSON after the first await would let
+    // a later mutation leak into an in-flight save.
     final live = tasks
         .where((t) => t.state != DownloadTaskState.completed)
         .toList()
@@ -322,6 +333,13 @@ class DownloadTaskStore {
       'version': 1,
       'tasks': [for (final task in live) task.toJson()],
     });
+    final run = _saveQueue.catchError((_) {}).then((_) => _write(payload));
+    _saveQueue = run.catchError((_) {});
+    return run;
+  }
+
+  Future<void> _write(String payload) async {
+    await directory.create(recursive: true);
     final tmp = File(
         '${directory.path}/$fileName.tmp-${DateTime.now().microsecondsSinceEpoch}');
     await tmp.writeAsString(payload, flush: true);
@@ -329,9 +347,13 @@ class DownloadTaskStore {
   }
 
   Future<void> clear() async {
-    final file = _file;
-    if (await file.exists()) {
-      await file.delete();
-    }
+    final run = _saveQueue.catchError((_) {}).then((_) async {
+      final file = _file;
+      if (await file.exists()) {
+        await file.delete();
+      }
+    });
+    _saveQueue = run.catchError((_) {});
+    return run;
   }
 }
