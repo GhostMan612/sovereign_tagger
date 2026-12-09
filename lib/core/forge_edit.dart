@@ -62,6 +62,7 @@
 import 'dart:convert';
 
 import 'tag_io.dart';
+import 'tag_model.dart';
 import 'tag_write_status.dart';
 
 /// The four staged edit actions. One action per field key; [ForgeEditAction.merge]
@@ -290,14 +291,22 @@ class ForgeEditExecutor {
 
   /// TagIO's comparison normalisation, mirrored so NoChange detection
   /// agrees with the read-back check: numeric fields compare as ints,
-  /// YEAR compares on its first four characters, everything else trimmed.
+  /// YEAR compares through TagModel's Poweramp 2-digit-year rule
+  /// ('99' is 1999, '05' is 2005), so a 2-digit year and its 4-digit
+  /// expansion stage no edit. A YEAR value the rule cannot parse
+  /// ('unknown', '') still falls back to its first four characters,
+  /// matching TagIO.verify. Everything else compares trimmed.
   static String normalizedForCompare(String key, String value) {
     final v = value.trim();
     if (_numericKeys.contains(key)) {
       final n = int.tryParse(v.split('/').first.trim());
       return n == null ? v : n.toString();
     }
-    if (key == 'YEAR') return v.length >= 4 ? v.substring(0, 4) : v;
+    if (key == 'YEAR') {
+      final year = TagModel.normalizeYearString(v);
+      if (year != null) return year.toString();
+      return v.length >= 4 ? v.substring(0, 4) : v;
+    }
     return v;
   }
 

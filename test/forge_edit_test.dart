@@ -104,6 +104,33 @@ void main() {
       expect(actions, isEmpty);
     });
 
+    test('two-digit years compare through the Poweramp rule: 99 is 1999', () {
+      expect(
+        ForgeStagedEdits.buildActions(
+          original: {'YEAR': '99'},
+          form: {'YEAR': '1999'},
+        ),
+        isEmpty,
+      );
+      expect(
+        ForgeStagedEdits.buildActions(
+          original: {'YEAR': '05'},
+          form: {'YEAR': '2005'},
+        ),
+        isEmpty,
+      );
+    });
+
+    test('distinct two-digit years still stage an update', () {
+      expect(
+        ForgeStagedEdits.buildActions(
+          original: {'YEAR': '98'},
+          form: {'YEAR': '99'},
+        ),
+        [const ForgeUpdate('YEAR', '99')],
+      );
+    });
+
     test('artwork deltas: replace on new art, delete on cleared art, none on identical', () {
       final replace = ForgeStagedEdits.buildActions(
         original: {'ARTWORK_BASE64': _jpegBase64},
@@ -150,6 +177,31 @@ void main() {
       );
       expect(check.validation, ForgeValidation.noChange);
       expect(check.isNoOp, isTrue);
+    });
+
+    test('update of YEAR 99 to 1999 is NoChange under the two-digit rule', () {
+      final check = ForgeEditExecutor.validateOne(
+        const ForgeUpdate('YEAR', '1999'),
+        {'YEAR': '99'},
+        writable: true,
+      );
+      expect(check.validation, ForgeValidation.noChange);
+      expect(check.isNoOp, isTrue);
+    });
+
+    test('unparseable YEAR values still compare on their first four characters', () {
+      final same = ForgeEditExecutor.validateOne(
+        const ForgeUpdate('YEAR', 'unknown'),
+        {'YEAR': 'unknown'},
+        writable: true,
+      );
+      expect(same.validation, ForgeValidation.noChange);
+      final different = ForgeEditExecutor.validateOne(
+        const ForgeUpdate('YEAR', 'unknown'),
+        {'YEAR': ''},
+        writable: true,
+      );
+      expect(different.validation, ForgeValidation.valid);
     });
 
     test('update of an unknown key is refused loudly, never mis-mapped', () {
@@ -215,6 +267,33 @@ void main() {
         writable: false,
       );
       expect(check.validation, ForgeValidation.readOnly);
+    });
+  });
+
+  group('ForgeEditExecutor.normalizedForCompare', () {
+    test('YEAR goes through the two-digit rule with a first-four fallback', () {
+      expect(
+        ForgeEditExecutor.normalizedForCompare('YEAR', '99'),
+        ForgeEditExecutor.normalizedForCompare('YEAR', '1999'),
+      );
+      expect(
+        ForgeEditExecutor.normalizedForCompare('YEAR', '05'),
+        ForgeEditExecutor.normalizedForCompare('YEAR', '2005'),
+      );
+      expect(ForgeEditExecutor.normalizedForCompare('YEAR', '21'), '1921');
+      expect(ForgeEditExecutor.normalizedForCompare('YEAR', '20'), '2020');
+      expect(
+        ForgeEditExecutor.normalizedForCompare('YEAR', '0'),
+        ForgeEditExecutor.normalizedForCompare('YEAR', '00'),
+      );
+      expect(
+        ForgeEditExecutor.normalizedForCompare('YEAR', 'unknown'),
+        'unkn',
+      );
+      expect(
+        ForgeEditExecutor.normalizedForCompare('YEAR', '1998-05-03'),
+        '1998',
+      );
     });
   });
 
