@@ -34,6 +34,7 @@ class MainActivity: AudioServiceActivity() {
     private val YTDLP_CHANNEL = "com.sovereign.tagger/ytdlp"
     private val EVENT_CHANNEL = "com.sovereign.tagger/ytdlp_events"
     private val ID3_CHANNEL = "com.sovereign.tagger/id3"
+    private val EXIF_CHANNEL = "com.sovereign.tagger/native_exif"
     private val ACRCLOUD_CHANNEL = "com.sovereign.tagger/acrcloud"
     private val STORAGE_CHANNEL = "com.sovereign.tagger/storage"
     private val SPIDER_CHANNEL = "com.sovereign.tagger/spider"
@@ -67,6 +68,7 @@ class MainActivity: AudioServiceActivity() {
     private var pendingShare: String? = null
     private var pendingAuthRedirect: String? = null
     private val storageBridge by lazy { StorageBridge(this) }
+    private val nativeExifBridge = NativeExifBridge()
     private var sfxEngine: SfxEngine? = null
 
     private var pendingGrantResult: MethodChannel.Result? = null
@@ -302,6 +304,13 @@ class MainActivity: AudioServiceActivity() {
                 }
                 else -> result.notImplemented()
             }
+        }
+
+        // EXIF read/write bridge (native_exif port, MIT) — the handler owns
+        // its session map, so MainActivity only routes the channel to it.
+        // Runs on the platform thread, as upstream does.
+        MethodChannel(messenger, EXIF_CHANNEL).setMethodCallHandler { call, result ->
+            nativeExifBridge.onMethodCall(call, result)
         }
 
         MethodChannel(messenger, ACRCLOUD_CHANNEL).setMethodCallHandler { call, result ->

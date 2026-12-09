@@ -314,6 +314,9 @@ dependencies {
     implementation 'androidx.core:core-splashscreen:1.0.1'
     implementation 'net.jthink:jaudiotagger:3.0.1'
     implementation 'com.google.ai.edge.litert:litert:1.4.0'
+    // androidx ExifInterface for the native_exif port (NativeExifBridge.kt);
+    // 1.4.2 is the exact version upstream native_exif 0.8.0 pins.
+    implementation 'androidx.exifinterface:exifinterface:1.4.2'
     testImplementation 'junit:junit:4.13.2'
     androidTestImplementation 'androidx.test:runner:1.6.2'
     androidTestImplementation 'androidx.test:core:1.6.1'
