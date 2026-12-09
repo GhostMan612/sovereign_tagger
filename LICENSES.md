@@ -40,6 +40,7 @@ The following table provides an exhaustive breakdown of every subsystem, runtime
 | **Cactus Compute Whistle Engine** (`libneedle.a`, `needle.h`, `whistle.cact`) | Cactus Compute | **Apache License 2.0** | Compatible with GPLv3 (§7 notice) |
 | **llama.cpp — GGUF validation checklist, gguf-hash manifest shape, quantization policy** (`lib/core/gguf_integrity.dart`, re-implemented in Dart; no vendored code) | ggml-org / The ggml authors | **MIT License** | Compatible with GPLv3 (notice kept in §4.4) |
 | **llamadart — GGUF fd-load status + GPU-memory-fit contract surface (vendored Dart-only excerpt)** (`third_party/llamadart/`, MIT notice in `third_party/llamadart/LICENSE` and §4.5) | leehack/llamadart (Jhin Lee), main `52574384`, v0.26.0 | **MIT License** | Compatible with GPLv3 (notice kept in full) |
+| **native_exif — EXIF metadata read/write bridge (Dart + Kotlin port)** (`lib/core/native_exif.dart`, `android/app/src/main/kotlin/com/sovereigntagger/NativeExifBridge.kt` — direct port of `Exif` / `NativeExifPlugin`, channel renamed to `com.sovereign.tagger/native_exif`, intl dependency removed; iOS Swift NOT copied, Android-only; MIT notice in full in both file headers and §4.6) | cloudacy/native_exif (cloudacy OG, Copyright (c) 2021), HEAD `0d644b86`, v0.8.0 | **MIT License** | Compatible with GPLv3 (notice kept in full) |
 | **whisper.cpp — async job primitives + subtitle writers (design lineage)** (`lib/core/transcription_job.dart`, `lib/core/srt_format.dart` — fresh Dart implementation from spec; no whisper.cpp source copied) | ggml-org / The ggml authors | **MIT License** | Compatible with GPLv3 (notice kept in §4.2) |
 | **LiteRT Edge Inference Engine** (`com.google.ai.edge.litert:litert:1.4.0`) | Google AI Edge / TensorFlow Lite | **Apache License 2.0** | Compatible with GPLv3 |
 | **SentencePiece Tokenizer** (`SentencePieceTokenizer.kt`) | Google / Sovereign Tagger Kotlin port | **Apache License 2.0** | Compatible with GPLv3 |
@@ -151,6 +152,36 @@ Sovereign Tagger incorporates cutting-edge on-device neural edge computing. The 
 > MIT License
 >
 > Copyright (c) 2024 Jhin Lee
+>
+> Permission is hereby granted, free of charge, to any person obtaining a copy
+> of this software and associated documentation files (the "Software"), to deal
+> in the Software without restriction, including without limitation the rights
+> to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+> copies of the Software, and to permit persons to whom the Software is
+> furnished to do so, subject to the following conditions:
+>
+> The above copyright notice and this permission notice shall be included in all
+> copies or substantial portions of the Software.
+>
+> THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+> IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+> FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+> AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+> LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+> OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+> SOFTWARE.
+
+### 6. native_exif — EXIF metadata read/write bridge (Dart + Kotlin port)
+- **Source:** `cloudacy/native_exif`, version `0.8.0`, HEAD `0d644b86e85ac84d02bfb2a435a09bb4a9eddb89` (verified live 2026-12-08, REA auto-copy + auto-distill run).
+- **License:** MIT License (below, kept in full per the MIT notice condition).
+- **What was reused:** the whole Dart API (`Exif`, `ExifLatLong` — `fromPath`, `getAttribute` / `getAttributes`, `writeAttribute` / `writeAttributes`, `getOriginalDate`, `getLatLong`, `close`) from `lib/native_exif.dart`, and the whole Kotlin handler (`initPath`, `getAttribute`, `getAttributes`, `setAttribute`, `setAttributes`, `close`; GPS lat/long special-casing; 35-tag `getAttributes` sweep) from `android/src/main/kotlin/com/cloudacy/native_exif/NativeExifPlugin.kt`. Full MIT notice kept in both file headers. New dependency: `androidx.exifinterface:exifinterface:1.4.2` in `android/app/build.gradle` — the exact version upstream pins.
+- **What was NOT taken:** the iOS Swift plugin (Tagger is Android-only); the FlutterPlugin registrant flow (Tagger registers the `MethodChannel` directly in `MainActivity.configureFlutterEngine`, like the ID3 channel); the `package:intl` dependency (Tagger has no intl — the one `DateFormat("yyyy:MM:dd HH:mm:ss")` parse in `getOriginalDate()` is hand-rolled with identical accept/reject behaviour). Channel renamed `native_exif` -> `com.sovereign.tagger/native_exif` (Tagger convention). The read/write cores are factored into `internal` helpers (`readAttribute`, `readAttributes`, `setAttributes`) for JVM unit testing; `onMethodCall` is thin delegation with the same method names, argument shapes and error codes as upstream.
+- **What it is NOT:** not a duplicate of Tagger's existing EXIF surface. `ExifOrientation.kt` is a native-only orientation-transform map (read-only, framework `android.media.ExifInterface`); `lib/core/photo_editor.dart` only consumes an orientation int to pick FFmpeg flip/transpose filters (`exifCorrectionFilters`); `lib/core/media_probe.dart` is FFmpeg codec/dimension probing. Tagger had no Dart-side EXIF read/write API before this port. The Aves EXIF-orientation work in open draft PR #190 (grid-thumbnail orientation) is untouched and unrelated.
+- **Tests:** `test/native_exif_test.dart` (channel-mock: init/read/write/error paths, `getLatLong` sign handling, `getOriginalDate` parsing incl. malformed -> null, close -> StateError); `android/app/src/test/kotlin/com/sovereigntagger/NativeExifBridgeTest.kt` (JVM unit test: real read/write round-trip on `test/fixtures/exif-sample.jpg` via the `internal` helpers — runs on CI Gradle, no Android SDK needed). The Dart side is unwired to any UI: no caller yet; wiring it into the photo flow is follow-up work.
+
+> MIT License
+>
+> Copyright (c) 2021 cloudacy OG
 >
 > Permission is hereby granted, free of charge, to any person obtaining a copy
 > of this software and associated documentation files (the "Software"), to deal
