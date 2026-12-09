@@ -13,3 +13,9 @@ Guardrails (Glenn's auto-copy order, 7 Dec 2026): permissive MIT/Apache/BSD
 only for direct copying with attribution; GPL/AGPL clean-room spec only;
 proprietary understanding-only, never committed or pasted. `spider.py` /
 `updater.py` are PR-M blocked — do not touch.
+
+## Clean-room behavioral specs — `specs/`
+
+Distill specs from the REA auto-copy + auto-distill run (8 Dec 2026). Behavior
+only — no candidate code is pasted in any spec; each carries its license
+verdict and its gate note. See `specs/README.md` for the index.
