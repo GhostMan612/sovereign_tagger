@@ -12,11 +12,13 @@
 /// are behavioural facts re-expressed here.
 ///
 /// What this file is: the *model* — states, the restore-demotion
-/// rule, JSON (de)serialisation, and a file-backed store. It is not
-/// wired into the grabber tab yet; that wiring (adopting this model
-/// in `tab_grabber.dart`, restore-on-startup, the foreground-service
-/// lifetime rule) is a follow-up. The model is deliberately free of
-/// Flutter imports so it is unit-testable with plain `flutter test`.
+/// rule, JSON (de)serialisation, and a file-backed store. It is wired
+/// into the grabber tab since #210 (`tab_grabber.dart`: every download
+/// creates a `DownloadTask`, persisted on transitions, restore-on-startup
+/// with an UNFINISHED DOWNLOADS section). The foreground-service lifetime
+/// rule is still a follow-up — no service exists yet. The model is
+/// deliberately free of Flutter imports so it is unit-testable with
+/// plain `flutter test`.
 ///
 /// Deliberate divergences from Seal (pass-2 pitfalls):
 /// - decode failure does NOT silently drop the whole queue
