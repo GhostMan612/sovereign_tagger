@@ -31,6 +31,7 @@ The following table provides an exhaustive breakdown of every subsystem, runtime
 | **Sovereign Tagger Source** (`lib/`, `shaders/`) | Sovereign Mantle Core | **GPL-3.0-or-later** | Native |
 | **FFmpeg Extended Kit** (`ffmpeg_kit_extended_flutter: ^0.6.2`) | FFmpeg / FFmpegKit Extended | **GPL-3.0** (`full` + `gpl: true`) | Identical |
 | **Chaquopy Python SDK** (`gradle:17.0.0`) | Chaquo Ltd. | **Chaquopy Open-Source / Dual-License** | Free for non-commercial & open-source builds |
+| **Seedvault backup backends** (`lib/core/vault_backend.dart` — `VaultBackend` interface + local-file backend + retry decorator, adapted from `core/.../backends/Backend.kt` and `RetryBackend.kt`; SAF / WebDAV / USB backends not built) | The Calyx Institute / seedvault-app/seedvault | **Apache License 2.0** | Compatible with GPLv3 (§7 notice) |
 | **yt-dlp Subsystem** (`yt-dlp` in Python 3.14) | yt-dlp Team | **The Unlicense** (Public Domain) | Permissive / GPL-compatible |
 | **Mutagen Audio Metadata** (`mutagen`) | Quod Libet Team | **GPL-2.0-or-later** | Compatible with GPLv3 |
 | **LyricsGenius** (`lyricsgenius`) | John W. Miller | **MIT License** | Compatible with GPLv3 |
