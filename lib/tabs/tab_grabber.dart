@@ -15,6 +15,7 @@ import 'package:path_provider/path_provider.dart';
 import '../core/tap_feedback.dart';
 import '../core/ffmpeg_executor.dart';
 import '../core/cyber_tap_feedback.dart';
+import '../core/download_task.dart';
 import '../core/forge_request.dart';
 import '../core/media_probe.dart';
 import '../core/sentinel_policy.dart';
@@ -180,6 +181,9 @@ class _TabGrabberState extends State<TabGrabber> {
 
   final Map<String, _GrabJob> _jobs = {};
   final List<_GrabCard> _cards = [];
+  DownloadTaskStore? _taskStore;
+  final Map<String, DownloadTask> _tasks = {};
+  List<DownloadTask> _restoredTasks = [];
   StreamSubscription? _eventSub;
 
   bool _isBusy = false;
@@ -215,6 +219,7 @@ class _TabGrabberState extends State<TabGrabber> {
     unawaited(_loadCapabilities());
     _urlController.addListener(_onUrlChanged);
     unawaited(_loadCookieState());
+    unawaited(_restoreDownloadTasks());
   }
 
   void _onEventError(Object error, StackTrace stackTrace) {
@@ -248,6 +253,95 @@ class _TabGrabberState extends State<TabGrabber> {
         _cookiesInstalled = File(path).existsSync();
       });
     } catch (_) {}
+  }
+
+  Future<void> _restoreDownloadTasks() async {
+    try {
+      final dir = await getApplicationSupportDirectory();
+      final store = DownloadTaskStore(dir);
+      final result = await store.load();
+      if (!mounted) return;
+      setState(() {
+        _taskStore = store;
+        _restoredTasks = result.tasks;
+      });
+      if (result.corrupt) {
+        debugPrint('GRABBER TASK QUEUE: stored queue is corrupt; kept on disk as evidence.');
+      }
+      if (result.skipped > 0) {
+        debugPrint('GRABBER TASK QUEUE: skipped ${result.skipped} unreadable task record(s).');
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _persistTasks() async {
+    final store = _taskStore;
+    if (store == null) return;
+    try {
+      await store.save([..._tasks.values, ..._restoredTasks]);
+    } catch (_) {}
+  }
+
+  void _trackTask(String jobId, String url, String formatId, {required bool isVideo, required bool isPlaylist, required String label}) {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    _tasks[jobId] = DownloadTask(
+      id: jobId,
+      url: url,
+      formatId: formatId,
+      exportMode: _exportMode.name,
+      isVideo: isVideo,
+      isPlaylist: isPlaylist,
+      label: label,
+      state: DownloadTaskState.fetchingInfo,
+      createdAtMs: now,
+      updatedAtMs: now,
+    );
+    unawaited(_persistTasks());
+  }
+
+  void _updateTask(String jobId, {DownloadTaskState? state, double? progress, String? error, DownloadTaskErrorAction? errorAction, bool drop = false}) {
+    final task = _tasks[jobId];
+    if (task == null) return;
+    if (state != null) task.state = state;
+    if (progress != null) task.progress = progress;
+    if (error != null) task.error = error;
+    if (errorAction != null) task.errorAction = errorAction;
+    task.updatedAtMs = DateTime.now().millisecondsSinceEpoch;
+    if (drop) _tasks.remove(jobId);
+    unawaited(_persistTasks());
+  }
+
+  void _failTask(String jobId, String message, {DownloadTaskErrorAction action = DownloadTaskErrorAction.download}) {
+    _updateTask(jobId, state: DownloadTaskState.error, error: message, errorAction: action);
+  }
+
+  void _completeTask(String jobId) {
+    _updateTask(jobId, state: DownloadTaskState.completed, drop: true);
+  }
+
+  void _markTaskRunning(_GrabJob job) {
+    final task = _tasks[job.id];
+    if (task == null) return;
+    task.progress = job.progress;
+    if (task.state == DownloadTaskState.running) return;
+    task.state = DownloadTaskState.running;
+    task.updatedAtMs = DateTime.now().millisecondsSinceEpoch;
+    unawaited(_persistTasks());
+  }
+
+  void _dismissRestoredTask(DownloadTask task) {
+    setState(() => _restoredTasks.remove(task));
+    unawaited(_persistTasks());
+  }
+
+  void _retryRestoredTask(DownloadTask task) {
+    final mode = _ExportMode.values.where((m) => m.name == task.exportMode).firstOrNull;
+    setState(() {
+      _restoredTasks.remove(task);
+      if (mode != null) _exportMode = mode;
+    });
+    unawaited(_persistTasks());
+    unawaited(_startDownload(task.url, task.formatId, isVideo: task.isVideo, playlist: task.isPlaylist, label: task.label));
   }
 
   void _onUrlChanged() {
@@ -464,6 +558,7 @@ class _TabGrabberState extends State<TabGrabber> {
         if (name.isNotEmpty && !job.isPlaylist) job.label = name;
         job.stage = "${data['stage'] == 'video' ? 'VIDEO' : data['stage'] == 'audio' ? 'AUDIO' : 'FETCH'}${count > 0 ? ' $idx/$count' : ''} • ${(job.speed / 1024 / 1024).toStringAsFixed(2)} MB/s${count > 0 && name.isNotEmpty ? '\n$name' : ''}";
       });
+      _markTaskRunning(job);
     } else if (status == 'finished') {
       _onFinished(job, jobId, data);
     }
@@ -477,27 +572,33 @@ class _TabGrabberState extends State<TabGrabber> {
       _jobs[jobId] = job;
       _statusMessage = "Download Started. You Can Keep Browsing — Results Appear Below.";
     });
+    _trackTask(jobId, url, formatId, isVideo: isVideo, isPlaylist: playlist, label: job.label);
     try {
       final result = await _ytdlp.downloadMedia(url: url, formatId: formatId, jobId: jobId, optionsJson: jsonEncode(_downloadOptions(formatId, playlist: playlist, playlistItems: playlistItems, playlistReverse: playlistReverse)));
       if (!mounted) return;
       if (result.isCanceled) {
+        _updateTask(jobId, state: DownloadTaskState.canceled, drop: true);
         setState(() => _jobs.remove(jobId));
         _setStatus("Download Canceled.");
       } else if (result.isError) {
         debugPrint("GRABBER DOWNLOAD ERROR: ${result.message}");
+        final message = formatGrabberError(result.message, cookiesInstalled: _cookiesInstalled, errorCode: result.errorCode);
         setState(() {
-          job.error = formatGrabberError(result.message, cookiesInstalled: _cookiesInstalled, errorCode: result.errorCode);
+          job.error = message;
           job.stage = "FAILED";
         });
+        _failTask(jobId, message);
       } else if (result.isSuccess) {
         _armFinishedFallback(job, jobId, formatId, playlist);
       }
     } on PlatformException catch (e) {
       if (!mounted) return;
+      final message = e.message ?? 'Channel fault';
       setState(() {
-        job.error = e.message ?? 'Channel fault';
+        job.error = message;
         job.stage = "FAILED";
       });
+      _failTask(jobId, message);
     }
   }
 
@@ -515,6 +616,7 @@ class _TabGrabberState extends State<TabGrabber> {
             job.stage = "FAILED";
             _jobs[jobId] = job;
           });
+          _failTask(jobId, job.error!);
           return;
         }
         await _onFinished(job, jobId, data);
@@ -528,6 +630,7 @@ class _TabGrabberState extends State<TabGrabber> {
           job.stage = "FAILED";
           _jobs[jobId] = job;
         });
+        _failTask(jobId, job.error!);
       }
     }));
   }
@@ -546,7 +649,10 @@ class _TabGrabberState extends State<TabGrabber> {
     } catch (_) {}
   }
 
-  void _dismissJob(_GrabJob job) => setState(() => _jobs.remove(job.id));
+  void _dismissJob(_GrabJob job) {
+    _updateTask(job.id, drop: true);
+    setState(() => _jobs.remove(job.id));
+  }
 
   Future<void> _onFinished(_GrabJob job, String eventJobId, Map<String, dynamic> data) async {
     if (!mounted) return;
@@ -588,12 +694,14 @@ class _TabGrabberState extends State<TabGrabber> {
         job.error = "Processing fault: $e";
         job.stage = "FAILED";
       });
+      _failTask(job.id, "Processing fault: $e");
     }
   }
 
   void _finishJob(_GrabJob job, String message) {
     if (!mounted) return;
     TapFeedback.machineConfirm();
+    _completeTask(job.id);
     final msg = job.notes.isEmpty ? message : "$message\n${job.notes}";
     setState(() {
       _jobs.remove(job.id);
@@ -760,6 +868,7 @@ class _TabGrabberState extends State<TabGrabber> {
           job.error = "All 3 merge rungs failed.\nDIAG: $_lastMergeDiagnostics";
           job.stage = "FAILED";
         });
+        _failTask(job.id, job.error!);
         try {
           File(videoPath).deleteSync();
           File(audioPath).deleteSync();
@@ -776,6 +885,7 @@ class _TabGrabberState extends State<TabGrabber> {
             job.error = "Video has no audio and self-heal was already tried. Use FETCH ALL FORMATS and pick a stream with audio.";
             job.stage = "FAILED";
           });
+          _failTask(job.id, job.error!);
           return;
         }
         job.selfHealAttempts++;
@@ -790,6 +900,7 @@ class _TabGrabberState extends State<TabGrabber> {
             job.error = "Companion audio fetch failed: ${res['message'] ?? res['status']}";
             job.stage = "FAILED";
           });
+          _failTask(job.id, job.error!);
         }
         return;
       }
@@ -1648,6 +1759,56 @@ class _TabGrabberState extends State<TabGrabber> {
     );
   }
 
+  Widget _restoredTaskTile(DownloadTask task, Color themeColor) {
+    final detail = task.state == DownloadTaskState.error && task.error != null
+        ? 'FAILED: ${task.error}'
+        : '${task.state.name.toUpperCase()} • ${switch (task.errorAction) {
+            DownloadTaskErrorAction.fetchInfo => 'Interrupted while fetching info',
+            DownloadTaskErrorAction.download => 'Interrupted mid-download',
+            null => 'Interrupted before it started',
+          }}${task.progress > 0 ? ' • ${(task.progress * 100).toStringAsFixed(0)}% kept' : ''}';
+    return Container(
+      key: ValueKey('restored_task_${task.id}'),
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.80), border: Border.all(color: Colors.amberAccent.withValues(alpha: 0.5)), borderRadius: BorderRadius.circular(6)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(task.isVideo ? Icons.movie_filter : (task.isPlaylist ? Icons.playlist_play : Icons.graphic_eq), color: Colors.amberAccent, size: 18),
+              const SizedBox(width: 8),
+              Expanded(child: Text(task.label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontFamily: 'ShareTechMono', color: Colors.white, fontSize: 12))),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(detail, style: const TextStyle(fontFamily: 'VT323', fontSize: 14, color: Colors.white60)),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              OutlinedButton.icon(
+                key: ValueKey('restored_retry_${task.id}'),
+                onPressed: () => _retryRestoredTask(task),
+                icon: const Icon(Icons.refresh, size: 16, color: Colors.greenAccent),
+                label: const Text('RETRY', style: TextStyle(fontFamily: 'ShareTechMono', fontSize: 11, color: Colors.greenAccent, fontWeight: FontWeight.bold)),
+                style: OutlinedButton.styleFrom(side: const BorderSide(color: Colors.greenAccent), padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8), visualDensity: VisualDensity.compact),
+              ),
+              const SizedBox(width: 8),
+              OutlinedButton.icon(
+                key: ValueKey('restored_dismiss_${task.id}'),
+                onPressed: () => _dismissRestoredTask(task),
+                icon: const Icon(Icons.close, size: 16, color: Colors.white54),
+                label: const Text('DISMISS', style: TextStyle(fontFamily: 'ShareTechMono', fontSize: 11, color: Colors.white54, fontWeight: FontWeight.bold)),
+                style: OutlinedButton.styleFrom(side: const BorderSide(color: Colors.white24), padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8), visualDensity: VisualDensity.compact),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _cardTile(_GrabCard card, Color themeColor) {
     final c = card.isVideo ? Colors.cyanAccent : themeColor;
     final locked = card.busy || card.saved;
@@ -1871,6 +2032,14 @@ class _TabGrabberState extends State<TabGrabber> {
                   Text("> ACTIVE DOWNLOADS", style: TextStyle(fontFamily: 'ShareTechMono', fontSize: 13, fontWeight: FontWeight.bold, color: themeColor)),
                   const SizedBox(height: 8),
                   for (final job in _jobs.values.toList().reversed) _jobTile(job, themeColor),
+                ],
+                if (_restoredTasks.isNotEmpty) ...[
+                  const SizedBox(height: 18),
+                  Text("> UNFINISHED DOWNLOADS (${_restoredTasks.length})", style: const TextStyle(fontFamily: 'ShareTechMono', fontSize: 13, fontWeight: FontWeight.bold, color: Colors.amberAccent)),
+                  const SizedBox(height: 8),
+                  const Text("Interrupted by the last app close. Retry starts a fresh download; dismiss drops it for good.", style: TextStyle(fontFamily: 'VT323', fontSize: 14, color: Colors.white60)),
+                  const SizedBox(height: 8),
+                  for (final task in _restoredTasks) _restoredTaskTile(task, themeColor),
                 ],
                 if (_cards.isNotEmpty) ...[
                   const SizedBox(height: 18),
