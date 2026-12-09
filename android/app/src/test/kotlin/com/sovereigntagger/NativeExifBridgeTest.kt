@@ -23,7 +23,16 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
+// Robolectric: ExifInterface needs working android.util.Log (static
+// initializer) and android.util.Pair (setAttribute path). SDK 35: CI runs
+// Java 17 and Robolectric on SDK 36 requires Java 21; nothing under test
+// needs API 36 behaviour (pure-Java EXIF parsing + Log/Pair shadows).
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
 class NativeExifBridgeTest {
     private val bridge = NativeExifBridge()
 
