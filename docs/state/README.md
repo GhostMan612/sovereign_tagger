@@ -15,6 +15,11 @@ the truth; this index says where to look and when it was last verified.
 | `laptop-handoff-2026-12-08.md` | Laptop handoff spec — snapshot written 8 Dec 2026 04:00 CST (main `cf43e4b7` at write time; main has since advanced — see `REPO_STATE.md`) | Placed 8 Dec 2026, head `f827786` |
 | `living-repo-self-aware-scan-2026-12-08.md` | Side-chat scan for prior "living repo" / "self-aware" mentions — 27 Glenn-authored mentions across 9 chats; first "live and self-aware repo" 6 Dec main chat; first "living repo" 7 Dec 23:38 Metro IntelliTrip | Placed 8 Dec 2026, head `2ed5dd4` |
 | `masterbook-recheck-2026-12-08-1428.md` | Fresh Codex Brain re-check, 8 Dec 2026 ~14:28 CST — verdict NEEDS-UPDATE, NEED-NEW none; Drive 66 sets + 1 zip (+2: ML Kit, Three.js — neither belongs on Tagger); 7/20 placed books stale (revised from 10/20) | Placed 8 Dec 2026, head `40dc9e9` |
+| `masterbook-recheck-2026-12-09.md` | Fresh Codex Brain re-check, 9 Dec 2026 ~07:23 CST — verdict NEEDS-UPDATE, NEED-NEW none; Drive 84 sets + 1 zip (+18 since 14:28); none of the 13 new domains belongs on Tagger; Graphics v1.1, Gradle v1.2, MCP v1.1 available on Drive | Placed 9 Dec 2026, head `cba31e71` |
+| `laptop-handoff-refresh-2026-12-09.md` | Laptop handoff refresh — delta vs the 8 Dec handoff: REA auto-copy/distill rounds 1–2 complete (#201–#210), recon round 2, flake finding, device/decision gates | Placed 9 Dec 2026, head `cba31e71` |
+| `flake-fix-2026-12-09.md` | Flake-fix report — `tab_grabber_download_tasks_test.dart` race in `DownloadTaskStore.save()` (production, not the test); fixed by #215, merged `cba31e71` | Placed 9 Dec 2026, head `cba31e71` |
+| `flake-fix-diagnosis-2026-12-09.md` | Companion diagnosis notes for the flake fix — CI failure signatures, hypotheses H1/H2, repro plan | Placed 9 Dec 2026, head `cba31e71` |
+| `handbook-updates-verification-2026-12-09.md` | Handbook-updates verification record — Graphics v1.1, Gradle v1.2, MCP v1.1: 33/33 Drive files md5-verified, thin-PDF caveat resolved (Type 3 fonts); placed as #212–#214 | Placed 9 Dec 2026, head `cba31e71` |
 | `artifact-chain/` | Canonical artifact chain (16 files) — intent, spec, plan, review, templates | Tree B verbatim + one folded-in file, see below |
 | `README.md` | This index | — |
 
@@ -157,6 +162,12 @@ longer workspace-only:**
   `docs/audit-workorders/`); harness cleaned (33 dead worktrees removed,
   ~23 GB freed); this snapshot refreshed to main `f827786`. Open PRs at
   refresh time: #190 only + this placement PR.
+- Living-repo push 9 Dec (Glenn, ~14:30 CST: "Push everything"): fresh
+  Codex Brain re-check 9 Dec ~07:23 CST (report in this directory;
+  verdict NEEDS-UPDATE, NEED-NEW none; Drive 84 sets + 1 zip), laptop
+  handoff refresh, flake-fix report + diagnosis (#215 merged `cba31e71`),
+  handbook-updates verification (#212–#214 merged); main `cba31e71`;
+  #190 the only open PR (draft, device-gated).
 
 ## What is NOT here
 
