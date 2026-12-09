@@ -60,6 +60,7 @@ The following table provides an exhaustive breakdown of every subsystem, runtime
 | **ACRCloud Universal SDK** (`AcrCloudBridge.kt`) | ACRCloud | **Proprietary / Free Evaluation** | *See Section 3 for F-Droid isolation* |
 | **Font: ShareTechMono** | Carrois Type Design | **SIL Open Font License 1.1** | Freely embeddable |
 | **Font: VT323** | Peter Hull | **SIL Open Font License 1.1** | Freely embeddable |
+| **Seedvault key derivation + BIP39 mnemonic** (`lib/core/vault_key_derivation.dart` — HKDF-SHA256 labelled subkeys + 64-byte seed split, adapted from `crypto/Crypto.kt`, `core/.../crypto/CoreCrypto.kt` and `crypto/KeyManager.kt`; `lib/core/bip39_mnemonic.dart` + `lib/core/bip39_wordlist.dart` — 12-word recovery code + seed derivation per BIP39, wordlist is MIT specification data) | The Calyx Institute / seedvault-app/seedvault; BIP39: bitcoin/bips (Marek Palatinus, Pavol Rusnak, Aaron Voisine, Sean Bowe) | **Apache License 2.0** (derivation / mnemonic construction); **MIT License** (BIP39 wordlist) | Compatible with GPLv3 (§7 notice) |
 
 ---
 
