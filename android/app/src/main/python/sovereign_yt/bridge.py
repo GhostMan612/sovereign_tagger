@@ -106,6 +106,133 @@ class RateLimitedError(ExtractionError):
     retryable = True
 
 
+class AlreadyDownloadedError(ExtractionError):
+    """The video is already recorded in the download archive. Not a
+    failure of the download — a dedup hit, surfaced as its own typed
+    status so the UI can say so instead of "Could not download file"."""
+
+    code = "already_downloaded"
+    remedy = (
+        "This video is already in your download archive. "
+        "Turn the archive off or clear it to download it again."
+    )
+    retryable = False
+
+
+# Format-selection sorters, after Seal's declarative preset table
+# (track1-seal.md §4.2: `DownloadUtil.toVideoFormatSorter` /
+# `toAudioFormatSorter` / `applyFormatSorter`). Only the preset strings
+# are Seal's, and they are yt-dlp `format_sort` field syntax, not Seal
+# code — fresh implementation throughout. Rules ported with the strings:
+# a user free-form sorter always wins over presets; an explicit format
+# id always bypasses the sorter (yt-dlp semantics: sorting only orders
+# candidates for generic selectors like `best`); the audio UI already
+# expresses codec choice via explicit selectors (`bestaudio[ext=opus]`,
+# tab_grabber.dart `_audioFormatFor`), so no audio preset is built here.
+# The AV1-hardware probe is Android-side (MediaCodecList) and arrives
+# as the `av1Hardware` option; without it the quality preset uses VP9.
+_FORMAT_PRESETS = ("compatibility", "quality")
+
+
+def _max_resolution_field(options):
+    """`res:<n>` cap from options["maxResolution"], or "" when unset or
+    out of range. Seal's "+res" (any resolution) is the no-cap case:
+    omit the field and yt-dlp's default sort (res first, highest
+    first) applies."""
+    try:
+        value = int(options.get("maxResolution"))
+    except (TypeError, ValueError):
+        return ""
+    if 144 <= value <= 4320:
+        return "res:%d" % value
+    return ""
+
+
+def build_format_sort(options):
+    """Build the yt-dlp `format_sort` field list for a download.
+
+    Precedence: explicit free-form `formatSorter` wins; else the
+    `formatPreset` table; else [] (yt-dlp default sort). Returns a list
+    of field strings — yt-dlp's Python API takes a list, not a string.
+    """
+    freeform = options.get("formatSorter") or ""
+    if isinstance(freeform, str) and freeform.strip():
+        return [f.strip() for f in freeform.split(",") if f.strip()]
+    preset = (options.get("formatPreset") or "")
+    if not isinstance(preset, str):
+        return []
+    preset = preset.strip().lower()
+    if preset not in _FORMAT_PRESETS:
+        return []
+    res = _max_resolution_field(options)
+    if preset == "compatibility":
+        # Codec first (h264 for widest playback), then the resolution cap.
+        fields = ["proto", "vcodec:h264", "ext"]
+        if res:
+            fields.append(res)
+        return fields
+    # quality: resolution first, then codec.
+    fields = []
+    if res:
+        fields.append(res)
+    fields.append("vcodec:av01" if options.get("av1Hardware") else "vcodec:vp9.2")
+    return fields
+
+
+def is_archived(archive_path, extractor, video_id):
+    """Whole-line archive membership test for `"<extractor> <id>"` lines
+    (the format yt-dlp itself writes with `--download-archive`).
+    Seal matches with a plain substring (`contains("extractor id")`),
+    which false-positives when one id is a prefix of another
+    (track1-seal.md §4.4); Tagger matches whole lines only. A missing
+    archive file is "not archived", never an error — the archive is
+    pre-created by the caller when the feature is on, and yt-dlp
+    creates it on first write."""
+    if not archive_path or not extractor or not video_id:
+        return False
+    wanted = "%s %s" % (extractor, video_id)
+    try:
+        with open(archive_path, "r", encoding="utf-8", errors="replace") as f:
+            for line in f:
+                if line.strip() == wanted:
+                    return True
+    except OSError:
+        return False
+    return False
+
+
+# Exact substring of the PostProcessingError yt-dlp raises when the
+# SponsorBlock API is unreachable (yt_dlp/postprocessor/common.py
+# `_download_json`: "Unable to communicate with {PP_NAME} API: ...",
+# PP_NAME "SponsorBlock"). Same string Seal swallows
+# (track1-seal.md §4.3); verified live against yt-dlp master, not
+# copied from Seal — Seal's string and yt-dlp's string are the same
+# because both read yt-dlp.
+_SPONSORBLOCK_API_FAILURE = "unable to communicate with sponsorblock api"
+
+
+def _sponsorblock_swallow_path(out_dir, job_id):
+    """Single-download file produced despite a SponsorBlock API failure,
+    or None. Only the single-download template (`<job>_<index>_<id>.<ext>`)
+    counts: split downloads (`<job>_v.` / `<job>_a.`) are incomplete by
+    definition when a leg fails, and playlist downloads are not a single
+    file — both must still surface the error."""
+    try:
+        names = os.listdir(out_dir)
+    except OSError:
+        return None
+    prefix = "%s_" % job_id
+    for name in sorted(names):
+        if not name.startswith(prefix):
+            continue
+        if not re.match(r"^.+_\d+_.+\.[^.]+$", name):
+            continue
+        path = os.path.join(out_dir, name)
+        if os.path.isfile(path):
+            return path
+    return None
+
+
 # 429 is checked first: a rate limit must never be misread as a challenge.
 _RATE_LIMIT_PATTERNS = (r"429", r"too many requests")
 _AGE_PATTERNS = (
@@ -722,6 +849,10 @@ def _requested_path(ydl, info):
 
 
 def download(url, options_json, job_id, out_dir, progress_callback):
+    # Bound before the try so the except path can consult them even when
+    # the failure happened while parsing options.
+    options = {}
+    allow_playlist = False
     try:
         active_jobs[job_id] = True
         options = json.loads(options_json)
@@ -729,6 +860,27 @@ def download(url, options_json, job_id, out_dir, progress_callback):
         allow_playlist = bool(options.get("playlist", False))
         notes = []
         ffmpeg_ok = _ffmpeg_available()
+
+        # Download-archive dedup pre-check (Seal §4.4 shape, whole-line
+        # matching — see is_archived). Runs only when the caller passed a
+        # downloadArchive path and this is not a playlist download: the
+        # probe is a light info fetch (noplaylist) that yields the
+        # extractor + id without downloading anything. Playlists skip the
+        # pre-check; yt-dlp's own archive handling skips their archived
+        # entries internally.
+        archive_path = options.get("downloadArchive") or ""
+        if archive_path and not allow_playlist:
+            probe_opts = _base_opts(cookiefile=options.get("cookiefile"))
+            probe_opts["noplaylist"] = True
+            with yt_dlp.YoutubeDL(probe_opts) as ydl:
+                probe = _assert_info(_fetch_info(ydl, url, download=False))
+            if probe.get("entries") is None:
+                extractor = probe.get("extractor_key") or probe.get("extractor") or ""
+                video_id = probe.get("id") or ""
+                if is_archived(archive_path, extractor, video_id):
+                    raise AlreadyDownloadedError(
+                        "%s %s is already in the download archive" % (extractor, video_id)
+                    )
 
         def create_hook(label):
             def hook(d):
@@ -804,6 +956,11 @@ def download(url, options_json, job_id, out_dir, progress_callback):
                     o["sponsorblock_mark" if sb == "mark" else "sponsorblock_remove"] = ["sponsor", "intro", "outro"]
                 else:
                     notes.append("SponsorBlock skipped (no ffmpeg on device).")
+            sorter = build_format_sort(options)
+            if sorter:
+                o["format_sort"] = sorter
+            if options.get("downloadArchive"):
+                o["download_archive"] = str(options["downloadArchive"])
             return o
 
         if "+" in format_id:
@@ -895,6 +1052,32 @@ def download(url, options_json, job_id, out_dir, progress_callback):
                     except Exception:
                         pass
             return json.dumps({"status": "canceled", "jobId": job_id})
+        # SponsorBlock graceful degradation (Seal §4.3: swallow the API
+        # failure and treat the download as complete). The file is fully
+        # downloaded — only the SponsorBlock postprocessing failed — so a
+        # produced single-download file is kept, with a note, instead of
+        # reporting the whole download as failed. Split and playlist
+        # downloads are never swallowed: a failed leg means an incomplete
+        # result, and the error must still surface.
+        if (
+            not allow_playlist
+            and str(options.get("sponsorblock") or "off") in ("mark", "remove")
+            and _SPONSORBLOCK_API_FAILURE in str(e).lower()
+        ):
+            kept = _sponsorblock_swallow_path(out_dir, job_id)
+            if kept:
+                return json.dumps({
+                    "status": "success",
+                    "jobId": job_id,
+                    "filePath": kept,
+                    "isSplit": False,
+                    "isPlaylist": False,
+                    "notes": [
+                        "SponsorBlock API unreachable — download kept "
+                        "without SponsorBlock processing."
+                    ],
+                    "info": {},
+                })
         payload = _error_payload(e)
         payload["jobId"] = job_id
         return json.dumps(payload)
