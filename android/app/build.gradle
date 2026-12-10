@@ -311,7 +311,6 @@ tasks.matching { it.name.startsWith("assemble") }.configureEach { assembleTask -
 
 dependencies {
     implementation fileTree(dir: "${project.projectDir}/libs", include: ['*.jar'])
-    implementation 'androidx.core:core-splashscreen:1.0.1'
     implementation 'net.jthink:jaudiotagger:3.0.1'
     implementation 'com.google.ai.edge.litert:litert:1.4.0'
     // androidx ExifInterface for the native_exif port (NativeExifBridge.kt);
