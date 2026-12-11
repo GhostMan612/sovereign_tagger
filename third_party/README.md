@@ -67,3 +67,31 @@ To refresh from upstream:
 dart analyze third_party/llamadart
 flutter test test/llamadart_contract_test.dart
 ```
+## aves
+
+`aves` (deckerst/aves, BSD-3-Clause) orientation model adapted for the
+photos grid (B2): EXIF orientation code → (`rotationDegrees`, `isFlipped`)
+plus the render-time flip + `RotatedBox` transform, in
+`lib/core/exif_orientation.dart`, wired into the grid in
+`lib/screens/photos_screen.dart`. Only the orientation model and the
+render-time transform were adapted — no Aves thumbnail fetching, catalogue,
+or native code was copied. The full BSD-3-Clause notice is kept in the
+header of `lib/core/exif_orientation.dart` and copied in
+`third_party/aves/LICENSE`.
+
+Source: deckerst/aves, `develop` @
+`a0a34d2c0761b966ae76c22fd912f8ce98ef4244` (checked 2026-12-08):
+`android/app/src/main/kotlin/deckers/thibault/aves/metadata/Metadata.kt`
+(`getRotationDegreesForExifCode`, `isFlippedForExifCode`, `getExifCode`),
+`lib/widgets/viewer/visual/raster.dart` ("apply EXIF orientation" block),
+`lib/model/entry/entry.dart` (`rotationDegrees`, `isFlipped`, `isRotated`).
+
+One deliberate deviation: Aves centers its flip mirror on the post-rotation
+box (swapped w/h for odd quarter turns), which misplaces non-square tiles;
+this port centers on the child's own box. The two agree for square boxes,
+which is what the photos grid uses.
+
+Device gate: `ContentResolver.loadThumbnail` does not document whether it
+applies EXIF orientation, so the grid transform must be verified on-device
+with EXIF 6/8 photos before merge. If the provider already orients, drop
+the grid wrap and correct `StorageBridge.loadPhotoThumbnail` instead.
