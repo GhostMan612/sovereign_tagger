@@ -7,7 +7,7 @@ main SHA, merged waves, open audit items, hardware quirks, post-mortems.
 Updated post-merge or on a milestone — not on every PR. Distinct from
 the Codex Brain skill and from the Drive/SQLite Codex store.
 
-**Snapshot date:** 8 Dec 2026. Main verified live ~02:30 CST.
+**Snapshot date:** 12 Dec 2026. Main verified live via `gh api`.
 
 **For changing state, read `docs/state/README.md`** — it is on main
 now (landed via PR #177, merged 8 Dec 2026, main `ab05c2c`):
@@ -23,14 +23,21 @@ repo path.
 
 ## Verified main
 
-- Main: `ea6db5c` — "fix(tags): cap cover art to 1000px / 300KB JPEG
-  Q85 (T3-M2); VOICE_RECOGNITION capture (T3-M6) (#185)", merged
-  8 Dec 2026. The handbook landing run is COMPLETE: all 18 sweep
-  sets on main, #147 closeout and #177 state handoff merged, #144
-  closed unmerged (byte-identical duplicate).
-- Open PRs: **0 total** (verified live ~02:30 CST; 5 recon build
-  workers still running, their PRs expected).
-- Handbooks: 18 on main (`docs/handbooks/`, 18 PDFs + `README.md`).
+- Main: `d2e6cc0` — "Revert \"feat(splash): custom startup splash screen
+  ...\" (#183) (#217)". 16 commits since the 8 Dec `f827786` snapshot:
+  REA ports #202–#208, Forge year rule #203, download-task wiring #210,
+  handbook re-placements #212–#214, flake fix #215, state placement #216,
+  splash revert #217.
+- Open PRs: **7 drafts** — #190 (grid EXIF; device gate FAILED, recommend
+  closing), #218 TG-2, #219 T3-M5, #220 boot path, #221 paged Photos load,
+  #222 viewer EXIF double-transform, #223 Library header overflow.
+- Handbooks: 20 on main (`docs/handbooks/`, 20 PDFs + `README.md`).
+- Device facts (Moto G, Android 16, 12 Dec 2026): the grid already renders
+  all 8 EXIF codes upright (provider applies orientation); the viewer
+  double-corrected mirrored codes 2/4 and mis-rendered 5/7 (fixed in #222);
+  the Library header/play bar overflowed (fixed in #223, on-device burst
+  clean); the full Photos library load can ANR (pre-existing; #221 pages
+  it); boot previously spun in path_provider/jni (mitigated by #220).
 
 ## Merged waves (verified)
 
