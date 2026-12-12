@@ -1,7 +1,7 @@
 # REPO_STATE — Sovereign Tagger (GhostMan612/sovereign_tagger)
 
-Snapshot date: **8 Dec 2026**, refreshed to main `f827786` (living-repo
-placement, 8 Dec 2026). Generated from live remote state (`gh api`).
+Snapshot date: **12 Dec 2026**, refreshed to main `d2e6cc0` (living-repo
+refresh, 12 Dec 2026). Generated from live remote state (`gh api`).
 Merge rule (Glenn, 7 Dec ~17:17 CST): all green PRs auto-merge + auto-prune —
 CI verified green on the PR head AND MERGEABLE/CLEAN, drafts marked ready
 first, squash-merge, prune only after confirming; red stays open.
@@ -22,18 +22,42 @@ docs/state/living-repo-self-aware-scan-2026-12-08.md.
 
 ## Head
 
-- **main:** `f827786925d3bfce9ed957a65a9e4aa9957d50f6`
-  ("rea(llamadart): vendor GGUF fd-load + GPU-memory-fit contract surface (MIT) (#188)")
-- **CI on head:** `build` + both Android debug legs success on `f827786`
+- **main:** `d2e6cc0eed1c35184d24475901896820edf7bcb2`
+  ("Revert \"feat(splash): custom startup splash screen, Layers 1+2 native + Layer 3 Flutter (HuntingDog P6 template)\" (#183) (#217)")
+- **CI on head:** `build` + both Android debug legs success on `d2e6cc0`
   (verified live via `gh api` check-runs).
 - **Open issues:** 0
-- **Open PRs:** 1 — #190 only (draft, device-gated; see below).
+- **Open PRs:** 7 drafts — #190, #218–#223 (see below).
 
-## Open PRs — 1, DRAFT (device-gated)
+## Open PRs — 7, DRAFT
 
 | PR | Branch | What |
 |----|--------|------|
-| #190 | rea/aves-2026-12-08 | feat(photos): apply EXIF orientation to grid thumbnails (Aves port, B2) — CI 3/3 green on head `25ddd56`, mergeable clean; **Moto G device check REQUIRED before merge** (EXIF 6/8 photos, double-correction unknown, per the REA copy report) |
+| #190 | rea/aves-2026-12-08 | feat(photos): grid EXIF orientation (Aves port, B2) — rebased to `6b8a738`; **device gate FAILED** (the grid is already upright for all 8 codes; the wrap would double-correct) — recommend closing |
+| #218 | fix/tg2-ndk-hardening | NDK hardening + 16 KB page-size flags (TG-2); ELF-verified |
+| #219 | fix/t3m5-abort-latency | In-flight abort latency (<500 ms) + PCM-MD5 invariance tests (T3-M5) |
+| #220 | fix/boot-hook-path-provider | Documents dir via the storage bridge, no path_provider at startup |
+| #221 | fix/photos-paged-load | Page the MediaStore query instead of loading the whole library |
+| #222 | fix/viewer-exif-double-transform | Stop re-applying EXIF orientation in the full-size viewer |
+| #223 | fix/library-header-overflow | Library header/play-bar overflow fix |
+
+## Latest delta (12 Dec 2026, main `d2e6cc0`)
+
+Since the 8 Dec snapshot, 16 commits landed: REA ports #202–#208, Forge year
+rule #203, download-task wiring #210, splash revert #217, handbook
+re-placements #212–#214, flake fix #215, state placement #216.
+
+Device evidence from the 10–12 Dec local audit session (Moto G, Android 16):
+- Grid displays all 8 EXIF codes upright with no app-side transform, so
+  `ContentResolver.loadThumbnail` already applies EXIF orientation (#190 gate failed).
+- Full-size viewer double-corrected mirrored codes 2/4 and mis-rendered 5/7
+  (fixed in #222).
+- Library header/play-bar Row overflowed (409 px at 2× text scale; stripes seen
+  on device) and is fixed in #223, confirmed by a 12-frame on-device burst with
+  zero stripe pixels.
+- The app can ANR while loading the full Photos library (pre-existing; #221
+  pages the payload). Boot previously spun in path_provider/jni on this device;
+  #220 removes it from the startup path.
 
 #147 merged 8 Dec (squash `345ae41`); #177 merged 8 Dec (squash `ab05c2c`).
 Zero open handbook PRs. 20 handbook PDFs on main (see below).

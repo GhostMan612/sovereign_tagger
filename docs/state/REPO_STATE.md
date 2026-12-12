@@ -1,11 +1,13 @@
 # REPO_STATE — Sovereign Tagger (GhostMan612/sovereign_tagger)
 
-Snapshot date: **8 Dec 2026**, refreshed to main `f827786` (living-repo
-placement). Generated from live remote state (`gh api`, verified 8 Dec
-2026). This file supersedes the 8 Dec snapshot at main `cf43e4b7` in
-content; the reconciliation run has since merged #186/#188/#192/#195/#196,
-and main is now `f827786`. `docs/REPO_STATE.md` is on main and is refreshed
-to the same head by the same PR as this file.
+Snapshot date: **12 Dec 2026**, refreshed to main `d2e6cc0` (living-repo
+refresh). Generated from live remote state (`gh api`, verified 12 Dec
+2026). This file supersedes the 8 Dec snapshot at main `f827786`;
+16 commits have landed since (REA ports #202–#208, Forge #203, download-task
+wiring #210, splash revert #217, handbook re-placements #212–#214, flake
+fix #215, state placement #216), and main is now `d2e6cc0`.
+`docs/REPO_STATE.md` is on main and is refreshed to the same head by the
+same PR as this file.
 
 Living-repo rule (Glenn, 8 Dec 2026 ~08:21 CST, expanded ~13:57 CST): commit and
 push everything so the local laptop team can git pull and see exactly where the
@@ -29,19 +31,25 @@ merge authority" line was superseded by that order.)
 
 ## Head
 
-- **main:** `f827786925d3bfce9ed957a65a9e4aa9957d50f6` (`f827786`)
-  ("rea(llamadart): vendor GGUF fd-load + GPU-memory-fit contract surface
-  (MIT) (#188)")
-- **CI on head:** `build` + both Android debug legs success on `f827786`
-  (verified live via `gh api` check-runs). Main is green as of this merge.
+- **main:** `d2e6cc0eed1c35184d24475901896820edf7bcb2` (`d2e6cc0`)
+  ("Revert \"feat(splash): custom startup splash screen, Layers 1+2 native
+  + Layer 3 Flutter (HuntingDog P6 template)\" (#183) (#217)")
+- **CI on head:** `build` + both Android debug legs success on `d2e6cc0`
+  (verified live via `gh api` check-runs). Main is green as of this head.
 - **Open issues (standalone):** 0.
-- **Open PRs:** 1 — #190 only (draft, device-gated; see below).
+- **Open PRs:** 7 drafts — #190, #218–#223 (see below).
 
-## Open PRs — 1, DRAFT (device-gated)
+## Open PRs — 7, DRAFT
 
 | PR | Branch | Title / book | Draft |
 |----|--------|--------------|-------|
-| #190 | rea/aves-2026-12-08 | feat(photos): apply EXIF orientation to grid thumbnails (Aves port, B2) — CI 3/3 green on head `25ddd56`, mergeable clean; **Moto G device check REQUIRED before merge** (EXIF 6/8 photos, double-correction unknown, per the REA copy report) | yes |
+| #190 | rea/aves-2026-12-08 | feat(photos): grid EXIF orientation (Aves port, B2) — rebased to `6b8a738`; **device gate FAILED**: the grid is already upright for all 8 EXIF codes without the wrap (provider applies orientation), so the wrap would double-correct; recommend closing | yes |
+| #218 | fix/tg2-ndk-hardening | Native NDK hardening + 16 KB page-size flags (TG-2), ELF-verified | yes |
+| #219 | fix/t3m5-abort-latency | In-flight abort latency + PCM-MD5 invariance tests (T3-M5) | yes |
+| #220 | fix/boot-hook-path-provider | Boot documents dir via the storage bridge (no path_provider at startup) | yes |
+| #221 | fix/photos-paged-load | Page the MediaStore query instead of loading the whole library | yes |
+| #222 | fix/viewer-exif-double-transform | Stop re-applying EXIF orientation in the full-size viewer | yes |
+| #223 | fix/library-header-overflow | Keep the Library header and play bar from overflowing | yes |
 
 #177 merged 8 Dec (squash `ab05c2c`). Zero open handbook PRs.
 

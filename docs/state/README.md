@@ -1,7 +1,7 @@
 # docs/state — live-state index (Sovereign Tagger)
 
-State-handoff snapshot placed 7 Dec 2026, refreshed 8 Dec 2026 to main
-`f827786` (living-repo placement). This directory is the repo's live-state
+State-handoff snapshot placed 7 Dec 2026, refreshed 12 Dec 2026 to main
+`d2e6cc0` (living-repo refresh). This directory is the repo's live-state
 record: what main is, what's open, what's decided, and where the work
 lives. It is a snapshot, not a source of truth for code — code on main is
 the truth; this index says where to look and when it was last verified.
@@ -10,7 +10,7 @@ the truth; this index says where to look and when it was last verified.
 
 | File | What it is | Verified |
 |------|-----------|----------|
-| `REPO_STATE.md` | Refreshed repo snapshot — head, open PRs, audit state, decisions, standing rules | Live via `gh api`, 8 Dec 2026, head `f827786` |
+| `REPO_STATE.md` | Refreshed repo snapshot — head, open PRs, audit state, decisions, standing rules | Live via `gh api`, 12 Dec 2026, head `d2e6cc0` |
 | `reconciliation-ledger-2026-12-08.md` | Recon-run finding ledger (76 rows, NOT RECONCILED) + 8 Dec addendum (post-ledger merges, worktree verdicts) | Placed 8 Dec 2026, head `f827786` |
 | `laptop-handoff-2026-12-08.md` | Laptop handoff spec — snapshot written 8 Dec 2026 04:00 CST (main `cf43e4b7` at write time; main has since advanced — see `REPO_STATE.md`) | Placed 8 Dec 2026, head `f827786` |
 | `living-repo-self-aware-scan-2026-12-08.md` | Side-chat scan for prior "living repo" / "self-aware" mentions — 27 Glenn-authored mentions across 9 chats; first "live and self-aware repo" 6 Dec main chat; first "living repo" 7 Dec 23:38 Metro IntelliTrip | Placed 8 Dec 2026, head `2ed5dd4` |
