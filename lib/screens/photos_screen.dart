@@ -76,23 +76,54 @@ class _PhotosScreenState extends State<PhotosScreen> {
   bool _loading = true;
   bool _permissionDenied = false;
   String _status = '';
+  static const int _pageSize = 120;
+  final ScrollController _scroll = ScrollController();
+  bool _hasMore = true;
+  bool _loadingMore = false;
 
   @override
   void initState() {
     super.initState();
     FrameTelemetry.instance.setSurface('photos');
+    _scroll.addListener(_maybeLoadMore);
     _load();
   }
 
   @override
   void dispose() {
+    _scroll.dispose();
     FrameTelemetry.instance.setSurface('library');
     super.dispose();
+  }
+
+  void _maybeLoadMore() {
+    if (!_scroll.hasClients) return;
+    if (_scroll.position.pixels > _scroll.position.maxScrollExtent - 600) _loadMore();
+  }
+
+  Future<void> _loadMore() async {
+    if (_loading || _loadingMore || !_hasMore) return;
+    _loadingMore = true;
+    try {
+      final rows = await StorageClient.queryPhotos(limit: _pageSize, offset: _photos.length);
+      final photos = rows.map(PhotoItem.fromMap).where((p) => p.uri.isNotEmpty).toList();
+      if (!mounted) return;
+      setState(() {
+        _photos.addAll(photos);
+        _hasMore = rows.length == _pageSize;
+        _status = '${_photos.length}${_hasMore ? '+' : ''} photos';
+      });
+    } catch (_) {
+    } finally {
+      _loadingMore = false;
+    }
   }
 
   Future<void> _load() async {
     setState(() {
       _loading = true;
+      _loadingMore = false;
+      _hasMore = true;
       _status = 'Scanning photos...';
     });
     try {
@@ -105,14 +136,15 @@ class _PhotosScreenState extends State<PhotosScreen> {
         });
         return;
       }
-      final rows = await StorageClient.queryPhotos();
+      final rows = await StorageClient.queryPhotos(limit: _pageSize, offset: 0);
       final photos = rows.map(PhotoItem.fromMap).where((p) => p.uri.isNotEmpty).toList();
       if (!mounted) return;
       setState(() {
         _photos = photos;
+        _hasMore = rows.length == _pageSize;
         _loading = false;
         _permissionDenied = false;
-        _status = '${photos.length} photos';
+        _status = '${photos.length}${_hasMore ? '+' : ''} photos';
       });
     } catch (e) {
       if (!mounted) return;
@@ -193,6 +225,7 @@ class _PhotosScreenState extends State<PhotosScreen> {
         ),
         Expanded(
           child: GridView.builder(
+            controller: _scroll,
             padding: const EdgeInsets.all(2),
             gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
               crossAxisCount: 3,

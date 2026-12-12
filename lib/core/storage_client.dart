@@ -155,8 +155,8 @@ class StorageClient {
     return status.isGranted || status.isLimited;
   }
 
-  static Future<List<Map<String, Object?>>> queryPhotos() async {
-    final List<Object?>? raw = await _channel.invokeMethod('queryPhotos');
+  static Future<List<Map<String, Object?>>> queryPhotos({int limit = 120, int offset = 0}) async {
+    final List<Object?>? raw = await _channel.invokeMethod('queryPhotos', {'limit': limit, 'offset': offset});
     return (raw ?? const [])
         .whereType<Map<Object?, Object?>>()
         .map((m) => m.map((k, v) => MapEntry(k.toString(), v)))
