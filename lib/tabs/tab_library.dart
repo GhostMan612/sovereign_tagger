@@ -477,16 +477,19 @@ class _TabLibraryState extends State<TabLibrary> with AutomaticKeepAliveClientMi
     final total = list.fold<int>(0, (a, t) => a + t.durationMs);
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
-      child: Row(
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 6,
+        runSpacing: 4,
         children: [
-          Expanded(child: Text("${list.length} TRACKS${total > 0 ? ' • ${_fmt(total)}' : ''}", style: const TextStyle(fontFamily: 'ShareTechMono', fontSize: 11, color: Colors.white54))),
+          Text("${list.length} TRACKS${total > 0 ? ' • ${_fmt(total)}' : ''}", style: const TextStyle(fontFamily: 'ShareTechMono', fontSize: 11, color: Colors.white54)),
           OutlinedButton.icon(
             onPressed: list.isEmpty ? null : () => _play(list, 0, shuffle: true),
             icon: Icon(Icons.shuffle, size: 16, color: themeColor),
             label: Text("SHUFFLE", style: TextStyle(fontFamily: 'ShareTechMono', fontSize: 11, color: themeColor)),
             style: OutlinedButton.styleFrom(side: BorderSide(color: themeColor.withValues(alpha: 0.5)), visualDensity: VisualDensity.compact),
           ),
-          const SizedBox(width: 6),
           ElevatedButton.icon(
             onPressed: list.isEmpty ? null : () => _play(list, 0),
             icon: const Icon(Icons.play_arrow, size: 16, color: Colors.black),
@@ -809,8 +812,8 @@ class _TabLibraryState extends State<TabLibrary> with AutomaticKeepAliveClientMi
                   padding: const EdgeInsets.fromLTRB(16, 12, 8, 4),
                   child: Row(
                     children: [
-                      Expanded(child: Text("LIBRARY", style: TextStyle(fontFamily: 'ShareTechMono', fontSize: 22, fontWeight: FontWeight.bold, color: themeColor, letterSpacing: 1.2))),
-                      if (_status.isNotEmpty) Text(_status, style: TextStyle(fontFamily: 'ShareTechMono', fontSize: 11, color: _status.startsWith('ERR') ? Colors.redAccent : Colors.white38)),
+                      Expanded(flex: 2, child: Text("LIBRARY", maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontFamily: 'ShareTechMono', fontSize: 22, fontWeight: FontWeight.bold, color: themeColor, letterSpacing: 1.2))),
+                      if (_status.isNotEmpty) Flexible(child: Text(_status, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontFamily: 'ShareTechMono', fontSize: 11, color: _status.startsWith('ERR') ? Colors.redAccent : Colors.white38))),
                       IconButton(
                         tooltip: "FIELD MANUAL",
                         icon: Icon(Icons.help_outline, color: themeColor),
