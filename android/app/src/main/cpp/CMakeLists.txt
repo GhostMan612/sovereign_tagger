@@ -26,3 +26,13 @@ else()
     target_include_directories(sovereign_whistle PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
     target_link_libraries(sovereign_whistle PRIVATE log)
 endif()
+
+target_compile_options(sovereign_whistle PRIVATE -fstack-protector-strong)
+target_compile_options(sovereign_whistle PRIVATE $<$<NOT:$<CONFIG:Debug>>:-D_FORTIFY_SOURCE=2>)
+target_link_options(sovereign_whistle PRIVATE -Wl,-z,relro -Wl,-z,now -Wl,-z,max-page-size=16384)
+
+if (${ANDROID_ABI} STREQUAL "arm64-v8a")
+    target_compile_options(sovereign_whistle PRIVATE -mbranch-protection=standard)
+elseif (${ANDROID_ABI} STREQUAL "x86_64")
+    target_compile_options(sovereign_whistle PRIVATE -fcf-protection=full)
+endif()
