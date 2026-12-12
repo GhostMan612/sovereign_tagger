@@ -55,6 +55,14 @@ class StorageClient {
     return _temp!;
   }
 
+  static Future<String> documentsDir() async {
+    final path = await _channel.invokeMethod<String>('getDocumentsDir');
+    if (path == null || path.isEmpty) {
+      throw StateError('storage bridge returned no documents directory');
+    }
+    return path;
+  }
+
   static Future<bool> isAppStaging(String path) async {
     if (path.isEmpty) return false;
     final temp = await tempDir();
