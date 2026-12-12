@@ -26,6 +26,8 @@ class FFmpegExecutor {
   static const Duration defaultWatchdogTimeout = Duration(minutes: 10);
   @visibleForTesting
   static ExecutorSessionRunner? sessionRunner;
+  @visibleForTesting
+  static void Function()? cancelObserver;
   static final Queue<_Job> _queue = Queue<_Job>();
   static bool _busy = false;
   static bool get isBusy => _busy;
@@ -64,9 +66,11 @@ class FFmpegExecutor {
       }
       _canceledDescriptions.add(description);
       if (_currentDescription == description) {
+        cancelObserver?.call();
         _currentSession?.cancel();
       }
     } else {
+      cancelObserver?.call();
       _currentSession?.cancel();
     }
   }
@@ -137,6 +141,7 @@ class FFmpegExecutor {
         }
       });
       FFmpegSession? session;
+      _currentDescription = job.description;
       try {
         final Future<FFmpegSession> sessionFuture;
         try {
@@ -146,7 +151,6 @@ class FFmpegExecutor {
           } else {
             session = FFmpegSession.create(job.command);
             _currentSession = session;
-            _currentDescription = job.description;
             sessionFuture = session.executeAsync(statisticsCallback: statisticsCallback);
           }
           final result = await Future.any(<Future<FFmpegSession>>[
@@ -163,6 +167,8 @@ class FFmpegExecutor {
         }
         if (session != null && identical(_currentSession, session)) {
           _currentSession = null;
+        }
+        if (_currentDescription == job.description) {
           _currentDescription = null;
         }
       }
