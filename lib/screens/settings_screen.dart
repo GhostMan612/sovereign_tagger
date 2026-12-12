@@ -21,7 +21,6 @@ import '../core/cyber_tap_feedback.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter_colorpicker/flutter_colorpicker.dart';
 import 'package:ffmpeg_kit_extended_flutter/ffmpeg_kit_extended_flutter.dart';
-import 'package:path_provider/path_provider.dart';
 import '../core/embedding_model.dart';
 import '../core/embedding_service.dart';
 import '../core/ffmpeg_executor.dart';
@@ -828,7 +827,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     setState(() { _isRecoveringJournal = true; _backupStatus = "Checking for a retained restore journal..."; });
     try {
       final prefs = await SharedPreferences.getInstance();
-      final docsDir = await getApplicationDocumentsDirectory();
+      final docsDir = Directory(await StorageClient.documentsDir());
       final recovery = await recoverRetainedJournalIfPresent(
         prefs: prefs,
         docsDir: docsDir,

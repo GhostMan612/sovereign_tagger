@@ -472,6 +472,7 @@ class MainActivity: AudioServiceActivity() {
                 }
                 "getTempDirectory" -> { result.success(storageBridge.getTempDirectory()) }
                 "getAppDocDir" -> { result.success(context.filesDir.absolutePath) }
+                "getDocumentsDir" -> { result.success(context.getDir("flutter", Context.MODE_PRIVATE).absolutePath) }
                 "getBuildProvenance" -> {
                     result.success(
                         mapOf(
