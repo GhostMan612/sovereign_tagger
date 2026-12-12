@@ -5,6 +5,7 @@
 
 package com.sovereigntagger
 
+import android.content.ContentResolver
 import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
@@ -18,6 +19,7 @@ import android.media.MediaMetadataRetriever
 import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.os.Environment
 import android.os.Process
 import android.os.StatFs
@@ -309,7 +311,7 @@ class StorageBridge(private val context: Context) {
         return out
     }
 
-    fun queryPhotos(): List<Map<String, Any?>> {
+    fun queryPhotos(limit: Int? = null, offset: Int = 0): List<Map<String, Any?>> {
         val out = mutableListOf<Map<String, Any?>>()
         val collection = MediaStore.Images.Media.EXTERNAL_CONTENT_URI
         val columns = arrayOf(
@@ -323,7 +325,21 @@ class StorageBridge(private val context: Context) {
             MediaStore.Images.Media.DATA
         )
         val sortOrder = "${MediaStore.Images.Media.DATE_ADDED} DESC"
-        context.contentResolver.query(collection, columns, null, null, sortOrder)?.use { c ->
+        val bounded = limit != null && limit > 0
+        val queryArgs = if (bounded && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            Bundle().apply {
+                putString(ContentResolver.QUERY_ARG_SQL_SORT_ORDER, sortOrder)
+                putInt(ContentResolver.QUERY_ARG_LIMIT, limit)
+                putInt(ContentResolver.QUERY_ARG_OFFSET, offset.coerceAtLeast(0))
+            }
+        } else null
+        val effectiveSort = if (bounded && queryArgs == null) "$sortOrder LIMIT $limit OFFSET ${offset.coerceAtLeast(0)}" else sortOrder
+        val cursor = if (queryArgs != null) {
+            context.contentResolver.query(collection, columns, queryArgs, null)
+        } else {
+            context.contentResolver.query(collection, columns, null, null, effectiveSort)
+        }
+        cursor?.use { c ->
             fun str(col: String): String? {
                 val i = c.getColumnIndex(col)
                 return if (i >= 0 && !c.isNull(i)) c.getString(i) else null

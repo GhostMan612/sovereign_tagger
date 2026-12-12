@@ -371,7 +371,7 @@ class MainActivity: AudioServiceActivity() {
                     val size = call.argument<Int>("size") ?: 256
                     runAsync(result, "STORAGE_ERROR") { storageBridge.loadArtwork(uri, size) }
                 }
-                "queryPhotos" -> runAsync(result, "STORAGE_ERROR") { storageBridge.queryPhotos() }
+                "queryPhotos" -> runAsync(result, "STORAGE_ERROR") { storageBridge.queryPhotos(call.argument<Int>("limit"), call.argument<Int>("offset") ?: 0) }
                 "loadPhotoThumbnail" -> {
                     val uri = call.argument<String>("uri") ?: ""
                     val size = call.argument<Int>("size") ?: 256
