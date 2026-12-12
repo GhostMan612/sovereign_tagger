@@ -4,10 +4,10 @@
 // ============================================================
 
 import 'dart:convert';
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:ffmpeg_kit_extended_flutter/ffmpeg_kit_extended_flutter.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'screens/main_shell.dart';
 import 'core/build_provenance.dart';
@@ -39,7 +39,7 @@ void main() async {
   }
   await SecretStore.recordBootSweepFailures(prefs, sweep.failed.keys.toList());
   try {
-    final docsDir = await getApplicationDocumentsDirectory();
+    final docsDir = Directory(await StorageClient.documentsDir());
     final recovery = await recoverRetainedJournalIfPresent(
       prefs: prefs,
       docsDir: docsDir,
