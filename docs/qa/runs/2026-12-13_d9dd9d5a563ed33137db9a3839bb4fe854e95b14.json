@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "timestamp_utc": "2026-12-13T03:02:00Z",
+  "suite_name": "hardware-smoke",
+  "test": "cold-start",
+  "device_model": "Moto G (2025)",
+  "device_serial": "ZT4222BMWN",
+  "android_api": 36,
+  "git_sha": "d9dd9d5a563ed33137db9a3839bb4fe854e95b14",
+  "cold_start_ms": 2296,
+  "peak_rss_mb": 407.8,
+  "status": "pass",
+  "evidence": "Profile APK (source d9dd9d5, app-profile.apk sha256 be1bec6c00123d5e9c474daf60951d1a61b328d7dc5ca2c3c5330d7ab7316c26). Three force-stop cold launches measured with `am start -W` TotalTime: 2943, 2296, 1221 ms (median 2296). Peak memory sampled every ~150 ms plus adb latency during each launch from `dumpsys meminfo -s`: max RSS 417584 kB (407.8 MB), max PSS 347515 kB (339.4 MB).",
+  "note": "peak_rss_mb is the maximum sampled value (6-10 samples per run), so it is a lower bound on the true peak, not a guaranteed absolute. 'Cold' is force-stop cold: the OS page cache was not flushed, and later runs benefit from it (hence the 2943 -> 1221 ms spread)."
+}
