@@ -15,9 +15,9 @@ class ExifOrientationTest {
         assertEquals(ExifTransform(0f, true, false), ExifOrientation.transformFor(2))
         assertEquals(ExifTransform(180f, false, false), ExifOrientation.transformFor(3))
         assertEquals(ExifTransform(0f, false, true), ExifOrientation.transformFor(4))
-        assertEquals(ExifTransform(270f, false, true), ExifOrientation.transformFor(5))
+        assertEquals(ExifTransform(270f, true, false), ExifOrientation.transformFor(5))
         assertEquals(ExifTransform(90f, false, false), ExifOrientation.transformFor(6))
-        assertEquals(ExifTransform(90f, false, true), ExifOrientation.transformFor(7))
+        assertEquals(ExifTransform(90f, true, false), ExifOrientation.transformFor(7))
         assertEquals(ExifTransform(270f, false, false), ExifOrientation.transformFor(8))
     }
 
@@ -55,6 +55,7 @@ class ExifOrientationTest {
         }
         val sh = if (transform.flipH) -1f else 1f
         val sv = if (transform.flipV) -1f else 1f
-        return floatArrayOf(sh * c, sh * -s, sv * s, sv * c)
+        // The renderer applies the flip first and the rotation after it: R * F.
+        return floatArrayOf(c * sh, -s * sv, s * sh, c * sv)
     }
 }
