@@ -34,6 +34,7 @@ dev_dependencies:
     sdk: flutter
   flutter_lints: ^6.0.0
   flutter_launcher_icons: ^0.14.4
+  file_picker_platform_interface: ^4.2.0
 
 # audio_waveforms 2.0.2 is the newest release and still applies the legacy
 # Kotlin Gradle Plugin, which blocks Built-in Kotlin. This vendored copy is the
