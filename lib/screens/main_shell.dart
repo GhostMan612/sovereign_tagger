@@ -1144,6 +1144,15 @@ class AudioService {
 
 }
 
+Future<void> flushForLifecycle(AppLifecycleState state) async {
+  if (state == AppLifecycleState.paused ||
+      state == AppLifecycleState.inactive ||
+      state == AppLifecycleState.detached) {
+    await AudioService.persistNow();
+    await PlaylistStore.flushNow();
+  }
+}
+
 class MainShell extends StatefulWidget {
   const MainShell({super.key});
 
@@ -1204,10 +1213,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.paused || state == AppLifecycleState.inactive || state == AppLifecycleState.detached) {
-      AudioService.persistNow();
-      unawaited(PlaylistStore.flushNow());
-    }
+    unawaited(flushForLifecycle(state));
   }
 
   @override

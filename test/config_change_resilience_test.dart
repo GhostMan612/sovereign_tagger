@@ -554,7 +554,20 @@ void main() {
   });
 
   group('process-death restore', () {
-    test('detached persist restores playlist and chains', () async {
+    test('detached lifecycle flushes pending playlist state to disk', () async {
+      PlaylistStore.playlists.value = [
+        Playlist(id: 'p2', name: 'DETACHED MIX', paths: ['/music/c.flac'], created: 2),
+      ];
+      PlaylistStore.favorites.value = {'/music/c.flac'};
+      await flushForLifecycle(AppLifecycleState.detached);
+      PlaylistStore.resetForTest();
+      await PlaylistStore.load();
+      expect(PlaylistStore.playlists.value.single.name, 'DETACHED MIX');
+      expect(PlaylistStore.playlists.value.single.paths, ['/music/c.flac']);
+      expect(PlaylistStore.favorites.value, {'/music/c.flac'});
+    });
+
+    test('workbench chains preference round-trips through JSON', () async {
       final playlist = Playlist(
         id: 'p1',
         name: 'TEST MIX',
