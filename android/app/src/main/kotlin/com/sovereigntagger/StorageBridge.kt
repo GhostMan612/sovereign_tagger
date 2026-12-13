@@ -48,6 +48,8 @@ class StorageBridge(private val context: Context) {
 
     private val thumbnails = ThumbnailRepository(context)
 
+    fun trimThumbnailCache(level: Int) = thumbnails.trimMemory(level)
+
     companion object {
         private const val TAG = "StorageBridge"
         private const val KEYSTORE_ALIAS = "SovereignLocalVaultKey"
