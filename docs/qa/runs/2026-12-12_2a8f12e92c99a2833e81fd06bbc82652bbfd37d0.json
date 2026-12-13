@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "timestamp_utc": "2026-12-13T02:21:32Z",
+  "suite_name": "vault-biometric-gate",
+  "test": "biometric-prompt",
+  "device_model": "Moto G (2025)",
+  "device_serial": "ZT4222BMWN",
+  "android_api": 36,
+  "git_sha": "2a8f12e92c99a2833e81fd06bbc82652bbfd37d0",
+  "cold_start_ms": null,
+  "peak_rss_mb": null,
+  "status": "pass",
+  "evidence": "BiometricManager canAuthenticate -> AVAILABLE after declaring USE_BIOMETRIC/USE_FINGERPRINT (PR #234); the platform BiometricPrompt was shown, the device owner authenticated with the enrolled fingerprint/PIN, and the channel returned OK. Probe driven through the debug VM service; receipt in local_ref/exif_matrix/n2_probe (host-only evidence, not committed).",
+  "note": "cold_start_ms/peak_rss_mb null: not a cold-start run. PIN and fingerprint are enrolled on the device. The measured APK was built from 2a8f12e plus the then-uncommitted manifest permission; that permission landed in #234 (d9dd9d5)."
+}
