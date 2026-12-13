@@ -33,9 +33,9 @@ class EmbeddingModel {
   static const String hfTokensUrl = 'https://huggingface.co/settings/tokens';
 
   static const String modelDownloadUrl =
-      'https://huggingface.co/litert-community/embeddinggemma-300m/resolve/main/embeddinggemma-300M_seq256_mixed-precision.tflite?download=true';
+      'https://huggingface.co/litert-community/embeddinggemma-300m/resolve/459f1d37fec9635eb1730ebdbc219bfc3226c8e7/embeddinggemma-300M_seq256_mixed-precision.tflite?download=true';
   static const String tokenizerDownloadUrl =
-      'https://huggingface.co/litert-community/embeddinggemma-300m/resolve/main/sentencepiece.model?download=true';
+      'https://huggingface.co/litert-community/embeddinggemma-300m/resolve/459f1d37fec9635eb1730ebdbc219bfc3226c8e7/sentencepiece.model?download=true';
 
   static const List<_DownloadCandidate> _tokenizerCandidates = [
     _DownloadCandidate(
@@ -45,11 +45,11 @@ class EmbeddingModel {
     ),
     _DownloadCandidate(
       sourceName: 'ModelScope Mirror',
-      url: 'https://www.modelscope.cn/models/litert-community/embeddinggemma-300m/resolve/master/sentencepiece.model',
+      url: 'https://www.modelscope.cn/models/litert-community/embeddinggemma-300m/resolve/2464ff2a14502bc72c81bedac89f7eae9d314c5d/sentencepiece.model',
     ),
     _DownloadCandidate(
       sourceName: 'ModelScope API',
-      url: 'https://www.modelscope.cn/api/v1/models/litert-community/embeddinggemma-300m/repo?Revision=master&FilePath=sentencepiece.model',
+      url: 'https://www.modelscope.cn/api/v1/models/litert-community/embeddinggemma-300m/repo?Revision=2464ff2a14502bc72c81bedac89f7eae9d314c5d&FilePath=sentencepiece.model',
     ),
   ];
 
@@ -61,18 +61,26 @@ class EmbeddingModel {
     ),
     _DownloadCandidate(
       sourceName: 'ModelScope Mirror',
-      url: 'https://www.modelscope.cn/models/litert-community/embeddinggemma-300m/resolve/master/embeddinggemma-300M_seq256_mixed-precision.tflite',
+      url: 'https://www.modelscope.cn/models/litert-community/embeddinggemma-300m/resolve/2464ff2a14502bc72c81bedac89f7eae9d314c5d/embeddinggemma-300M_seq256_mixed-precision.tflite',
     ),
     _DownloadCandidate(
       sourceName: 'ModelScope API',
-      url: 'https://www.modelscope.cn/api/v1/models/litert-community/embeddinggemma-300m/repo?Revision=master&FilePath=embeddinggemma-300M_seq256_mixed-precision.tflite',
+      url: 'https://www.modelscope.cn/api/v1/models/litert-community/embeddinggemma-300m/repo?Revision=2464ff2a14502bc72c81bedac89f7eae9d314c5d&FilePath=embeddinggemma-300M_seq256_mixed-precision.tflite',
     ),
     _DownloadCandidate(
       sourceName: 'Hugging Face (alt case)',
-      url: 'https://huggingface.co/litert-community/embeddinggemma-300m/resolve/main/embeddinggemma-300m_seq256_mixed-precision.tflite?download=true',
+      url: 'https://huggingface.co/litert-community/embeddinggemma-300m/resolve/459f1d37fec9635eb1730ebdbc219bfc3226c8e7/embeddinggemma-300m_seq256_mixed-precision.tflite?download=true',
       usesHfToken: true,
     ),
   ];
+
+  @visibleForTesting
+  static List<String> get tokenizerCandidateUrls =>
+      _tokenizerCandidates.map((candidate) => candidate.url).toList();
+
+  @visibleForTesting
+  static List<String> get modelCandidateUrls =>
+      _modelCandidates.map((candidate) => candidate.url).toList();
 
   static const int minModelBytes = 16 * 1024 * 1024;
   static const int minTokenizerBytes = 100 * 1024;
