@@ -12,10 +12,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.graphics.Matrix
 import androidx.exifinterface.media.ExifInterface
-import android.media.MediaMetadataRetriever
 import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
@@ -48,6 +45,8 @@ import javax.crypto.spec.PBEKeySpec
 import javax.crypto.spec.SecretKeySpec
 
 class StorageBridge(private val context: Context) {
+
+    private val thumbnails = ThumbnailRepository(context)
 
     companion object {
         private const val TAG = "StorageBridge"
@@ -366,29 +365,12 @@ class StorageBridge(private val context: Context) {
         return out
     }
 
-    fun loadPhotoThumbnail(uriString: String, size: Int): ByteArray? {
-        val uri = Uri.parse(uriString)
-        val edge = if (size in 32..2048) size else 256
-        var bitmap: Bitmap? = null
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && uri.scheme == "content") {
-            try {
-                bitmap = context.contentResolver.loadThumbnail(uri, Size(edge, edge), null)
-            } catch (_: Exception) {}
-        }
-        if (bitmap == null) {
-            bitmap = decodeSampled(uri, edge)?.let { applyExifRotation(uri, it) }
-        }
-        val bmp = bitmap ?: return null
-        val stream = ByteArrayOutputStream()
-        bmp.compress(Bitmap.CompressFormat.JPEG, 88, stream)
-        return stream.toByteArray()
-    }
+    fun loadPhotoThumbnail(uriString: String, size: Int): ByteArray? =
+        thumbnails.photoThumbnail(uriString, size)
 
     fun loadPhoto(uriString: String, maxSize: Int): ByteArray? {
-        val uri = Uri.parse(uriString)
         val cap = if (maxSize in 256..8192) maxSize else 2048
-        val decoded = decodeSampled(uri, cap) ?: return null
-        val oriented = applyExifRotation(uri, decoded)
+        val oriented = thumbnails.orientedPhoto(Uri.parse(uriString), cap) ?: return null
         val stream = ByteArrayOutputStream()
         oriented.compress(Bitmap.CompressFormat.JPEG, 90, stream)
         return stream.toByteArray()
@@ -482,36 +464,7 @@ class StorageBridge(private val context: Context) {
         }
     }
 
-    private fun decodeSampled(uri: Uri, maxEdge: Int): Bitmap? {
-        return try {
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
-            var sample = 1
-            val longest = maxOf(bounds.outWidth, bounds.outHeight)
-            while (longest / (sample * 2) >= maxEdge) sample *= 2
-            val opts = BitmapFactory.Options().apply { inSampleSize = sample }
-            context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) }
-        } catch (_: Exception) {
-            null
-        }
-    }
 
-    private fun applyExifRotation(uri: Uri, bitmap: Bitmap): Bitmap {
-        return try {
-            val orientation = context.contentResolver.openInputStream(uri)?.use { input ->
-                ExifInterface(input).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
-            } ?: ExifInterface.ORIENTATION_NORMAL
-            val transform = ExifOrientation.transformFor(orientation) ?: return bitmap
-            val matrix = Matrix().apply {
-                if (transform.flipH) postScale(-1f, 1f)
-                if (transform.flipV) postScale(1f, -1f)
-                if (transform.rotateDegrees != 0f) postRotate(transform.rotateDegrees)
-            }
-            Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
-        } catch (_: Exception) {
-            bitmap
-        }
-    }
 
     private fun mimeForPhoto(name: String): String = when (name.substringAfterLast('.', "").lowercase(Locale.getDefault())) {
         "png" -> "image/png"
@@ -522,41 +475,8 @@ class StorageBridge(private val context: Context) {
         else -> "image/jpeg"
     }
 
-    fun loadArtwork(uriString: String, size: Int): ByteArray? {
-        val uri = Uri.parse(uriString)
-        val edge = if (size in 32..2048) size else 256
-        var bitmap: Bitmap? = null
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && uri.scheme == "content") {
-            try {
-                bitmap = context.contentResolver.loadThumbnail(uri, Size(edge, edge), null)
-            } catch (_: Exception) {}
-        }
-        if (bitmap == null) {
-            val retriever = MediaMetadataRetriever()
-            try {
-                if (uri.scheme == "content") retriever.setDataSource(context, uri) else retriever.setDataSource(uri.path ?: uriString)
-                val bytes = retriever.embeddedPicture
-                if (bytes != null) {
-                    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-                    var sample = 1
-                    while (bounds.outWidth / (sample * 2) >= edge && bounds.outHeight / (sample * 2) >= edge) sample *= 2
-                    bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
-                }
-            } catch (_: Exception) {
-            } finally {
-                try { retriever.release() } catch (_: Exception) {}
-            }
-        }
-        val bmp = bitmap ?: return null
-        val scaled = if (bmp.width > edge * 2 || bmp.height > edge * 2) {
-            val ratio = edge.toFloat() / maxOf(bmp.width, bmp.height)
-            Bitmap.createScaledBitmap(bmp, (bmp.width * ratio).toInt().coerceAtLeast(1), (bmp.height * ratio).toInt().coerceAtLeast(1), true)
-        } else bmp
-        val stream = ByteArrayOutputStream()
-        scaled.compress(Bitmap.CompressFormat.JPEG, 88, stream)
-        return stream.toByteArray()
-    }
+    fun loadArtwork(uriString: String, size: Int): ByteArray? =
+        thumbnails.artwork(uriString, size)
 
     fun resolveMediaUri(identifier: String?, path: String?): String? {
         if (identifier != null && identifier.startsWith("content://media/")) return identifier
