@@ -29,6 +29,7 @@ import '../core/feedback_settings.dart';
 import '../core/model_lifecycle.dart';
 import '../core/storage_client.dart';
 import '../core/backup_status.dart';
+import '../core/biometric_gate.dart';
 import '../core/vault_backup.dart';
 import '../core/vault_rollback.dart';
 import '../core/whisper_model.dart';
@@ -620,6 +621,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Future<void> _backupAll() async {
     TapFeedback.machineTap();
+    if (!await BiometricGate.authorize('AUTHORIZE BACKUP')) return;
+    if (!mounted) return;
     setState(() { _isBackingUp = true; _backupStatus = "Collecting kernel state..."; });
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -728,6 +731,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Future<void> _verifyBackupFile() async {
     TapFeedback.machineTap();
+    if (!await BiometricGate.authorize('AUTHORIZE VERIFY')) return;
+    if (!mounted) return;
     setState(() { _isVerifying = true; _backupStatus = "Select backup binary to verify..."; });
     try {
       final backup = await _pickAndDecryptBackup('VERIFY');
@@ -765,6 +770,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Future<void> _restoreAll() async {
     TapFeedback.machineTap();
+    if (!await BiometricGate.authorize('AUTHORIZE RESTORE')) return;
+    if (!mounted) return;
     setState(() { _isRestoring = true; _backupStatus = "Select backup binary..."; });
     try {
       final backup = await _pickAndDecryptBackup('RESTORE');
@@ -824,6 +831,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Future<void> _recoverRetainedJournal() async {
     TapFeedback.machineTap();
+    if (!await BiometricGate.authorize('AUTHORIZE JOURNAL RECOVERY')) return;
+    if (!mounted) return;
     setState(() { _isRecoveringJournal = true; _backupStatus = "Checking for a retained restore journal..."; });
     try {
       final prefs = await SharedPreferences.getInstance();

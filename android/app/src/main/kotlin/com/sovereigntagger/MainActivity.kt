@@ -16,6 +16,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 import android.os.Build
 import android.os.Bundle
+import android.os.CancellationSignal
 import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
@@ -53,6 +54,8 @@ class MainActivity: AudioServiceActivity() {
     private val REQ_DELETE = 7302
     private val REQ_RECOVERABLE_WRITE = 7303
     private val REQ_RECOVERABLE_DELETE = 7304
+    private val REQ_BIOMETRIC = 7305
+    private var biometricResult: MethodChannel.Result? = null
 
     private val pcmRecorderBridge by lazy { PcmRecorderBridge(this) }
     private val pcmRecorderChannel = "com.sovereign.tagger/pcm_recorder"
@@ -215,6 +218,13 @@ class MainActivity: AudioServiceActivity() {
             }
         )
 
+        MethodChannel(messenger, "com.sovereign.tagger/biometric").setMethodCallHandler { call, result ->
+            when (call.method) {
+                "canAuthenticate" -> result.success(canAuthenticateVault())
+                "authenticate" -> authenticateVault(call.argument<String>("reason") ?: "UNLOCK SOVEREIGN VAULT", result)
+                else -> result.notImplemented()
+            }
+        }
         MethodChannel(messenger, PCLOUD_AUTH_CHANNEL).setMethodCallHandler { call, result ->
             when (call.method) {
                 "takePendingRedirect" -> {
@@ -807,9 +817,72 @@ class MainActivity: AudioServiceActivity() {
         finishGrant(true)
     }
 
+    private fun canAuthenticateVault(): Boolean {
+        val keyguard = getSystemService(android.app.KeyguardManager::class.java)
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            getSystemService(android.hardware.biometrics.BiometricManager::class.java)
+                ?.canAuthenticate(
+                    android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_STRONG or
+                        android.hardware.biometrics.BiometricManager.Authenticators.DEVICE_CREDENTIAL
+                ) == android.hardware.biometrics.BiometricManager.BIOMETRIC_SUCCESS
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            getSystemService(android.hardware.biometrics.BiometricManager::class.java)
+                ?.canAuthenticate() == android.hardware.biometrics.BiometricManager.BIOMETRIC_SUCCESS ||
+                keyguard?.isDeviceSecure == true
+        } else {
+            keyguard?.isDeviceSecure == true
+        }
+    }
+
+    private fun authenticateVault(reason: String, result: MethodChannel.Result) {
+        if (biometricResult != null) {
+            result.error("BUSY", "A vault prompt is already showing", null)
+            return
+        }
+        biometricResult = result
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val builder = android.hardware.biometrics.BiometricPrompt.Builder(this).setTitle(reason)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                builder.setAllowedAuthenticators(
+                    android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_STRONG or
+                        android.hardware.biometrics.BiometricManager.Authenticators.DEVICE_CREDENTIAL
+                )
+            } else {
+                builder.setNegativeButton("CANCEL", mainExecutor) { _, _ -> finishBiometric(false) }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) builder.setDeviceCredentialAllowed(true)
+            }
+            try {
+                builder.build().authenticate(
+                    CancellationSignal(),
+                    mainExecutor,
+                    object : android.hardware.biometrics.BiometricPrompt.AuthenticationCallback() {
+                        override fun onAuthenticationSucceeded(authResult: android.hardware.biometrics.BiometricPrompt.AuthenticationResult?) {
+                            finishBiometric(true)
+                        }
+
+                        override fun onAuthenticationError(errorCode: Int, errString: CharSequence?) {
+                            finishBiometric(false)
+                        }
+                    },
+                )
+            } catch (_: Exception) {
+                finishBiometric(false)
+            }
+        } else {
+            val intent = getSystemService(android.app.KeyguardManager::class.java)?.createConfirmDeviceCredentialIntent(reason, null)
+            if (intent == null) finishBiometric(false) else startActivityForResult(intent, REQ_BIOMETRIC)
+        }
+    }
+
+    private fun finishBiometric(authenticated: Boolean) {
+        biometricResult?.success(authenticated)
+        biometricResult = null
+    }
+
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         when (requestCode) {
+            REQ_BIOMETRIC -> finishBiometric(resultCode == Activity.RESULT_OK)
             REQ_WRITE, REQ_DELETE -> finishGrant(resultCode == Activity.RESULT_OK)
             REQ_RECOVERABLE_WRITE, REQ_RECOVERABLE_DELETE -> {
                 if (resultCode == Activity.RESULT_OK) advanceRecoverable() else finishGrant(false)
