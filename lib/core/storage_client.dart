@@ -147,7 +147,7 @@ class StorageClient {
         .toList();
   }
 
-  static Future<Uint8List?> loadArtwork(String uri, {int size = 256}) async {
+  static Future<Uint8List?> loadArtwork(String uri, {int size = 512}) async {
     try {
       return await _channel.invokeMethod<Uint8List>('loadArtwork', {'uri': uri, 'size': size});
     } catch (_) {
@@ -171,7 +171,7 @@ class StorageClient {
         .toList();
   }
 
-  static Future<Uint8List?> loadPhotoThumbnail(String uri, {int size = 256}) async {
+  static Future<Uint8List?> loadPhotoThumbnail(String uri, {int size = 512}) async {
     try {
       return await _channel.invokeMethod<Uint8List>('loadPhotoThumbnail', {'uri': uri, 'size': size});
     } catch (_) {
