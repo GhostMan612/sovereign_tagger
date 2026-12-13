@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "timestamp_utc": "2026-12-13T03:35:00Z",
+  "suite_name": "rotation-acceptance",
+  "test": "locked-orientation-survival",
+  "device_model": "Moto G (2025)",
+  "device_serial": "ZT4222BMWN",
+  "android_api": 36,
+  "git_sha": "a7c361a55a64fac2bbe528f4af87012736ea72c9",
+  "cold_start_ms": null,
+  "peak_rss_mb": null,
+  "status": "pass",
+  "evidence": "Rotated the running app to landscape via `settings put system user_rotation 1` (accelerometer_rotation 0). The app kept the same process (pid 19147 before and after), produced no am_anr event, and the captured surface stayed 720x1604 because MainActivity declares screenOrientation=\"locked\". Original rotation settings (0/0) were restored afterwards.",
+  "note": "cold_start_ms/peak_rss_mb null: not a cold-start run. This is the survival check for the locked orientation; state restoration across configuration changes is separately covered by test/config_change_resilience_test.dart."
+}
