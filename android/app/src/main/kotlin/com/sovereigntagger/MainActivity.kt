@@ -141,6 +141,7 @@ class MainActivity: AudioServiceActivity() {
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
         embeddingBridge.onTrimMemory(level)
+        storageBridge.trimThumbnailCache(level)
     }
 
     override fun onDestroy() {

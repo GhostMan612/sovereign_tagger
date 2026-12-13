@@ -5,6 +5,7 @@
 
 package com.sovereigntagger
 
+import android.content.ComponentCallbacks2
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -39,6 +40,21 @@ class ThumbnailRepository(private val context: Context) {
 
     internal fun orientedPhoto(uri: Uri, maxEdge: Int): Bitmap? =
         decodeSampled(uri, maxEdge)?.let { applyExifRotation(uri, it) }
+
+    fun trimMemory(level: Int) {
+        when {
+            level >= ComponentCallbacks2.TRIM_MEMORY_COMPLETE ||
+                level == ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN -> cache.evictAll()
+            level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW -> cache.trimToSize(maxCachedEntries / 4)
+            level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_MODERATE -> cache.trimToSize(maxCachedEntries / 2)
+        }
+    }
+
+    internal fun cacheEntryCount(): Int = cache.size()
+
+    internal fun seedCacheForTest(key: String, value: ByteArray) {
+        cache.put(key, value)
+    }
 
     private fun thumbnail(uriString: String, size: Int, signal: CancellationSignal?, artwork: Boolean): ByteArray? {
         val uri = Uri.parse(uriString)
