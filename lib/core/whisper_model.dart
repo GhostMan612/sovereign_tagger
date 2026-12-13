@@ -10,6 +10,7 @@ import 'package:path_provider/path_provider.dart';
 import 'model_digest.dart';
 import 'model_download.dart';
 import 'secure_redirect.dart';
+import 'storage_client.dart';
 
 class WhisperModel {
   static const String fileName = 'ggml-base.en.bin';
@@ -47,6 +48,16 @@ class WhisperModel {
   static Future<File> _ensureOnce(void Function(String stage, double progress)? onProgress) async {
     final target = await file();
     if (await ModelDigest.matches(target, bytes: _effectiveExpectedBytes, sha256Hex: _effectiveExpectedSha256)) return target;
+    int? freeBytes;
+    try {
+      freeBytes = await StorageClient.getFreeSpaceBytes(path: target.parent.path);
+    } catch (_) {}
+    final requiredBytes = _effectiveExpectedBytes * 2;
+    if (freeBytes != null && freeBytes < requiredBytes) {
+      throw Exception(
+        'Insufficient free space for the Whisper model: need $requiredBytes bytes (2x the model size), have $freeBytes.',
+      );
+    }
     _prepareCanceled = false;
 
     try {
