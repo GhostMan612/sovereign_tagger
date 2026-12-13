@@ -227,7 +227,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
       setState(() => _pcloudStatus = 'NO SIGN-IN CAME BACK — TRY AGAIN.');
       return;
     }
-    final auth = PCloudProvider.parseAuthRedirect(redirect);
+    final code = PCloudProvider.parseAuthCode(redirect);
+    final auth = code == null ? null : await PCloudProvider.exchangeCode(code);
+    if (!mounted) return;
     if (auth == null) {
       setState(() => _pcloudStatus = 'THE SIGN-IN RETURN WAS NOT READABLE — TRY AGAIN.');
       return;
@@ -260,7 +262,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
     PCloudAuthResult? auth;
     if (pasted.startsWith('sovereigntagger://')) {
-      auth = PCloudProvider.parseAuthRedirect(pasted);
+      final code = PCloudProvider.parseAuthCode(pasted);
+      auth = code == null ? null : await PCloudProvider.exchangeCode(code);
+      if (!mounted) return;
     } else {
       final isEu = _pcloudAuthHost == CloudSettings.authorizeHostEu;
       auth = PCloudAuthResult(token: pasted, apiHost: isEu ? CloudRegion.eu.host : CloudRegion.us.host, locationId: isEu ? 2 : 1);

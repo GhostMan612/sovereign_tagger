@@ -5,6 +5,9 @@
 
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
+
+import 'package:crypto/crypto.dart';
 
 import 'cloud_settings.dart';
 import 'cloud_source.dart';
@@ -22,7 +25,18 @@ class PCloudProvider implements CloudSource {
 
   PCloudProvider._();
 
-  static const String _tokenFlow = 'token';
+  static const String _codeFlow = 'code';
+  static const String _tokenHost = 'api.pcloud.com';
+  static String? _codeVerifier;
+
+  static String _newVerifier() {
+    final random = Random.secure();
+    final bytes = List<int>.generate(32, (_) => random.nextInt(256));
+    return base64UrlEncode(bytes).replaceAll('=', '');
+  }
+
+  static String _challengeFor(String verifier) =>
+      base64UrlEncode(sha256.convert(utf8.encode(verifier)).bytes).replaceAll('=', '');
 
   @override
   String get providerId => 'pcloud';
@@ -43,30 +57,75 @@ class PCloudProvider implements CloudSource {
   CloudPlaybackPolicy get defaultPlaybackPolicy => CloudSettings.policy;
 
   Uri buildAuthorizeUrl() {
+    _codeVerifier = _newVerifier();
     return CloudSettings.authorizeUri.replace(queryParameters: <String, String>{
       'client_id': CloudSettings.clientId,
-      'response_type': _tokenFlow,
+      'response_type': _codeFlow,
       'redirect_uri': CloudSettings.redirectUri,
+      'code_challenge': _challengeFor(_codeVerifier!),
+      'code_challenge_method': 'S256',
     });
   }
 
-  static PCloudAuthResult? parseAuthRedirect(String redirect) {
+  static String? parseAuthCode(String redirect) {
     final uri = Uri.tryParse(redirect);
     if (uri == null) return null;
     if (uri.scheme != 'sovereigntagger' || uri.host != 'pcloud') return null;
-    final fragment = uri.fragment;
-    if (fragment.isEmpty) return null;
-    final params = Uri.splitQueryString(fragment);
-    final token = params['access_token'] ?? '';
+    final query = uri.queryParameters['code'];
+    if (query != null && query.isNotEmpty) return query;
+    if (uri.fragment.isEmpty) return null;
+    final fragment = Uri.splitQueryString(uri.fragment)['code'];
+    return fragment == null || fragment.isEmpty ? null : fragment;
+  }
+
+  static Future<PCloudAuthResult?> exchangeCode(
+    String code, {
+    Future<Map<String, dynamic>> Function(Uri uri, Map<String, String> fields)? post,
+  }) async {
+    final verifier = _codeVerifier;
+    if (verifier == null || verifier.isEmpty) return null;
+    final uri = Uri.https(_tokenHost, '/oauth2_token');
+    final fields = <String, String>{
+      'client_id': CloudSettings.clientId,
+      'code': code,
+      'code_verifier': verifier,
+      'redirect_uri': CloudSettings.redirectUri,
+    };
+    final Map<String, dynamic> body;
+    try {
+      body = await (post ?? _postForm)(uri, fields);
+    } catch (_) {
+      return null;
+    }
+    final token = body['access_token']?.toString() ?? '';
     if (token.isEmpty) return null;
-    final locationId = int.tryParse(params['locationid'] ?? '') ?? 0;
-    final hostname = params['hostname'] ?? '';
+    final locationId = int.tryParse(body['locationid']?.toString() ?? '') ?? 0;
+    final hostname = body['hostname']?.toString() ?? '';
     final proposedHost = hostname.isNotEmpty ? hostname : (locationId == 2 ? CloudRegion.eu.host : CloudRegion.us.host);
     try {
       final host = CloudRegion.fromHost(proposedHost).host;
+      _codeVerifier = null;
       return PCloudAuthResult(token: token, apiHost: host, locationId: locationId);
     } on ArgumentError {
       return null;
+    }
+  }
+
+  static Future<Map<String, dynamic>> _postForm(Uri uri, Map<String, String> fields) async {
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 30);
+    try {
+      final request = await client.postUrl(uri);
+      request.headers.contentType = ContentType('application', 'x-www-form-urlencoded');
+      request.write(Uri(queryParameters: fields).query);
+      final response = await request.close();
+      final text = await response.transform(utf8.decoder).join();
+      final decoded = jsonDecode(text);
+      if (decoded is! Map<String, dynamic>) {
+        throw const PCloudException('PCLOUD TOKEN EXCHANGE ANSWERED IN A FORM I CANNOT READ.');
+      }
+      return decoded;
+    } finally {
+      client.close();
     }
   }
 

@@ -14,17 +14,21 @@ import 'package:sovereign_tagger/core/secure_redirect.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test('pCloud OAuth redirect accepts an approved regional API host', () {
-    final result = PCloudProvider.parseAuthRedirect(
-      'sovereigntagger://pcloud/callback#access_token=example&locationid=2&hostname=eapi.pcloud.com',
+  test('pCloud token exchange accepts an approved regional API host', () async {
+    PCloudProvider.instance.buildAuthorizeUrl();
+    final result = await PCloudProvider.exchangeCode(
+      'example',
+      post: (uri, fields) async => {'access_token': 'example', 'locationid': 2, 'hostname': 'eapi.pcloud.com'},
     );
     expect(result, isNotNull);
     expect(result!.apiHost, 'eapi.pcloud.com');
   });
 
-  test('pCloud OAuth redirect rejects an arbitrary API host', () {
-    final result = PCloudProvider.parseAuthRedirect(
-      'sovereigntagger://pcloud/callback#access_token=example&hostname=attacker.example',
+  test('pCloud token exchange rejects an arbitrary API host', () async {
+    PCloudProvider.instance.buildAuthorizeUrl();
+    final result = await PCloudProvider.exchangeCode(
+      'example',
+      post: (uri, fields) async => {'access_token': 'example', 'hostname': 'attacker.example'},
     );
     expect(result, isNull);
   });
