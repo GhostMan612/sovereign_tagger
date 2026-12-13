@@ -5,7 +5,7 @@
 
 package com.sovereigntagger
 
-import android.media.ExifInterface
+import androidx.exifinterface.media.ExifInterface
 
 internal data class ExifTransform(val rotateDegrees: Float, val flipH: Boolean, val flipV: Boolean)
 
