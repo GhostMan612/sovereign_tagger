@@ -31,6 +31,7 @@ class PlaybackFx {
   static double _rgBoostDb = 0.0;
   static double _fadeFactor = 1.0;
   static double _sleepFactor = 1.0;
+  static double _duckFactor = 1.0;
   static double _lastVolume = -1;
   static int? _lastIndex;
   static Map<String, String> _lastTags = const {};
@@ -71,6 +72,7 @@ class PlaybackFx {
     if (initialSid != null && initialSid > 0) {
       unawaited(attachSession(initialSid));
     }
+    _pushVolume();
   }
 
   static Future<void> attachSession(int sessionId) async {
@@ -256,6 +258,17 @@ class PlaybackFx {
     _pushVolume();
   }
 
+  static void setDuckFactor(double factor) {
+    _duckFactor = factor.clamp(0.0, 1.0);
+    _pushVolume();
+  }
+
+  @visibleForTesting
+  static double get duckFactor => _duckFactor;
+
+  @visibleForTesting
+  static double get effectiveVolume => (_rgVolume * _fadeFactor * _sleepFactor * _duckFactor).clamp(0.0, 1.0);
+
   static void _onPosition(Duration position) {
     final player = _player;
     final fade = fadeSeconds.value;
@@ -280,10 +293,10 @@ class PlaybackFx {
   static void _pushVolume() {
     final player = _player;
     if (player == null) return;
-    final v = (_rgVolume * _fadeFactor * _sleepFactor).clamp(0.0, 1.0);
+    final v = effectiveVolume;
     if ((v - _lastVolume).abs() < 0.01 && v != 0 && v != 1) return;
     if (v == _lastVolume) return;
-    if (v == 0.0) debugPrint('SOVEREIGN FX: volume driven to ZERO (rg=$_rgVolume fade=$_fadeFactor sleep=$_sleepFactor) - this is the mute signature');
+    if (v == 0.0) debugPrint('SOVEREIGN FX: volume driven to ZERO (rg=$_rgVolume fade=$_fadeFactor sleep=$_sleepFactor duck=$_duckFactor) - this is the mute signature');
     _lastVolume = v;
     player.setVolume(v);
   }

@@ -15,6 +15,7 @@ import 'package:audio_service/audio_service.dart' as audioservice;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:video_player/video_player.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
+import 'package:permission_handler/permission_handler.dart';
 import '../core/audio_handler.dart';
 import '../core/cloud_cache.dart';
 import '../core/cloud_download.dart';
@@ -228,6 +229,27 @@ class AudioService {
     sleepAtEndOfTrack.value = enabled;
   }
 
+  static void cycleSleepTimer() {
+    if (sleepAtEndOfTrack.value) {
+      setSleepTimer(0);
+      return;
+    }
+    const steps = [15, 30, 45, 60];
+    for (final step in steps) {
+      if (sleepTimerMinutes.value < step) {
+        setSleepTimer(step);
+        return;
+      }
+    }
+    setSleepAtEndOfTrack(true);
+  }
+
+  static String? get _currentPath {
+    final idx = currentIndex.value;
+    if (idx < 0 || idx >= playlist.value.length) return null;
+    return playlist.value[idx].path;
+  }
+
   static Future<void> initializeGlobalListener() async {
     if (_globalListenerInitialized) return;
     await PlaybackFx.init(player);
@@ -277,6 +299,7 @@ class AudioService {
     });
 
     repeatMode.addListener(() {
+      _audioHandler?.refreshState();
       if (isVideo.value && videoController.value != null) {
         videoController.value!.setLooping(repeatMode.value == PlaybackRepeat.one);
       }
@@ -294,8 +317,13 @@ class AudioService {
     });
 
     isShuffle.addListener(() async {
+      _audioHandler?.refreshState();
       if (isShuffle.value) await player.shuffle();
       await player.setShuffleModeEnabled(isShuffle.value);
+    });
+
+    PlaylistStore.favorites.addListener(() {
+      _audioHandler?.refreshState();
     });
 
     player.positionStream.listen((pos) {
@@ -417,6 +445,23 @@ class AudioService {
             skipToIndex: playIndex,
             isPlaying: () => isPlaying,
             wantPlaying: () => wantPlaying,
+            repeatMode: () => repeatMode.value.name,
+            setRepeatMode: (mode) async {
+              for (final value in PlaybackRepeat.values) {
+                if (value.name == mode) repeatMode.value = value;
+              }
+            },
+            isShuffle: () => isShuffle.value,
+            setShuffle: (enabled) async => isShuffle.value = enabled,
+            isFavorite: () {
+              final path = _currentPath;
+              return path != null && PlaylistStore.isFavorite(path);
+            },
+            toggleFavorite: () async {
+              final path = _currentPath;
+              if (path != null) PlaylistStore.toggleFavorite(path);
+            },
+            cycleSleep: () async => cycleSleepTimer(),
           ),
         ),
         config: const audioservice.AudioServiceConfig(
@@ -440,7 +485,13 @@ class AudioService {
     try {
       final items = playlist.value.map((f) {
         final info = _info[f.path];
-        return SovereignAudioHandler.buildItem(f.path, title: info?.title, artist: info?.artist, album: info?.album);
+        return SovereignAudioHandler.buildItem(
+          f.path,
+          title: info?.title,
+          artist: info?.artist,
+          album: info?.album,
+          duration: (info?.durationMs ?? 0) > 0 ? Duration(milliseconds: info!.durationMs) : null,
+        );
       }).toList();
       await h.syncQueue(items);
     } catch (_) {}
@@ -906,7 +957,21 @@ class AudioService {
     }
   }
 
+  static bool _notificationPermissionAsked = false;
+
+  static Future<void> _ensureNotificationPermission() async {
+    if (_notificationPermissionAsked) return;
+    _notificationPermissionAsked = true;
+    try {
+      final status = await Permission.notification.status;
+      if (status.isDenied) {
+        await Permission.notification.request();
+      }
+    } catch (_) {}
+  }
+
   static void _firePlay() {
+    unawaited(_ensureNotificationPermission());
     unawaited(player.play().then((_) {
       dbg('play() future completed (track ended or stopped), playing=${player.playing}');
     }).catchError((Object e) {
