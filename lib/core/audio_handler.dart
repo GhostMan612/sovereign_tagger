@@ -8,6 +8,7 @@ import 'package:audio_service/audio_service.dart';
 import 'package:flutter/foundation.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:audio_session/audio_session.dart';
+import 'playback_fx.dart';
 
 class TransportCallbacks {
   final Future<void> Function() play;
@@ -19,8 +20,15 @@ class TransportCallbacks {
   final Future<void> Function(int index) skipToIndex;
   final bool Function() isPlaying;
   final bool Function() wantPlaying;
+  final String Function() repeatMode;
+  final Future<void> Function(String mode) setRepeatMode;
+  final bool Function() isShuffle;
+  final Future<void> Function(bool enabled) setShuffle;
+  final bool Function() isFavorite;
+  final Future<void> Function() toggleFavorite;
+  final Future<void> Function() cycleSleep;
 
-  const TransportCallbacks({
+  TransportCallbacks({
     required this.play,
     required this.pause,
     required this.stop,
@@ -30,7 +38,20 @@ class TransportCallbacks {
     required this.skipToIndex,
     required this.isPlaying,
     required this.wantPlaying,
-  });
+    String Function()? repeatMode,
+    Future<void> Function(String mode)? setRepeatMode,
+    bool Function()? isShuffle,
+    Future<void> Function(bool enabled)? setShuffle,
+    bool Function()? isFavorite,
+    Future<void> Function()? toggleFavorite,
+    Future<void> Function()? cycleSleep,
+  })  : repeatMode = repeatMode ?? (() => 'off'),
+        setRepeatMode = setRepeatMode ?? ((_) async {}),
+        isShuffle = isShuffle ?? (() => false),
+        setShuffle = setShuffle ?? ((_) async {}),
+        isFavorite = isFavorite ?? (() => false),
+        toggleFavorite = toggleFavorite ?? (() async {}),
+        cycleSleep = cycleSleep ?? (() async {});
 }
 
 class SovereignAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
@@ -38,7 +59,6 @@ class SovereignAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
   final TransportCallbacks transport;
   MediaItem? _current;
   bool _wasInterrupted = false;
-  double _preDuckVolume = 1.0;
   final List<StreamSubscription<dynamic>> _subscriptions = [];
   bool _disposed = false;
 
@@ -72,8 +92,7 @@ class SovereignAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
       if (event.begin) {
         switch (event.type) {
           case AudioInterruptionType.duck:
-            _preDuckVolume = player.volume;
-            player.setVolume((_preDuckVolume * 0.25).clamp(0.0, 1.0));
+            PlaybackFx.setDuckFactor(0.25);
             break;
           case AudioInterruptionType.pause:
           case AudioInterruptionType.unknown:
@@ -86,7 +105,7 @@ class SovereignAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
       } else {
         switch (event.type) {
           case AudioInterruptionType.duck:
-            player.setVolume(_preDuckVolume.clamp(0.0, 1.0));
+            PlaybackFx.setDuckFactor(1.0);
             break;
           case AudioInterruptionType.pause:
             if (_wasInterrupted && transport.wantPlaying()) {
@@ -103,7 +122,7 @@ class SovereignAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
 
     _subscriptions.add(session.becomingNoisyEventStream.listen((_) {
       debugPrint('SOVEREIGN AUDIO FOCUS: becoming noisy (headphones disconnected)');
-      transport.pause();
+      if (transport.isPlaying()) transport.pause();
     }));
 
     _subscriptions.add(player.playbackEventStream.listen((event) => playbackState.add(_transformEvent(event))));
@@ -119,22 +138,59 @@ class SovereignAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
 
   void refreshState() => playbackState.add(_transformEvent(player.playbackEvent));
 
+  @visibleForTesting
+  static String repeatModeName(AudioServiceRepeatMode mode) {
+    switch (mode) {
+      case AudioServiceRepeatMode.one:
+        return 'one';
+      case AudioServiceRepeatMode.all:
+      case AudioServiceRepeatMode.group:
+        return 'all';
+      case AudioServiceRepeatMode.none:
+        return 'off';
+    }
+  }
+
+  @visibleForTesting
+  static AudioServiceRepeatMode repeatModeFromName(String name) {
+    switch (name) {
+      case 'one':
+        return AudioServiceRepeatMode.one;
+      case 'all':
+        return AudioServiceRepeatMode.all;
+      default:
+        return AudioServiceRepeatMode.none;
+    }
+  }
+
   PlaybackState _transformEvent(PlaybackEvent event) {
     final playing = transport.isPlaying();
     return PlaybackState(
       controls: [
+        MediaControl.custom(
+          androidIcon: transport.isFavorite() ? 'drawable/ic_favorite' : 'drawable/ic_favorite_border',
+          label: 'Favorite',
+          name: 'favorite',
+        ),
         MediaControl.skipToPrevious,
         if (playing) MediaControl.pause else MediaControl.play,
         MediaControl.skipToNext,
-        MediaControl.stop,
+        MediaControl.custom(
+          androidIcon: 'drawable/ic_sleep',
+          label: 'Sleep timer',
+          name: 'sleep',
+        ),
       ],
       systemActions: const {
         MediaAction.seek,
         MediaAction.seekForward,
         MediaAction.seekBackward,
         MediaAction.skipToQueueItem,
+        MediaAction.setRepeatMode,
+        MediaAction.setShuffleMode,
+        MediaAction.stop,
       },
-      androidCompactActionIndices: const [0, 1, 2],
+      androidCompactActionIndices: const [1, 2, 3],
       processingState: const {
         ProcessingState.idle: AudioProcessingState.idle,
         ProcessingState.loading: AudioProcessingState.loading,
@@ -147,6 +203,8 @@ class SovereignAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
       bufferedPosition: player.bufferedPosition,
       speed: player.speed,
       queueIndex: event.currentIndex,
+      repeatMode: repeatModeFromName(transport.repeatMode()),
+      shuffleMode: transport.isShuffle() ? AudioServiceShuffleMode.all : AudioServiceShuffleMode.none,
     );
   }
 
@@ -195,4 +253,31 @@ class SovereignAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
 
   @override
   Future<void> setSpeed(double speed) => player.setSpeed(speed);
+
+  @override
+  Future<void> setRepeatMode(AudioServiceRepeatMode repeatMode) async {
+    await transport.setRepeatMode(repeatModeName(repeatMode));
+    refreshState();
+  }
+
+  @override
+  Future<void> setShuffleMode(AudioServiceShuffleMode shuffleMode) async {
+    await transport.setShuffle(shuffleMode != AudioServiceShuffleMode.none);
+    refreshState();
+  }
+
+  @override
+  Future<dynamic> customAction(String name, [Map<String, dynamic>? extras]) async {
+    switch (name) {
+      case 'favorite':
+        await transport.toggleFavorite();
+        refreshState();
+        break;
+      case 'sleep':
+        await transport.cycleSleep();
+        refreshState();
+        break;
+    }
+    return null;
+  }
 }

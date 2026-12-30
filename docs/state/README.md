@@ -21,6 +21,7 @@ the truth; this index says where to look and when it was last verified.
 | `flake-fix-diagnosis-2026-12-09.md` | Companion diagnosis notes for the flake fix — CI failure signatures, hypotheses H1/H2, repro plan | Placed 9 Dec 2026, head `cba31e71` |
 | `handbook-updates-verification-2026-12-09.md` | Handbook-updates verification record — Graphics v1.1, Gradle v1.2, MCP v1.1: 33/33 Drive files md5-verified, thin-PDF caveat resolved (Type 3 fonts); placed as #212–#214 | Placed 9 Dec 2026, head `cba31e71` |
 | `artifact-chain/` | Canonical artifact chain (16 files) — intent, spec, plan, review, templates | Tree B verbatim + one folded-in file, see below |
+| `headset-controls-spec-2026-12-29.md` | Headset-controls audit + feature spec (20 gaps, §5 build order, §7 decisions) — steps 1–2 (fix pack + session completeness) built 29 Dec 2026 on Glenn's go-ahead with spec defaults; steps 3–7 await §7 decisions | Audited live main `a4ab2939`, 29 Dec 2026 |
 | `README.md` | This index | — |
 
 ## The artifact chain — canonical-tree decision
