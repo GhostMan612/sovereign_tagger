@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <shortcut
+        android:shortcutId="resume"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_play"
+        android:shortcutShortLabel="Resume"
+        android:shortcutLongLabel="Resume playback">
+        <intent
+            android:action="com.sovereigntagger.action.SHORTCUT"
+            android:targetPackage="com.sovereigntagger"
+            android:targetClass="com.sovereigntagger.MainActivity">
+            <extra android:name="shortcut" android:value="resume" />
+        </intent>
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="shuffle_all"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_shuffle"
+        android:shortcutShortLabel="Shuffle all"
+        android:shortcutLongLabel="Shuffle the queue and play">
+        <intent
+            android:action="com.sovereigntagger.action.SHORTCUT"
+            android:targetPackage="com.sovereigntagger"
+            android:targetClass="com.sovereigntagger.MainActivity">
+            <extra android:name="shortcut" android:value="shuffle_all" />
+        </intent>
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="favorites"
+        android:enabled="true"
+        android:icon="@drawable/ic_favorite"
+        android:shortcutShortLabel="Favorites"
+        android:shortcutLongLabel="Play favorites">
+        <intent
+            android:action="com.sovereigntagger.action.SHORTCUT"
+            android:targetPackage="com.sovereigntagger"
+            android:targetClass="com.sovereigntagger.MainActivity">
+            <extra android:name="shortcut" android:value="favorites" />
+        </intent>
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="sleep_30"
+        android:enabled="true"
+        android:icon="@drawable/ic_sleep"
+        android:shortcutShortLabel="Sleep 30"
+        android:shortcutLongLabel="Sleep timer 30 minutes">
+        <intent
+            android:action="com.sovereigntagger.action.SHORTCUT"
+            android:targetPackage="com.sovereigntagger"
+            android:targetClass="com.sovereigntagger.MainActivity">
+            <extra android:name="shortcut" android:value="sleep_30" />
+        </intent>
+    </shortcut>
+
+</shortcuts>

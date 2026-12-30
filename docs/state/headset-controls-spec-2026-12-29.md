@@ -4,6 +4,8 @@
 **Direction (Glenn, 29 Dec ~10:42 CST):** "Then we must get more features to the headset controls and other things we may have missed."
 **Repo:** GhostMan612/sovereign_tagger (public, GPLv3)
 
+> **Build status (29 Dec 2026):** §5 steps 1–2 (fix pack + session completeness) shipped in PR #239 (`ed5f5371`). Steps 3–4 (opt-in auto-resume on reconnect, QS tile + app shortcuts) built round 2 on Glenn's "You decide best" with spec defaults (auto-resume default OFF). Steps 5–7 (Android Auto/voice, triple-click spike, volume-key/intent API) remain parked on Glenn's usage calls (§7). Moto G device legs (§6) still owed.
+
 ## 0. Ground truth before the audit
 
 - **Live main (verified 29 Dec via `gh api`): `a4ab2939`** — "docs(qa): record the rotation survival run (#238)". **0 open PRs** (#190 is gone from the open list — merged or closed since 11 Dec; not re-litigated here).
