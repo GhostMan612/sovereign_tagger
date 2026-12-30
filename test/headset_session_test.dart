@@ -222,6 +222,102 @@ void main() {
     expect(plays, 1);
   });
 
+  test('multi-press mapping: double=previous, triple=next, single delayed', () async {
+    var playing = true;
+    var enabled = true;
+    var plays = 0;
+    var pauses = 0;
+    var nexts = 0;
+    var previouses = 0;
+
+    final handler = SovereignAudioHandler(
+      AudioService.player,
+      TransportCallbacks(
+        play: () async {
+          plays++;
+          playing = true;
+        },
+        pause: () async {
+          pauses++;
+          playing = false;
+        },
+        stop: () async => playing = false,
+        next: () async => nexts++,
+        previous: () async => previouses++,
+        seek: (_) async {},
+        skipToIndex: (_) async {},
+        isPlaying: () => playing,
+        wantPlaying: () => playing,
+        multiPressMappingEnabled: () => enabled,
+      ),
+      mediaPressWindow: const Duration(milliseconds: 60),
+    );
+    addTearDown(handler.dispose);
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    const settle = Duration(milliseconds: 140);
+
+    // Single press: delayed one window, then play/pause.
+    await handler.click(audioservice.MediaButton.media);
+    expect(handler.pendingMediaPressCount, 1);
+    expect(pauses, 0);
+    await Future<void>.delayed(settle);
+    expect(pauses, 1);
+    expect(nexts, 0);
+    expect(previouses, 0);
+
+    // Double press: previous, no toggle.
+    playing = true;
+    await handler.click(audioservice.MediaButton.media);
+    await handler.click(audioservice.MediaButton.media);
+    expect(handler.pendingMediaPressCount, 2);
+    await Future<void>.delayed(settle);
+    expect(previouses, 1);
+    expect(pauses, 1);
+    expect(nexts, 0);
+
+    // Triple press: next fires on the third press, no toggle/previous.
+    await handler.click(audioservice.MediaButton.media);
+    await handler.click(audioservice.MediaButton.media);
+    await handler.click(audioservice.MediaButton.media);
+    expect(nexts, 1);
+    expect(handler.pendingMediaPressCount, 0);
+    await Future<void>.delayed(settle);
+    expect(nexts, 1);
+    expect(previouses, 1);
+    expect(pauses, 1);
+
+    // Dedicated next/previous buttons stay standard and immediate.
+    await handler.click(audioservice.MediaButton.next);
+    await handler.click(audioservice.MediaButton.previous);
+    expect(nexts, 2);
+    expect(previouses, 2);
+
+    // Transport skip (notification/Wear path) stays standard.
+    await handler.skipToNext();
+    await handler.skipToPrevious();
+    expect(nexts, 3);
+    expect(previouses, 3);
+
+    // Explicit transport action cancels a pending single press.
+    await handler.click(audioservice.MediaButton.media);
+    await handler.skipToNext();
+    await Future<void>.delayed(settle);
+    expect(nexts, 4);
+    expect(pauses, 1);
+
+    // Mapping OFF: immediate toggle per press, no counting.
+    enabled = false;
+    playing = true;
+    await handler.click(audioservice.MediaButton.media);
+    expect(pauses, 2);
+    expect(handler.pendingMediaPressCount, 0);
+    await handler.click(audioservice.MediaButton.media);
+    expect(plays, 1);
+    await Future<void>.delayed(settle);
+    expect(previouses, 3);
+    expect(nexts, 4);
+  });
+
   test('sleep cycle walks 15/30/45/60/end-of-track/off', () {
     addTearDown(() => AudioService.setSleepTimer(0));
     AudioService.setSleepTimer(0);

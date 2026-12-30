@@ -131,6 +131,17 @@ class AudioService {
       prefs.setBool('auto_resume_reconnect', enabled);
     });
   }
+  // Glenn's headset mapping, default ON: 1 press play/pause, 2 previous,
+  // 3 next, counted in SovereignAudioHandler.click (audio_service never
+  // surfaces decoded multi-clicks). OFF restores immediate play/pause.
+  static final ValueNotifier<bool> multiPressMapping = ValueNotifier<bool>(true);
+
+  static void setMultiPressMapping(bool enabled) {
+    multiPressMapping.value = enabled;
+    SharedPreferences.getInstance().then((prefs) {
+      prefs.setBool('headset_multi_press_mapping', enabled);
+    });
+  }
   static final ValueNotifier<double> speedFactor = ValueNotifier<double>(1.0);
   static final ValueNotifier<int> infoRevision = ValueNotifier<int>(0);
   static final Map<String, TrackInfo> _info = {};
@@ -368,6 +379,7 @@ class AudioService {
       final saved = prefs.getDouble('playback_speed');
       if (saved != null && saved > 0) speedFactor.value = saved;
       autoResumeOnReconnect.value = prefs.getBool('auto_resume_reconnect') ?? false;
+      multiPressMapping.value = prefs.getBool('headset_multi_press_mapping') ?? true;
     });
 
     _headsetRouteChannel.receiveBroadcastStream().listen((event) {
@@ -485,6 +497,7 @@ class AudioService {
             },
             cycleSleep: () async => cycleSleepTimer(),
             autoResumeEnabled: () => autoResumeOnReconnect.value,
+            multiPressMappingEnabled: () => multiPressMapping.value,
           ),
         ),
         config: const audioservice.AudioServiceConfig(
