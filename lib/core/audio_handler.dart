@@ -28,6 +28,7 @@ class TransportCallbacks {
   final Future<void> Function() toggleFavorite;
   final Future<void> Function() cycleSleep;
   final bool Function() autoResumeEnabled;
+  final bool Function() multiPressMappingEnabled;
 
   TransportCallbacks({
     required this.play,
@@ -47,6 +48,7 @@ class TransportCallbacks {
     Future<void> Function()? toggleFavorite,
     Future<void> Function()? cycleSleep,
     bool Function()? autoResumeEnabled,
+    bool Function()? multiPressMappingEnabled,
   })  : repeatMode = repeatMode ?? (() => 'off'),
         setRepeatMode = setRepeatMode ?? ((_) async {}),
         isShuffle = isShuffle ?? (() => false),
@@ -54,15 +56,19 @@ class TransportCallbacks {
         isFavorite = isFavorite ?? (() => false),
         toggleFavorite = toggleFavorite ?? (() async {}),
         cycleSleep = cycleSleep ?? (() async {}),
-        autoResumeEnabled = autoResumeEnabled ?? (() => false);
+        autoResumeEnabled = autoResumeEnabled ?? (() => false),
+        multiPressMappingEnabled = multiPressMappingEnabled ?? (() => true);
 }
 
 class SovereignAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
   final AudioPlayer player;
   final TransportCallbacks transport;
+  final Duration mediaPressWindow;
   MediaItem? _current;
   bool _wasInterrupted = false;
   bool _pausedByDisconnect = false;
+  int _mediaPressCount = 0;
+  Timer? _mediaPressTimer;
   final List<StreamSubscription<dynamic>> _subscriptions = [];
   bool _disposed = false;
 
@@ -75,16 +81,20 @@ class SovereignAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
   @visibleForTesting
   bool get pausedByDisconnect => _pausedByDisconnect;
 
+  @visibleForTesting
+  int get pendingMediaPressCount => _mediaPressCount;
+
   void dispose() {
     if (_disposed) return;
     _disposed = true;
+    _cancelPendingMediaPresses();
     for (final subscription in _subscriptions) {
       unawaited(subscription.cancel());
     }
     _subscriptions.clear();
   }
 
-  SovereignAudioHandler(this.player, this.transport) {
+  SovereignAudioHandler(this.player, this.transport, {this.mediaPressWindow = const Duration(milliseconds: 350)}) {
     _init();
   }
 
@@ -263,20 +273,80 @@ class SovereignAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
     mediaItem.add(_current);
   }
 
+  void _cancelPendingMediaPresses() {
+    _mediaPressTimer?.cancel();
+    _mediaPressTimer = null;
+    _mediaPressCount = 0;
+  }
+
+  Future<void> _togglePlayPause() => transport.isPlaying() ? pause() : play();
+
+  /// Headset media-button presses. audio_service collapses every raw
+  /// HEADSETHOOK / PLAY_PAUSE press to click(media) and returns handled,
+  /// so the platform double-tap decoder never runs — multi-click song
+  /// change must be counted here. Glenn's mapping (default ON):
+  /// 1 press play/pause, 2 presses previous, 3 presses next. The single
+  /// press waits one window to disambiguate; dedicated next/previous
+  /// buttons (Bluetooth AVRCP, widget) stay standard and immediate.
+  @override
+  Future<void> click([MediaButton button = MediaButton.media]) async {
+    debugPrint('SOVEREIGN HEADSET: click($button) mapping=${transport.multiPressMappingEnabled()}');
+    switch (button) {
+      case MediaButton.next:
+        _cancelPendingMediaPresses();
+        await transport.next();
+        break;
+      case MediaButton.previous:
+        _cancelPendingMediaPresses();
+        await transport.previous();
+        break;
+      case MediaButton.media:
+        if (!transport.multiPressMappingEnabled()) {
+          _cancelPendingMediaPresses();
+          await _togglePlayPause();
+          break;
+        }
+        _mediaPressCount++;
+        _mediaPressTimer?.cancel();
+        if (_mediaPressCount >= 3) {
+          _cancelPendingMediaPresses();
+          debugPrint('SOVEREIGN HEADSET: triple press -> next');
+          await transport.next();
+          break;
+        }
+        _mediaPressTimer = Timer(mediaPressWindow, () {
+          final count = _mediaPressCount;
+          _mediaPressCount = 0;
+          _mediaPressTimer = null;
+          if (count == 2) {
+            debugPrint('SOVEREIGN HEADSET: double press -> previous');
+            unawaited(transport.previous());
+          } else if (count == 1) {
+            debugPrint('SOVEREIGN HEADSET: single press -> play/pause');
+            unawaited(_togglePlayPause());
+          }
+        });
+        break;
+    }
+  }
+
   @override
   Future<void> play() {
+    _cancelPendingMediaPresses();
     _pausedByDisconnect = false;
     return transport.play();
   }
 
   @override
   Future<void> pause() {
+    _cancelPendingMediaPresses();
     _pausedByDisconnect = false;
     return transport.pause();
   }
 
   @override
   Future<void> stop() {
+    _cancelPendingMediaPresses();
     _pausedByDisconnect = false;
     return transport.stop();
   }
@@ -285,10 +355,18 @@ class SovereignAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
   Future<void> seek(Duration position) => transport.seek(position);
 
   @override
-  Future<void> skipToNext() => transport.next();
+  Future<void> skipToNext() {
+    debugPrint('SOVEREIGN HEADSET: skipToNext (transport)');
+    _cancelPendingMediaPresses();
+    return transport.next();
+  }
 
   @override
-  Future<void> skipToPrevious() => transport.previous();
+  Future<void> skipToPrevious() {
+    debugPrint('SOVEREIGN HEADSET: skipToPrevious (transport)');
+    _cancelPendingMediaPresses();
+    return transport.previous();
+  }
 
   @override
   Future<void> skipToQueueItem(int index) => transport.skipToIndex(index);

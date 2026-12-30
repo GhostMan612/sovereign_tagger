@@ -2250,6 +2250,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             onChanged: (x) => AudioService.setAutoResumeOnReconnect(x),
                           ),
                         ),
+                        ValueListenableBuilder<bool>(
+                          valueListenable: AudioService.multiPressMapping,
+                          builder: (context, v, _) => SwitchListTile(
+                            dense: true,
+                            contentPadding: EdgeInsets.zero,
+                            title: const Text("TRIPLE PRESS = NEXT, DOUBLE = PREVIOUS", style: TextStyle(fontFamily: 'ShareTechMono', fontSize: 12, color: Colors.white70)),
+                            subtitle: const Text("headset button: 1 press play/pause, 2 previous, 3 next; single press waits a beat to count", style: TextStyle(fontFamily: 'ShareTechMono', fontSize: 10, color: Colors.white38)),
+                            value: v,
+                            activeThumbColor: themeColor,
+                            onChanged: (x) => AudioService.setMultiPressMapping(x),
+                          ),
+                        ),
                       ],
                     ),
                   ),
