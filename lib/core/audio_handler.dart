@@ -27,6 +27,7 @@ class TransportCallbacks {
   final bool Function() isFavorite;
   final Future<void> Function() toggleFavorite;
   final Future<void> Function() cycleSleep;
+  final bool Function() autoResumeEnabled;
 
   TransportCallbacks({
     required this.play,
@@ -45,13 +46,15 @@ class TransportCallbacks {
     bool Function()? isFavorite,
     Future<void> Function()? toggleFavorite,
     Future<void> Function()? cycleSleep,
+    bool Function()? autoResumeEnabled,
   })  : repeatMode = repeatMode ?? (() => 'off'),
         setRepeatMode = setRepeatMode ?? ((_) async {}),
         isShuffle = isShuffle ?? (() => false),
         setShuffle = setShuffle ?? ((_) async {}),
         isFavorite = isFavorite ?? (() => false),
         toggleFavorite = toggleFavorite ?? (() async {}),
-        cycleSleep = cycleSleep ?? (() async {});
+        cycleSleep = cycleSleep ?? (() async {}),
+        autoResumeEnabled = autoResumeEnabled ?? (() => false);
 }
 
 class SovereignAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
@@ -59,6 +62,7 @@ class SovereignAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
   final TransportCallbacks transport;
   MediaItem? _current;
   bool _wasInterrupted = false;
+  bool _pausedByDisconnect = false;
   final List<StreamSubscription<dynamic>> _subscriptions = [];
   bool _disposed = false;
 
@@ -67,6 +71,9 @@ class SovereignAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
 
   @visibleForTesting
   bool get isDisposed => _disposed;
+
+  @visibleForTesting
+  bool get pausedByDisconnect => _pausedByDisconnect;
 
   void dispose() {
     if (_disposed) return;
@@ -120,13 +127,13 @@ class SovereignAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
       }
     }));
 
-    _subscriptions.add(session.becomingNoisyEventStream.listen((_) {
-      debugPrint('SOVEREIGN AUDIO FOCUS: becoming noisy (headphones disconnected)');
-      if (transport.isPlaying()) transport.pause();
-    }));
+    _subscriptions.add(session.becomingNoisyEventStream.listen((_) => handleBecomingNoisy()));
 
     _subscriptions.add(player.playbackEventStream.listen((event) => playbackState.add(_transformEvent(event))));
-    _subscriptions.add(player.playingStream.listen((_) => playbackState.add(_transformEvent(player.playbackEvent))));
+    _subscriptions.add(player.playingStream.listen((playing) {
+      if (playing) _pausedByDisconnect = false;
+      playbackState.add(_transformEvent(player.playbackEvent));
+    }));
 
     _subscriptions.add(player.durationStream.listen((d) {
       final item = _current;
@@ -137,6 +144,32 @@ class SovereignAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
   }
 
   void refreshState() => playbackState.add(_transformEvent(player.playbackEvent));
+
+  /// Headphones unplugged / Bluetooth disconnected. Pauses only when
+  /// actually playing, so unplug-while-interrupted keeps the pending
+  /// interruption auto-resume (round-1 noisy guard).
+  void handleBecomingNoisy() {
+    debugPrint('SOVEREIGN AUDIO FOCUS: becoming noisy (headphones disconnected)');
+    if (transport.isPlaying()) {
+      _pausedByDisconnect = true;
+      transport.pause();
+    }
+  }
+
+  /// A headset/Bluetooth output route came back (plug-in or reconnect).
+  /// Resumes ONLY when the disconnect itself paused playback and the user
+  /// opted in — never overrides a user pause, never cold-starts.
+  void handleRouteDeviceAdded() {
+    if (!_pausedByDisconnect) return;
+    if (!transport.autoResumeEnabled()) return;
+    if (transport.isPlaying()) {
+      _pausedByDisconnect = false;
+      return;
+    }
+    _pausedByDisconnect = false;
+    debugPrint('SOVEREIGN AUDIO FOCUS: route reconnected, auto-resuming');
+    transport.play();
+  }
 
   @visibleForTesting
   static String repeatModeName(AudioServiceRepeatMode mode) {
@@ -231,13 +264,22 @@ class SovereignAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
   }
 
   @override
-  Future<void> play() => transport.play();
+  Future<void> play() {
+    _pausedByDisconnect = false;
+    return transport.play();
+  }
 
   @override
-  Future<void> pause() => transport.pause();
+  Future<void> pause() {
+    _pausedByDisconnect = false;
+    return transport.pause();
+  }
 
   @override
-  Future<void> stop() => transport.stop();
+  Future<void> stop() {
+    _pausedByDisconnect = false;
+    return transport.stop();
+  }
 
   @override
   Future<void> seek(Duration position) => transport.seek(position);

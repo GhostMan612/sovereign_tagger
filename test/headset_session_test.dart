@@ -153,6 +153,75 @@ void main() {
     expect(sleepCycles, 1);
   });
 
+  test('auto-resume gating: opt-in + disconnect-paused only', () async {
+    var playing = false;
+    var enabled = false;
+    var plays = 0;
+    var pauses = 0;
+
+    SovereignAudioHandler build() => SovereignAudioHandler(
+          AudioService.player,
+          TransportCallbacks(
+            play: () async {
+              plays++;
+              playing = true;
+            },
+            pause: () async {
+              pauses++;
+              playing = false;
+            },
+            stop: () async => playing = false,
+            next: () async {},
+            previous: () async {},
+            seek: (_) async {},
+            skipToIndex: (_) async {},
+            isPlaying: () => playing,
+            wantPlaying: () => playing,
+            autoResumeEnabled: () => enabled,
+          ),
+        );
+
+    // Default OFF: disconnect pause + reconnect does not resume.
+    var handler = build();
+    addTearDown(handler.dispose);
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    playing = true;
+    handler.handleBecomingNoisy();
+    expect(pauses, 1);
+    expect(handler.pausedByDisconnect, isTrue);
+    handler.handleRouteDeviceAdded();
+    expect(plays, 0);
+
+    // Opted in: reconnect resumes exactly once.
+    enabled = true;
+    handler.handleRouteDeviceAdded();
+    expect(plays, 1);
+    expect(handler.pausedByDisconnect, isFalse);
+    handler.handleRouteDeviceAdded();
+    expect(plays, 1);
+
+    // No disconnect-pause recorded: reconnect never cold-starts.
+    playing = false;
+    handler.handleRouteDeviceAdded();
+    expect(plays, 1);
+
+    // Unplug while already paused records nothing (noisy guard).
+    handler.handleBecomingNoisy();
+    expect(pauses, 1);
+    expect(handler.pausedByDisconnect, isFalse);
+    handler.handleRouteDeviceAdded();
+    expect(plays, 1);
+
+    // Explicit user pause after disconnect clears the pending resume.
+    playing = true;
+    handler.handleBecomingNoisy();
+    expect(handler.pausedByDisconnect, isTrue);
+    await handler.pause();
+    expect(handler.pausedByDisconnect, isFalse);
+    handler.handleRouteDeviceAdded();
+    expect(plays, 1);
+  });
+
   test('sleep cycle walks 15/30/45/60/end-of-track/off', () {
     addTearDown(() => AudioService.setSleepTimer(0));
     AudioService.setSleepTimer(0);

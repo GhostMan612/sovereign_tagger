@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shortcut_resume_short">Resume</string>
+    <string name="shortcut_resume_long">Resume playback</string>
+    <string name="shortcut_shuffle_short">Shuffle all</string>
+    <string name="shortcut_shuffle_long">Shuffle the queue and play</string>
+    <string name="shortcut_favorites_short">Favorites</string>
+    <string name="shortcut_favorites_long">Play favorites</string>
+    <string name="shortcut_sleep_short">Sleep 30</string>
+    <string name="shortcut_sleep_long">Sleep timer 30 minutes</string>
+</resources>

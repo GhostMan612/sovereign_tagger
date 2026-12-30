@@ -6,6 +6,7 @@
 import 'dart:convert';
 import 'dart:io';
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -120,6 +121,16 @@ class AudioService {
 
   static final ValueNotifier<int> sleepTimerMinutes = ValueNotifier<int>(0);
   static final ValueNotifier<bool> sleepAtEndOfTrack = ValueNotifier<bool>(false);
+  // Opt-in, default OFF: resume when a headset/Bluetooth route reconnects,
+  // only if the disconnect itself paused playback (spec §4.4).
+  static final ValueNotifier<bool> autoResumeOnReconnect = ValueNotifier<bool>(false);
+
+  static void setAutoResumeOnReconnect(bool enabled) {
+    autoResumeOnReconnect.value = enabled;
+    SharedPreferences.getInstance().then((prefs) {
+      prefs.setBool('auto_resume_reconnect', enabled);
+    });
+  }
   static final ValueNotifier<double> speedFactor = ValueNotifier<double>(1.0);
   static final ValueNotifier<int> infoRevision = ValueNotifier<int>(0);
   static final Map<String, TrackInfo> _info = {};
@@ -149,6 +160,8 @@ class AudioService {
     _globalListenerInitialized = false;
   }
   static const MethodChannel _widgetChannel = MethodChannel('com.sovereign.tagger/widget');
+  static const EventChannel _headsetRouteChannel = EventChannel('com.sovereign.tagger/headset_route');
+  static const EventChannel _shortcutChannel = EventChannel('com.sovereign.tagger/shortcut');
   static const Set<String> videoExtensions = {'mp4', 'mkv', 'webm', 'mov'};
   static const Set<String> mediaExtensions = {'mp3', 'flac', 'm4a', 'aac', 'wav', 'ogg', 'opus', 'mp4', 'mkv', 'webm', 'mov'};
 
@@ -354,7 +367,16 @@ class AudioService {
     SharedPreferences.getInstance().then((prefs) {
       final saved = prefs.getDouble('playback_speed');
       if (saved != null && saved > 0) speedFactor.value = saved;
+      autoResumeOnReconnect.value = prefs.getBool('auto_resume_reconnect') ?? false;
     });
+
+    _headsetRouteChannel.receiveBroadcastStream().listen((event) {
+      if (event == 'added') _audioHandler?.handleRouteDeviceAdded();
+    }, onError: (Object e) => dbg('headset route stream error: $e'));
+
+    _shortcutChannel.receiveBroadcastStream().listen((event) {
+      handleShortcut(event.toString());
+    }, onError: (Object e) => dbg('shortcut stream error: $e'));
 
     await restorePersistedQueue();
   }
@@ -462,6 +484,7 @@ class AudioService {
               if (path != null) PlaylistStore.toggleFavorite(path);
             },
             cycleSleep: () async => cycleSleepTimer(),
+            autoResumeEnabled: () => autoResumeOnReconnect.value,
           ),
         ),
         config: const audioservice.AudioServiceConfig(
@@ -1019,6 +1042,32 @@ class AudioService {
 
   static void togglePlayPause() {
     isPlaying ? pause() : resume();
+  }
+
+  /// Launcher app shortcuts (res/xml/shortcuts.xml) via MainActivity.
+  static void handleShortcut(String action) {
+    dbg('shortcut: $action');
+    switch (action) {
+      case 'resume':
+        if (playlist.value.isNotEmpty) resume();
+        break;
+      case 'shuffle_all':
+        isShuffle.value = true;
+        if (playlist.value.isNotEmpty) {
+          playIndex(math.Random().nextInt(playlist.value.length));
+        }
+        break;
+      case 'favorites':
+        final files = PlaylistStore.favorites.value
+            .where((path) => isCloudPath(path) || File(path).existsSync())
+            .map((path) => File(path))
+            .toList();
+        if (files.isNotEmpty) playFiles(files);
+        break;
+      case 'sleep_30':
+        setSleepTimer(30);
+        break;
+    }
   }
 
   static void nextTrack() {

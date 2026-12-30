@@ -45,6 +45,8 @@ class MainActivity: AudioServiceActivity() {
     private val EMBEDDINGS_CHANNEL = "com.sovereign.tagger/embeddings"
     private val AUDIO_FX_CHANNEL = "com.sovereign.tagger/audio_fx"
     private val PCLOUD_AUTH_CHANNEL = "com.sovereign.tagger/pcloud_auth"
+    private val HEADSET_ROUTE_CHANNEL = "com.sovereign.tagger/headset_route"
+    private val SHORTCUT_CHANNEL = "com.sovereign.tagger/shortcut"
 
     private val independentEq = Sovereign15BandEq()
     private var hwLoudness: LoudnessEnhancer? = null
@@ -68,6 +70,9 @@ class MainActivity: AudioServiceActivity() {
     private var pcmEventSink: EventChannel.EventSink? = null
     private var shareSink: EventChannel.EventSink? = null
     private var pendingShare: String? = null
+    private var shortcutSink: EventChannel.EventSink? = null
+    private var pendingShortcut: String? = null
+    private val headsetRouteBridge by lazy { HeadsetRouteBridge(this) }
     private var pendingAuthRedirect: String? = null
     private val storageBridge by lazy { StorageBridge(this) }
     private val nativeExifBridge = NativeExifBridge()
@@ -102,6 +107,7 @@ class MainActivity: AudioServiceActivity() {
         window.decorView.filterTouchesWhenObscured = true
         captureShare(intent)
         captureAuthRedirect(intent)
+        captureShortcut(intent)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -109,6 +115,7 @@ class MainActivity: AudioServiceActivity() {
         setIntent(intent)
         captureShare(intent)
         captureAuthRedirect(intent)
+        captureShortcut(intent)
     }
 
     private fun captureAuthRedirect(intent: Intent?) {
@@ -116,6 +123,14 @@ class MainActivity: AudioServiceActivity() {
         val data = intent.data ?: return
         if (data.scheme != "sovereigntagger" || data.host != "pcloud") return
         pendingAuthRedirect = data.toString()
+    }
+
+    private fun captureShortcut(intent: Intent?) {
+        if (intent == null || intent.action != "com.sovereigntagger.action.SHORTCUT") return
+        val action = intent.getStringExtra("shortcut") ?: return
+        intent.removeExtra("shortcut")
+        val sink = shortcutSink
+        if (sink != null) sink.success(action) else pendingShortcut = action
     }
 
     private fun captureShare(intent: Intent?) {
@@ -201,6 +216,33 @@ class MainActivity: AudioServiceActivity() {
                     }
                 }
                 override fun onCancel(arguments: Any?) { shareSink = null }
+            }
+        )
+
+        EventChannel(messenger, HEADSET_ROUTE_CHANNEL).setStreamHandler(
+            object : EventChannel.StreamHandler {
+                override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
+                    headsetRouteBridge.listener = { event -> events?.success(event) }
+                    headsetRouteBridge.register()
+                }
+                override fun onCancel(arguments: Any?) {
+                    headsetRouteBridge.listener = null
+                    headsetRouteBridge.unregister()
+                }
+            }
+        )
+
+        EventChannel(messenger, SHORTCUT_CHANNEL).setStreamHandler(
+            object : EventChannel.StreamHandler {
+                override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
+                    shortcutSink = events
+                    val pending = pendingShortcut
+                    if (pending != null && events != null) {
+                        pendingShortcut = null
+                        events.success(pending)
+                    }
+                }
+                override fun onCancel(arguments: Any?) { shortcutSink = null }
             }
         )
 

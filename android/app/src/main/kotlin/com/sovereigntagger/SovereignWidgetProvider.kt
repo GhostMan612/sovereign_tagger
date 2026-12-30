@@ -33,6 +33,7 @@ class SovereignWidgetProvider : AppWidgetProvider() {
                 .apply()
             val manager = AppWidgetManager.getInstance(context)
             val ids = manager.getAppWidgetIds(ComponentName(context, SovereignWidgetProvider::class.java))
+            SovereignTileService.requestRefresh(context)
             if (ids.isEmpty()) return
             val views = buildViews(context)
             for (id in ids) manager.updateAppWidget(id, views)

@@ -2218,6 +2218,45 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
                 const SizedBox(height: 16),
 
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.82),
+                    border: Border.all(color: themeColor.withValues(alpha: 0.5)),
+                  ),
+                  child: Material(
+                    type: MaterialType.transparency,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Icon(Icons.headphones, color: themeColor, size: 18),
+                            const SizedBox(width: 8),
+                            const Expanded(child: Text("HEADSET", style: TextStyle(fontFamily: 'ShareTechMono', fontSize: 13, fontWeight: FontWeight.bold, color: Colors.white))),
+                          ],
+                        ),
+                        const Text("Wired + Bluetooth route behavior.", style: TextStyle(fontFamily: 'ShareTechMono', fontSize: 9, color: Colors.white38)),
+                        const SizedBox(height: 4),
+                        ValueListenableBuilder<bool>(
+                          valueListenable: AudioService.autoResumeOnReconnect,
+                          builder: (context, v, _) => SwitchListTile(
+                            dense: true,
+                            contentPadding: EdgeInsets.zero,
+                            title: const Text("AUTO-RESUME ON RECONNECT", style: TextStyle(fontFamily: 'ShareTechMono', fontSize: 12, color: Colors.white70)),
+                            subtitle: const Text("resume when headphones plug back in, only if unplugging paused playback", style: TextStyle(fontFamily: 'ShareTechMono', fontSize: 10, color: Colors.white38)),
+                            value: v,
+                            activeThumbColor: themeColor,
+                            onChanged: (x) => AudioService.setAutoResumeOnReconnect(x),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+
+                const SizedBox(height: 16),
+
                 GestureDetector(
                   onTap: () => _openRegistration('https://genius.com/api-clients'),
                   child: const Row(
