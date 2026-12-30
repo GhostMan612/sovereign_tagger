@@ -5,8 +5,8 @@
         android:shortcutId="resume"
         android:enabled="true"
         android:icon="@drawable/ic_shortcut_play"
-        android:shortcutShortLabel="Resume"
-        android:shortcutLongLabel="Resume playback">
+        android:shortcutShortLabel="@string/shortcut_resume_short"
+        android:shortcutLongLabel="@string/shortcut_resume_long">
         <intent
             android:action="com.sovereigntagger.action.SHORTCUT"
             android:targetPackage="com.sovereigntagger"
@@ -19,8 +19,8 @@
         android:shortcutId="shuffle_all"
         android:enabled="true"
         android:icon="@drawable/ic_shortcut_shuffle"
-        android:shortcutShortLabel="Shuffle all"
-        android:shortcutLongLabel="Shuffle the queue and play">
+        android:shortcutShortLabel="@string/shortcut_shuffle_short"
+        android:shortcutLongLabel="@string/shortcut_shuffle_long">
         <intent
             android:action="com.sovereigntagger.action.SHORTCUT"
             android:targetPackage="com.sovereigntagger"
@@ -33,8 +33,8 @@
         android:shortcutId="favorites"
         android:enabled="true"
         android:icon="@drawable/ic_favorite"
-        android:shortcutShortLabel="Favorites"
-        android:shortcutLongLabel="Play favorites">
+        android:shortcutShortLabel="@string/shortcut_favorites_short"
+        android:shortcutLongLabel="@string/shortcut_favorites_long">
         <intent
             android:action="com.sovereigntagger.action.SHORTCUT"
             android:targetPackage="com.sovereigntagger"
@@ -47,8 +47,8 @@
         android:shortcutId="sleep_30"
         android:enabled="true"
         android:icon="@drawable/ic_sleep"
-        android:shortcutShortLabel="Sleep 30"
-        android:shortcutLongLabel="Sleep timer 30 minutes">
+        android:shortcutShortLabel="@string/shortcut_sleep_short"
+        android:shortcutLongLabel="@string/shortcut_sleep_long">
         <intent
             android:action="com.sovereigntagger.action.SHORTCUT"
             android:targetPackage="com.sovereigntagger"
